@@ -1,10 +1,13 @@
 * text=auto eol=lf
 *.png binary
 *.jpg binary
-# GitHub takes a folder called demo/ for documentation; here it is the program
-demo/** -linguist-documentation
-demo/vendor/** linguist-vendored
-demo/maps/** linguist-generated
-demo/data/** linguist-generated
-docs/** linguist-documentation
-StarfighterWebGL.html linguist-generated
+# language statistics: demo/ is the program, not documentation
+demo/index.html linguist-documentation=false
+demo/js/*.js linguist-documentation=false linguist-generated=false linguist-vendored=false linguist-detectable=true
+demo/css/*.css linguist-documentation=false linguist-generated=false linguist-detectable=true
+# converted data, tables and third-party code do not count
+demo/js/sf_tables.js linguist-generated=true
+demo/maps/*.js linguist-generated=true
+demo/data/*.js linguist-generated=true
+demo/vendor/* linguist-vendored=true
+StarfighterWebGL.html linguist-generated=true
