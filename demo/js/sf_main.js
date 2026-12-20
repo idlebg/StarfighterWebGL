@@ -125,7 +125,9 @@
     sel.addEventListener('change', () => { setMap(sel.value); sel.blur(); });
     const qs = new URLSearchParams(root.location.search);
     const q = qs.get('map') || (root.location.hash || '').replace(/^#/, '');
-    const sceneName = qs.get('scene'); app.freeze = qs.has('freeze'); if (sceneName) { app.scripted = true; applyOptions(); }
+    const sceneName = qs.get('scene'); app.freeze = qs.has('freeze');
+    if (qs.get('hud') === '0') document.body.classList.add('sf-photo');      // ?hud=0: the picture alone (captures for banners)
+    if (sceneName) { app.scripted = true; applyOptions(); }
     let q0 = qs.get('quality'); if (!q0 && !sceneName) { try { q0 = root.localStorage.getItem('idleStarF.quality'); } catch (e) { q0 = null; } }
     if (q0 && SF.gfx.presets[q0] && q0 !== SF.gfx.quality.id) SF.gfx.applyQuality(q0);
     if (app.ui) { app.ui.onQuality = (id) => setQuality(id); app.ui.onOption = setOption; }

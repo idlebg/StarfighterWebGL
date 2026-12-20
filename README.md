@@ -8,6 +8,9 @@ and hear is new and generated in the browser: there are no image, model or sound
 
 **Play it:** https://idlebg.com/StarfighterWebGL/ (a desktop browser with WebGL2; click the picture to fly with the mouse)
 
+**Or download one file:** [`StarfighterWebGL.html`](StarfighterWebGL.html) is the whole game in a single page, about
+9 MB. Save it, double-click it, play offline. [How](#run-it-yourself)
+
 ![The first mission's academy base](screenshots/01-first-mission.jpg)
 
 > This is a fan project for study. It is not affiliated with or endorsed by the authors or owners of Star Fighter.
@@ -80,8 +83,13 @@ crystals, flight and weapons, and a list of bugs and unused features found on th
 
 ## Run it yourself
 
-No build step and no server needed. Download or clone the repository and open `demo/index.html` in a desktop browser.
-It works offline and makes no network requests.
+**The quick way: one file.** Open [`StarfighterWebGL.html`](StarfighterWebGL.html) on GitHub and press the download
+button above the file view ("Download raw file"). Double-click the saved file. It holds the whole game, all 38 maps
+included, needs no installation and no internet connection, and makes no network requests. Your options are remembered by
+the browser where it allows that for local files.
+
+**The whole repository.** No build step and no server needed either: download or clone it and open `demo/index.html` in
+a desktop browser. This is the same game as separate, readable files.
 
 It was developed and measured on a fast desktop graphics card. On slower machines press `O` for the Low preset; the page
 also lowers its resolution by itself when the graphics card falls behind. Phones are not supported.
@@ -90,6 +98,7 @@ also lowers its resolution by itself when the graphics card falls behind. Phones
 
 | Path | Contents |
 |---|---|
+| `StarfighterWebGL.html` | The whole game in one file, generated from `demo/` |
 | `demo/` | The game: `index.html`, `js/` (plain scripts), `data/` and `maps/` (converted from the original's data files), `vendor/` (three.js) |
 | `docs/` | How the original game works, the look of the remake, all 62 missions, preview images of the 38 maps |
 | `screenshots/` | The pictures on this page |
@@ -97,7 +106,7 @@ also lowers its resolution by itself when the graphics card falls behind. Phones
 | `LICENSE`, `NOTICE.md` | The MIT licence for the new code, and what it does and does not cover |
 
 This repository is generated from a private development workspace (build 2026-12-20, source revision
-`c8c20ba`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
+`96390b6`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
 the original source release to run.
 
 ## Credits

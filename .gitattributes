@@ -7,3 +7,4 @@ demo/vendor/** linguist-vendored
 demo/maps/** linguist-generated
 demo/data/** linguist-generated
 docs/** linguist-documentation
+StarfighterWebGL.html linguist-generated

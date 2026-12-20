@@ -43,7 +43,7 @@
   body.sf-mapopen #mapsel { display: none; }
   #hud, #help, #flight { z-index: 6; }
 </style>
-<link rel="stylesheet" href="css/sf_ui.css?v=20261220-c8c20ba">
+<link rel="stylesheet" href="css/sf_ui.css?v=20261220-96390b6">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -66,56 +66,56 @@ console: SF.debug.checkTopView()  SF.debug.seamError()  SF.debug.slopeCheck()</d
 <div id="footer">made with ❤ by <a href="https://idlebg.com" target="_blank" rel="noopener">idlebg.com</a> · <a href="https://github.com/idlebg/StarfighterWebGL" target="_blank" rel="noopener">source</a></div>
 
 <!-- classic scripts only: works from file:// (no modules, no fetch) -->
-<script src="vendor/three.min.js?v=20261220-c8c20ba"></script>
-<script src="maps/index.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_core.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_tables.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_fixed.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_world.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_weapons.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_ships.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_destruction.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_crystals.js?v=20261220-c8c20ba"></script>
+<script src="vendor/three.min.js?v=20261220-96390b6"></script>
+<script src="maps/index.js?v=20261220-96390b6"></script>
+<script src="js/sf_core.js?v=20261220-96390b6"></script>
+<script src="js/sf_tables.js?v=20261220-96390b6"></script>
+<script src="js/sf_fixed.js?v=20261220-96390b6"></script>
+<script src="js/sf_world.js?v=20261220-96390b6"></script>
+<script src="js/sf_weapons.js?v=20261220-96390b6"></script>
+<script src="js/sf_ships.js?v=20261220-96390b6"></script>
+<script src="js/sf_destruction.js?v=20261220-96390b6"></script>
+<script src="js/sf_crystals.js?v=20261220-96390b6"></script>
 <!-- object data decoded from SF_Resources/Graphics (tools/export_graphics.py, M2.5) -->
-<script src="data/graphics_EARTH.js?v=20261220-c8c20ba"></script>
-<script src="data/graphics_EARTH2.js?v=20261220-c8c20ba"></script>
-<script src="data/graphics_CHEMICAL.js?v=20261220-c8c20ba"></script>
-<script src="data/graphics_WARRIOR.js?v=20261220-c8c20ba"></script>
-<script src="data/graphics_DEATH.js?v=20261220-c8c20ba"></script>
-<script src="data/graphics_SPACE.js?v=20261220-c8c20ba"></script>
-<script src="data/missions.js?v=20261220-c8c20ba"></script>
-<script src="data/recipes.js?v=20261220-c8c20ba"></script>
+<script src="data/graphics_EARTH.js?v=20261220-96390b6"></script>
+<script src="data/graphics_EARTH2.js?v=20261220-96390b6"></script>
+<script src="data/graphics_CHEMICAL.js?v=20261220-96390b6"></script>
+<script src="data/graphics_WARRIOR.js?v=20261220-96390b6"></script>
+<script src="data/graphics_DEATH.js?v=20261220-96390b6"></script>
+<script src="data/graphics_SPACE.js?v=20261220-96390b6"></script>
+<script src="data/missions.js?v=20261220-96390b6"></script>
+<script src="data/recipes.js?v=20261220-96390b6"></script>
 <!-- M1.5 art (look ported from source/antigravity, see docs/ANTIGRAVITY_ANALYSIS.md) -->
-<script src="js/sf_ag.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_textures.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_meshbuilder.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_matgen.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_fields.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_gfx.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_post.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_terrain_shader.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_terrain.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_scatter.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_models_ship.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_models_buildings.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_objects.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_fx.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_debris_view.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_crystal_view.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_weapon_view.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_audio.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_player.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_combat.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_game.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_lockon.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_camera.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_freecam.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_controls.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_cockpit.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_hud.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_ui.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_minimap.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_panels.js?v=20261220-c8c20ba"></script>
-<script src="js/sf_main.js?v=20261220-c8c20ba"></script>
+<script src="js/sf_ag.js?v=20261220-96390b6"></script>
+<script src="js/sf_textures.js?v=20261220-96390b6"></script>
+<script src="js/sf_meshbuilder.js?v=20261220-96390b6"></script>
+<script src="js/sf_matgen.js?v=20261220-96390b6"></script>
+<script src="js/sf_fields.js?v=20261220-96390b6"></script>
+<script src="js/sf_gfx.js?v=20261220-96390b6"></script>
+<script src="js/sf_post.js?v=20261220-96390b6"></script>
+<script src="js/sf_terrain_shader.js?v=20261220-96390b6"></script>
+<script src="js/sf_terrain.js?v=20261220-96390b6"></script>
+<script src="js/sf_scatter.js?v=20261220-96390b6"></script>
+<script src="js/sf_models_ship.js?v=20261220-96390b6"></script>
+<script src="js/sf_models_buildings.js?v=20261220-96390b6"></script>
+<script src="js/sf_objects.js?v=20261220-96390b6"></script>
+<script src="js/sf_fx.js?v=20261220-96390b6"></script>
+<script src="js/sf_debris_view.js?v=20261220-96390b6"></script>
+<script src="js/sf_crystal_view.js?v=20261220-96390b6"></script>
+<script src="js/sf_weapon_view.js?v=20261220-96390b6"></script>
+<script src="js/sf_audio.js?v=20261220-96390b6"></script>
+<script src="js/sf_player.js?v=20261220-96390b6"></script>
+<script src="js/sf_combat.js?v=20261220-96390b6"></script>
+<script src="js/sf_game.js?v=20261220-96390b6"></script>
+<script src="js/sf_lockon.js?v=20261220-96390b6"></script>
+<script src="js/sf_camera.js?v=20261220-96390b6"></script>
+<script src="js/sf_freecam.js?v=20261220-96390b6"></script>
+<script src="js/sf_controls.js?v=20261220-96390b6"></script>
+<script src="js/sf_cockpit.js?v=20261220-96390b6"></script>
+<script src="js/sf_hud.js?v=20261220-96390b6"></script>
+<script src="js/sf_ui.js?v=20261220-96390b6"></script>
+<script src="js/sf_minimap.js?v=20261220-96390b6"></script>
+<script src="js/sf_panels.js?v=20261220-96390b6"></script>
+<script src="js/sf_main.js?v=20261220-96390b6"></script>
 </body>
 </html>
