@@ -67,7 +67,8 @@ and the rack, every weapon, ground fire, hits and damage, lock-on, death and res
 they all share. The simulation runs at the original 25 frames a second; drawing is smoothed in between.
 
 These ports are checked against small reference programs written in Python directly from the C and assembly, which
-replay the same inputs and compare the results frame by frame. The development workspace runs about 12,000 such checks.
+replay the same inputs and compare the results frame by frame. With the checks of the converted data, the development
+workspace runs about 12,000 automated checks.
 
 **Not the original:** every model, texture, effect and sound, the HUD, the sky, the mouse and gamepad controls and the
 cockpit. They are invented for this remake.
@@ -106,7 +107,7 @@ also lowers its resolution by itself when the graphics card falls behind. Phones
 | `LICENSE`, `NOTICE.md` | The MIT licence for the new code, and what it does and does not cover |
 
 This repository is generated from a private development workspace (build 2026-12-20, source revision
-`96390b6`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
+`6a40f38`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
 the original source release to run.
 
 ## Credits
