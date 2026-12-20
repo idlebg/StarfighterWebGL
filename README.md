@@ -97,7 +97,7 @@ also lowers its resolution by itself when the graphics card falls behind. Phones
 | `LICENSE`, `NOTICE.md` | The MIT licence for the new code, and what it does and does not cover |
 
 This repository is generated from a private development workspace (build 2026-12-20, source revision
-`a0a7fb1`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
+`81c0082`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
 the original source release to run.
 
 ## Credits

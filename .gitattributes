@@ -1,6 +1,8 @@
 * text=auto eol=lf
 *.png binary
 *.jpg binary
+# GitHub takes a folder called demo/ for documentation; here it is the program
+demo/** -linguist-documentation
 demo/vendor/** linguist-vendored
 demo/maps/** linguist-generated
 demo/data/** linguist-generated
