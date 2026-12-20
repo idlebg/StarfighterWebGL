@@ -8,10 +8,10 @@ Read the merged copy in `source/final_code/` (LF line endings, final versions). 
 |---|---|---|
 | `Star3000.c` | 1391 | Main loop (one `update_frame(0)` before it, ~591), HUD drawing (weapon icon, crystal rack ~838, timer) |
 | `Update_Frame.c` | 719 | Per-frame update, player input → controls/throttle, dispatch by object class |
-| `Ship_Control.c` | 1773 | Flight model, thrusters, terrain bounce, docking, the fire block (~486–666: lasers, missiles, multi-missile, mines, mega bomb, beam, ECM), parachutes, satellites, cars, big ships, `add_ship`; hands AI ships to `small_ship_command_update` |
+| `Ship_Control.c` | 1773 | Flight model, thrusters, terrain bounce, docking (`update_docking` ~27, the branch in `ship_control` ~216), `big_ship_control` (~1132), the fire block (~486–666: lasers, missiles, multi-missile, mines, mega bomb, beam, ECM), parachutes, satellites, cars, big ships, `add_ship`; hands AI ships to `small_ship_command_update` |
 | `Ship_Command.c` | 295 | `small_ship_command_update` (taxi, take-off, climb, big-ship launch, then `new_fighter_control`), `small_ship_damaged`, `small_fighter_damage_wobble` |
 | `test_prog.c` | 1053 | Enemy fighter AI: `new_fighter_control` (attack steering, firing), `new_flight_path_control`, `new_formation_control` |
-| `SF_War.c` | 1200 | Wingmen/formation orders, war logic; player start (`war_addmissionships` ~135), per-frame orders and shield regeneration (`war_updatemissionships` ~274), `ship_setmultipletargets` (~973) |
+| `SF_War.c` | 1200 | Wingmen/formation orders, war logic; player start and the mission's ships (`war_addmissionships` ~104), per-frame orders and shield regeneration (`war_updatemissionships` ~274), flight paths (~558), friendly fire and the mutiny (`war_update_attacked_friend` ~663), big ships' fire rolls (`war_update_multipleattackrequests` ~921), `ship_setmultipletargets` (~973). See `docs/08` |
 | `Weapons.c` | 727 | Add and control functions for missiles (ATG, ATA and SAM all fly `air_to_air_control`), `add_sam`, mega bomb, mine, wing pods. Multi-missile and ECM live in `Ship_Control.c`'s fire block |
 | `Laser_Control.c` | 521 | Laser flight, hits → `static_explode` or `dent_ground`, `aim_laser` (ground guns, big ships, satellites, cars), beam laser, `small_fighter_lasers` |
 | `Collision_Update.c` | 441 | Dead pass, hit resolution: lasers vs ships, missile hits (`missile_collision`), crystal & parachute pickup, ship-ship |
@@ -19,7 +19,7 @@ Read the merged copy in `source/final_code/` (LF line endings, final versions). 
 | `Graphics_Set.c` | 1846 | Per-planet object recipes (explode style, rubble, neighbours), hidden destroy-order bonus |
 | `Bonus_Control.c` | 333 | Crystal objects, crystal fountain, hidden collision-box crystals |
 | `SF_Bonus.c` | 500 | **Crystal rack + recipe table**, awards, megaship, downgrades |
-| `SF_Status.c` | 457 | Game status counters, fast crystals, megaship timer, random parachute, mission tag effects |
+| `SF_Status.c` | 457 | Game status counters, fast crystals, megaship timer, random parachute; STATUS_ZOOMIN, mission completed / waiting to dock (~141–212), `status_groundhit` (~272) and the mission tag effects `status_awardmissionbonus` (~316). See `docs/08` |
 | `SF_Control.c` | 1029 | Game state (crash, lives, cameras, game over) |
 | `Bit_Control.c` | 283 | Debris chunks (bounce, dig, knock objects) |
 | `Smoke_Control.c` | 421 | Smoke/fire particles |

@@ -12,6 +12,7 @@ works; the remake in `demo/` follows them.
 | `05-flight-weapons-damage.md` | Flight model, weapons, collisions, damage and downgrades |
 | `06-source-map.md` | Which original file does what |
 | `07-quirks-and-dead-code.md` | Bugs, disabled features, cheat words |
+| `08-missions-ships-docking.md` | How a mission starts and ends, its flags and ground tags, scripted ships, big ships, docking |
 | `missions.md` | All 62 missions with planet and map |
 | `maps/` | Preview images of the 38 maps (green = land by height, blue = floor or sea, red = objects) |
 | `ART_DIRECTION.md` | The look of the remake: light, ground, water, effects, presets |

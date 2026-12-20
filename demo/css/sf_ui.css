@@ -623,3 +623,14 @@ body.sf-cockpit #ui-rack { top: 152px; bottom: auto; transform: translateX(-50%)
   #ui-tl { transform: scale(0.78); transform-origin: top left; }
   #ui-weapons { top: 124px; transform: scale(0.85); transform-origin: top right; }
 }
+
+/* mission mode: the objective line under the compass (invented) */
+#ui-objective { position: absolute; top: 172px; left: 50%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 12px;
+  padding: 5px 18px 4px; white-space: nowrap; background: linear-gradient(90deg, rgba(8, 18, 32, 0), rgba(8, 18, 32, 0.62) 18%, rgba(8, 18, 32, 0.62) 82%, rgba(8, 18, 32, 0));
+  border-top: 1px solid rgba(255, 165, 82, 0.5); }
+#ui-objective b { font-size: 13px; letter-spacing: 0.2em; color: #fff1d6; text-shadow: 0 0 8px rgba(255, 160, 70, 0.55); }
+#ui-objective i { font-style: normal; font-size: 11px; letter-spacing: 0.14em; color: #9fe6ff; }
+#ui-objective u { text-decoration: none; font-family: Consolas, monospace; font-size: 12px; letter-spacing: 0.1em; color: #e8f6ff; }
+#ui-objective u.ui-low { color: #ff9a6a; }
+#ui-objective u:empty, #ui-objective i:empty { display: none; }
+body.sf-cockpit #ui-objective { top: 172px; }

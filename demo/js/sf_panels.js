@@ -27,7 +27,7 @@
     { obj: () => SF.destructionOptions, key: 'terraform', label: 'Terraform mode',
       note: 'Your lasers raise the ground instead of digging it (undent_ground: in the code, never called).' },
     { obj: () => SF.uiOptions, key: 'showMe', label: 'Show all bonuses (SHOW ME)',
-      note: 'The pilot-name cheat: the tactical map (M) always marks the mission\'s targets; with this on it marks every other object of its ground list too (destroyed ones included, as the original does). Their mission effects are not ported yet.' },
+      note: 'The pilot-name cheat: the tactical map (M) always marks the mission\'s targets; with this on it marks every other object of its ground list too (destroyed ones included, as the original does). In a mission their effects run (weapons, timers, chains); in free roam they do nothing.' },
     { obj: () => SF.destructionOptions, key: 'undermine', label: 'Foundation undermining',
       note: 'Antigravity\'s idea, not in the original: a building collapses when the ground around it sinks 6 or more steps.' },
   ];
@@ -44,7 +44,8 @@
     ['Lock-on', 'Decided while the frame is drawn (draw_land, Plot_Graphic.s): the object nearest the vertical centre line inside a cone in front of the camera, from what the previous frame drew. ATG locks ground objects (even clouds and trees), ATA ships and parachutes, BEAM both. The brackets show the target the game decided; the original drew its outline only on a target drawn as a model that frame, so clouds, the fountain and far ships have brackets here that it never showed.'],
     ['Death', 'explode_ship: up to 5 sections fly off and 5 passes of debris; the wreck keeps bursting for 32 frames (Update_Frame.c). 64 frames later STATUS_CRASHED puts a new ship 2 cells above the crash point. 3 lives, one more every 250,000 points.'],
     ['Randomness', 'arm_random is ported exactly and every function draws it in the original order, so the same inputs give the same game. Looks, sounds and particles use their own random numbers.'],
-    ['Invented', 'Everything you see and hear: models, textures, sky, effects, sound, HUD, the key letters (the controls are the original\'s, B for the ECM button included; F, Q/E, Ctrl, Z, 1-8 and Y are extras); the game-over restart; the director\'s cut. Mission objectives, enemy fighters, big ships and docking are later runs.'],
+    ['Invented', 'Everything you see and hear: models, textures, sky, effects, sound, HUD, the key letters (the controls are the original\'s, B for the ECM button included; F, Q/E, Ctrl, Z, 1-8 and Y are extras); the menus, briefings and the mothership\'s look; the game-over restart of free roam; the director\'s cut. Enemy fighters, wingmen, vehicles, satellites and space are later runs.'],
+    ['Missions', 'From the menu a mission runs as the original\'s: control_startmission counts what must be destroyed or defended, the camera zooms in (STATUS_ZOOMIN), every object of the mission\'s ground list carries a tag (target, weapon bonus, timer, chain, defences), and status_updatestatus decides when it is completed or failed. The mothership flies her route with big_ship_control at a fixed speed; her collision boxes include a docking bay that is open to the rear. Fly in and update_docking pulls the fighter onto its spot in 16 frames; FIRE launches. Shooting her 16 times and more risks a mutiny. The first two missions are built; free roam flies any map without objectives.'],
   ];
 
   const NOTES = {

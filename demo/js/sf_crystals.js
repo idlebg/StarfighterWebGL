@@ -342,6 +342,7 @@
     // 4th frame, megaship timer every 32nd, then the random parachute (1/2048, planets)
     statusUpdate() {
       if (this.pickupCount > 0) this.pickupCount -= 4;
+      if (this.onChain) this.onChain();              // mission mode: "CHAIN REACTION ?" (SF.Mission.chainUpdate)
       this.clock1 = (this.clock1 + 1) & 3;
       this.clock2 = (this.clock2 + 1) & 31;
       if (this.clock3 < 1023) this.clock3 += 1;
@@ -351,6 +352,7 @@
         this.events.push({ type: 'fast', id });
         this.addPickup(id);
       }
+      if (this.clock2 === 0 && this.onClock2) this.onClock2();   // mission mode: the mission timer (SF.Mission.clock2Update)
       if (this.clock2 === 0 && this.megaShip > 0) { if (--this.megaShip <= 0) this.megaCancel(); }
       // (the roll is always drawn; space missions get no parachute: planet_info.space_mission, SF_Status.c ~123)
       if ((SF.rng.next() & 2047) === 2047 && !(this.destr && this.destr.setId === SF.GRAPHICS_SET.SPACE)) {

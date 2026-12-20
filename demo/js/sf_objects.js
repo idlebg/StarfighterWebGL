@@ -21,11 +21,13 @@
       this.cells = new Map();    // grid ref -> { g: group, e: list entry }
       const shared = ObjectLayer.mats || (ObjectLayer.mats = [SF.gfx.modelMaterial({ inst: true, grime: 1 }), SF.gfx.modelMaterial({ transparent: true, inst: true, refract: true })]);
       this.matOpaque = shared[0]; this.matGlass = shared[1];   // one pair for the whole session, no recompiles on a map change
-      this.earth = world.graphics === 'EARTH' || world.graphics === 'ICE';
+      this.models = (SF.SET_MODEL && SF.SET_MODEL[world.graphics]) || (world.graphics === 'EARTH' || world.graphics === 'ICE' ? SF.EL_MODEL : null);
+      this.names = (SF.SET_NAMES && SF.SET_NAMES[world.graphics]) || null;
       // The object enum comes from word 3 of the planet's graphics file (Setup_Tables.c: which_graphics_set =
       // graphics_data[3]): EARTH and ICE = 0 (EL_*, the ICE file is a byte copy of EARTH), EARTH2/SEA = 1 (ES_*),
-      // CHEMICAL 2, WARRIOR 3, DEATH and PLASTIC 5 (byte copies). Only EL_* has hand-made models; the other sets are
-      // built from their own decoded collision boxes (SF.autoModel). OBJECT_CLOUD (60) is the same in every set.
+      // CHEMICAL 2, WARRIOR 3, DEATH and PLASTIC 5 (byte copies). Models per set: SF.SET_MODEL (sf_models_buildings.js
+      // for EL_*, sf_models_sets.js for the others, all on their decoded collision boxes); an id without a model (the
+      // Space set, until phase 3) is massed from its own boxes (SF.autoModel). OBJECT_CLOUD (60) is the same in every set.
       this.gfx = SF.gfxFor ? SF.gfxFor(world) : null;
       this.list = []; this.skipped = 0; this.dirty = true; this._at = new THREE.Vector3(1e9, 0, 0); this.scan = 0;
       for (let oy = 0; oy < SF.OMAP; oy++) for (let ox = 0; ox < SF.OMAP; ox++) {
@@ -35,17 +37,17 @@
         this._add(this._entry(ox, oy, id));
       }
       this.count = this.list.length;
-      for (const m of this.earth ? ['RUBBLE', 'RUBBLE_M', 'RUBBLE_S', 'RUBBLE_L'] : []) this._group(m);   // ready before the first explosion
+      for (const m of this.models ? ['RUBBLE', 'RUBBLE_M', 'RUBBLE_S', 'RUBBLE_L'] : []) this._group(m);   // ready before the first explosion
       scene.add(this.group);
     }
     _modelFor(id) {
       if (id === 60) return 'CLOUD';
-      if (this.earth) return SF.EL_MODEL[id] || 'BLOCK';
+      if (this.models && this.models[id]) return this.models[id];
       return 'AUTO' + id;
     }
     _entry(ox, oy, id) {
       return {
-        ox, oy, id, name: id === 60 ? 'CLOUD' : (this.earth && SF.EL_NAMES[id]) || ('#' + id), model: this._modelFor(id), x: ox * 2, y: oy * 2,
+        ox, oy, id, name: id === 60 ? 'CLOUD' : (this.names && this.names[id]) || ('#' + id), model: this._modelFor(id), x: ox * 2, y: oy * 2,
         z: this.world.objectBaseHeight(ox, oy) / SF.STEPS_PER_CELL,   // cells above floor (0 on sea: subs float at Y 0)
         top: 0, sector: (1 + Math.floor(ox / 16)) + ROWS[Math.floor(oy / 16)],
         sx: SF.sx(ox * 2), sz: SF.sz(oy * 2), phase: ((ox * 73 + oy * 151) % 360) * Math.PI / 180, seed: ((ox * 31 + oy * 17) % 97) / 97, dmg: 0,

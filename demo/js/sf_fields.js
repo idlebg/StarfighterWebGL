@@ -15,18 +15,19 @@
   'use strict';
   const SF = root.SF;
   SF.WATER_Y = -0.42;                      // invented: the drawn water surface, a little under the floor (pads stand clear)
-  // cell kinds (view only). COAST = the original's grass <-> water transition tiles (S_MAP 16..22, 70..87: they
-  // only sit at floor level between sea and land, so the drawn shoreline runs through them)
-  const KIND = SF.CELLKIND = { SEA: 0, GRASS: 1, ROCK: 2, PAD: 3, COAST: 4 };
+  // cell kinds (view only). COAST = the planet's grass <-> water transition tiles (Earth S_MAP 15..22, 65..87: they
+  // only sit at floor level between sea and land, so the drawn shoreline runs through them). ALT = the planet's second
+  // natural ground (Chemical's maroon sludge). Tile letters: SF.TILE_SETS (sf_world.js).
+  const KIND = SF.CELLKIND = { SEA: 0, GRASS: 1, ROCK: 2, PAD: 3, COAST: 4, ALT: 5 };
   SF.cellKind = function (h, s) {
-    const c = SF.tileClass(s);
+    const c = SF.tileCode(s);
     if (h < SF.FLOOR) return KIND.SEA;
     if (h === SF.FLOOR) {
-      if (c === SF.TILE_SEA) return KIND.SEA;
-      if ((s >= 16 && s <= 22) || (s >= 70 && s <= 87)) return KIND.COAST;
-      if (c === SF.TILE_PAD) return KIND.PAD;
+      if (c === 's') return KIND.SEA;
+      if (c === 'c') return KIND.COAST;
+      if (c === 'p') return KIND.PAD;
     }
-    return c === SF.TILE_ROCK ? KIND.ROCK : KIND.GRASS;
+    return c === 'r' ? KIND.ROCK : c === 'h' ? KIND.ALT : KIND.GRASS;
   };
 
   const FSVS = /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -53,7 +54,7 @@
       for (int b = 0; b < 4; b++) for (int a = 0; a < 4; a++) {
         vec4 c = cellAt(ivec2(i) + ivec2(a - 1, b - 1)); float w = wx[a] * wy[b], k = floor(c.b * 40.0 + 0.5);
         y += cellY(c) * w;
-        float yy = cellY(c); prof += (k > 3.5 ? -0.34 : k < 0.5 ? clamp(yy, -5.0, -1.4) : yy > 0.5 ? 1.0 : 0.62) * w;
+        float yy = cellY(c); prof += (k > 3.5 && k < 4.5 ? -0.34 : k < 0.5 ? clamp(yy, -5.0, -1.4) : yy > 0.5 ? 1.0 : 0.62) * w;
       }
       // pads keep straight edges and square corners: plain bilinear of the mask, cut at the middle
       vec4 k4 = vec4(cellAt(ivec2(i)).b, cellAt(ivec2(i) + ivec2(1, 0)).b, cellAt(ivec2(i) + ivec2(0, 1)).b, cellAt(ivec2(i) + ivec2(1, 1)).b);

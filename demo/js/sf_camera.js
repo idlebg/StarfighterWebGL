@@ -93,8 +93,8 @@
       this.view = { x: 0, y: 0, z: 0, cx: 0, cy: 0, cz: 0, internal: false };
       this._c = { x: 0, y: 0, z: 0 };
     }
-    // mode: 'chase' | 'cockpit' | 'tracking'; space: no ground clamps
-    tick(ship, mode, space) {
+    // mode: 'chase' | 'cockpit' | 'tracking' | 'docked' (mission mode, with the mother ship's entry); space: no ground clamps
+    tick(ship, mode, space, mother) {
       const v = this.view, RL = SF.ROT_LIMIT;
       this.chase.space = !!space;
       this.chase.tick(ship);                           // keeps its rate-limited heading in step every frame
@@ -102,6 +102,16 @@
         const sx = SF.toFixed24(ship.x), sy = SF.toFixed24(ship.y), sz = Math.round(ship.z * P24);
         v.x = (((sx >>> 28) << 28) + (1 << 27)) >>> 0; v.y = (((sy >>> 28) << 28) + (1 << 27)) >>> 0;
         v.z = (((sz >> 28) << 28) + (1 << 27)) | 0;
+        if (!space) { const g = ship.world.findHeightFixed(v.x, v.y); if (v.z < g + (1 << 24)) v.z = (g + (1 << 24)) | 0; }
+        const t = SF.targetFinderFull(sx, sy, v.z, v.x, v.y, sz, [0, 0, 0]);
+        v.cx = t[0] >> 10; v.cy = t[1] >> 10; v.cz = 0; v.internal = false;
+      } else if (mode === 'docked' && mother) {
+        // Draw_Frame.c ~269-285 (the player in a docking bay or docked, camera type NORMAL or INTERNAL): "internal
+        // docking bay view", 7/8 cell ahead of and 5/16 above the mother ship's centre, at least 1 cell over the
+        // ground, aimed at the player's ship with target_finder (fields swapped as for the tracking camera)
+        const n = SF.rotateNode(0, (1 << 23) + (1 << 22) + (1 << 21), (1 << 22) + (1 << 20), mother.xr, mother.yr, mother.zr, [0, 0, 0]);
+        const sx = SF.toFixed24(ship.x), sy = SF.toFixed24(ship.y), sz = Math.round(ship.z * P24);
+        v.x = (mother.x + n[0]) >>> 0; v.y = (mother.y + n[1]) >>> 0; v.z = (mother.z + n[2]) | 0;
         if (!space) { const g = ship.world.findHeightFixed(v.x, v.y); if (v.z < g + (1 << 24)) v.z = (g + (1 << 24)) | 0; }
         const t = SF.targetFinderFull(sx, sy, v.z, v.x, v.y, sz, [0, 0, 0]);
         v.cx = t[0] >> 10; v.cy = t[1] >> 10; v.cz = 0; v.internal = false;

@@ -8,10 +8,11 @@ with, sponsored by or endorsed by the authors, publishers or rights holders of S
 - `demo/maps/` — the 38 maps (height, object and ground-tile layers), converted byte for byte from
   `SF_Resources/Missions/Maps` of the source release.
 - `demo/data/` — object data (hit counts, scores, collision boxes, explosion nodes), mission data (start positions,
-  difficulty, defences, titles) and destruction recipes, converted from `SF_Resources/Graphics`,
+  difficulty, defences, titles, flags and timers, scripted ships and flight paths) and destruction recipes, converted from `SF_Resources/Graphics`,
   `SF_Resources/Missions` and `Graphics_Set.c`.
 - `demo/js/sf_tables.js` — the trigonometry tables from `SF_Resources/Data`.
-- The game rules in `demo/js/` (flight, carving, destruction, crystals, weapons, combat) are re-implementations in
+- The game rules in `demo/js/` (flight, carving, destruction, crystals, weapons, combat, mission rules, the mothership and
+  docking) are re-implementations in
   JavaScript of the original C and ARM assembly. The comments name the original function each part follows.
 - `docs/` describes the original code and quotes short pieces of it.
 
@@ -23,12 +24,13 @@ here for study and preservation, with credit, in the spirit of that release.
 If you hold rights in any of this material and want something changed or removed, please open an issue at
 https://github.com/idlebg/StarfighterWebGL/issues and it will be dealt with promptly.
 
-No original graphics, models, textures, music, sound or video are included.
+No original graphics, models, textures, music, sound or video are included. The original's mission briefing texts are
+not included either: the briefings in the menu are written for this remake. The mission titles are the original's.
 
 ## What is new
 
 Everything else is made for this remake: the renderer, shaders, procedural materials and models, effects, the sound
-synthesiser, the HUD, the cockpit and the controls. © 2026 idlebg.com.
+synthesiser, the HUD, the menu and its briefing texts, the cockpit and the controls. © 2026 idlebg.com.
 
 The new code is released under the MIT licence in [LICENSE](LICENSE). That licence covers only what is new here. It does not cover the material from the original game listed above: the converted maps and data, and the original rules that the ports follow.
 

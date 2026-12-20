@@ -108,6 +108,171 @@
       h = clamp(pa * 0.56 + pb * 0.24 + f * 0.20 - (1.0 - pa) * 0.05, 0.0, 1.0);      // 0 in the cracks, 1 on the plates
       col = mix(vec3(0.085, 0.07, 0.065), vec3(0.23, 0.195, 0.18), h * 0.6 + f * 0.45) * (0.75 + 0.4 * A.z);` },
   };
+
+  // ---- per planet (phase 1b, T-035): the same six roles, the planet's own stuff. Roles: grass = the natural ground,
+  // soil = bare and dug floor, rock = cliffs and carved walls, sand = beach or (planets without sea) the second ground,
+  // pad = what is built on, crust = lava crust. Missing roles keep the Earth body. Guided by each planet's original
+  // ground tiles and palette (docs/art/original/, local reference): our own procedural materials, invented.
+  const PLANET_MATS = {
+    WARRIOR: {   // Thorg's world: wet meadow, mud, mossy grey rock, cobbled yards (Warrior.16: grass, cobbles, mud, logs)
+      grass: { rough: 0.88, strength: 5.5, body: /* glsl */`
+        float a = fbm(uv, 6, 5, 11), b = fbm(uv + a * 0.04, 40, 4, 23), c = fbm(uv, 14, 4, 29);
+        float blade = fbm(vec2(uv.x + b * 0.015, uv.y * 0.45), 256, 2, 31) * 0.6 + fbm(vec2(uv.x * 0.45, uv.y + b * 0.015), 256, 2, 37) * 0.6;
+        vec2 o; vec4 cl = voro(uv + a * 0.03, 26, 43, o); float clover = smoothstep(0.30, 0.10, cl.x) * step(0.55, cl.z);
+        float mud = smoothstep(0.60, 0.76, c);
+        h = clamp(a * 0.25 + smoothstep(0.3, 0.75, b) * 0.35 + blade * 0.40 + clover * 0.12 - mud * 0.25, 0.0, 1.0);
+        col = mix(vec3(0.10, 0.20, 0.07), vec3(0.24, 0.40, 0.13), smoothstep(0.15, 0.60, h)); col = mix(col, vec3(0.42, 0.52, 0.22), smoothstep(0.62, 0.95, h) * 0.6);
+        col = mix(col, vec3(0.30, 0.47, 0.16), clover * 0.6); col = mix(col, vec3(0.22, 0.17, 0.10), mud * 0.85);` },
+      soil: { rough: 0.70, strength: 5.0, body: /* glsl */`
+        float a = fbm(uv, 8, 6, 51), r = fbm(uv, 40, 4, 53); vec2 o; vec4 v = voro(uv + a * 0.03, 30, 61, o);
+        float stone = smoothstep(0.36, 0.10, v.x) * step(0.70, v.z), rut = smoothstep(0.55, 0.75, fbA(uv, ivec2(4, 22), 4, 57));
+        h = clamp(a * 0.45 + stone * 0.45 + r * 0.15 - rut * 0.20, 0.0, 1.0);
+        col = mix(vec3(0.13, 0.095, 0.06), vec3(0.30, 0.22, 0.13), smoothstep(0.25, 0.7, a)) * (1.0 - 0.35 * rut);
+        col = mix(col, vec3(0.38, 0.37, 0.33) * (0.8 + 0.4 * v.w), stone * 0.8);` },
+      pad: { rough: 0.80, strength: 7.5, body: /* glsl */`
+        // cobblestones: rounded stones in grout, a few sunk or moss-edged (Warrior.16 tiles 11-12, 32-37)
+        float a = fbm(uv, 10, 5, 123); vec2 o; vec4 v = voro(uv + a * 0.015, 22, 131, o);
+        float dome = sqrt(clamp(1.0 - v.x * v.x * 2.2, 0.0, 1.0)), edge = smoothstep(0.0, 0.10, v.y);
+        float moss = (1.0 - smoothstep(0.02, 0.12, v.y)) * smoothstep(0.45, 0.70, fbm(uv, 12, 4, 139));
+        h = clamp(dome * 0.75 * edge + a * 0.2 + (v.z - 0.5) * 0.15, 0.0, 1.0);
+        col = mix(vec3(0.26, 0.25, 0.23), vec3(0.52, 0.50, 0.46), v.z * 0.7 + dome * 0.3) * (0.80 + 0.35 * fbm(uv, 64, 3, 141));
+        col = mix(col * 0.45, col, edge); col = mix(col, vec3(0.17, 0.25, 0.09), moss * 0.75);` },
+    },
+    CHEMICAL: {   // grey crust with yellow and rust stains over maroon sludge; vats and slab yards (Chemical.16)
+grass: { rough: 0.80, strength: 6.5, body: /* glsl */`
+        // slate-grey crust in cracked plates; sulphur gathers along the cracks and in drifts, rust and verdigris stain it,
+        // acid stands in the pits (look 3, pass 2: cooler stone and stronger deposits, so the yellow light does not level it)
+        float a = fbm(uv, 7, 6, 11), b = fbm(uv, 30, 4, 19); vec2 o; vec4 v = voro(uv + a * 0.04, 12, 23, o), w = voro(uv, 46, 27, o);
+        float crack = 1.0 - smoothstep(0.0, 0.035, v.y), pit = smoothstep(0.22, 0.06, w.x) * step(0.78, w.z), rim = 1.0 - smoothstep(0.0, 0.16, v.y);
+        float sulf = smoothstep(0.55, 0.74, fbm(uv, 9, 5, 31) + rim * 0.14), rust = smoothstep(0.60, 0.82, fbm(uv, 11, 5, 37)), verd = smoothstep(0.64, 0.80, fbm(uv, 15, 4, 43)) * (0.4 + 0.6 * b);
+        h = clamp(0.55 + a * 0.3 + b * 0.15 - crack * 0.35 - pit * 0.45 + sulf * 0.08, 0.0, 1.0);
+        col = mix(vec3(0.22, 0.235, 0.26), vec3(0.45, 0.47, 0.49), a * 0.8 + v.w * 0.3);
+        col = mix(col, vec3(0.44, 0.20, 0.09), rust * 0.45); col = mix(col, vec3(0.14, 0.40, 0.34), verd * 0.40);
+        col = mix(col, vec3(0.70, 0.58, 0.14) * (0.85 + 0.3 * b), sulf * 0.50);
+        col = mix(col, vec3(0.20, 0.025, 0.02), crack * 0.8); col = mix(col, vec3(0.30, 0.42, 0.05), pit * 0.85);` },
+      sand: { rough: 0.09, strength: 3.0, body: /* glsl */`
+        // the maroon sludge (Chemical.16 tiles 0-1): a slick with slow cells, oily rings and a few blisters
+        float a = fbm(uv, 6, 5, 111); vec2 o; vec4 v = voro(uv + a * 0.06, 9, 113, o), w = voro(uv, 38, 117, o);
+        float blister = smoothstep(0.20, 0.0, w.x) * step(0.82, w.z), ring = sin((a * 3.0 + v.x) * 18.0) * 0.5 + 0.5;
+        h = clamp(0.35 + a * 0.25 + smoothstep(0.0, 0.25, v.y) * 0.10 + blister * 0.45, 0.0, 1.0);
+        col = mix(vec3(0.17, 0.012, 0.012), vec3(0.34, 0.035, 0.03), a * 0.7 + v.z * 0.3); col = mix(col, vec3(0.28, 0.20, 0.30), ring * smoothstep(0.55, 0.75, fbm(uv, 14, 4, 119)) * 0.25);
+        col = mix(col, vec3(0.52, 0.12, 0.08), blister * 0.6);` },
+      soil: { rough: 0.55, strength: 5.0, body: /* glsl */`
+        float a = fbm(uv, 8, 6, 51); vec2 o; vec4 v = voro(uv + a * 0.02, 34, 61, o);
+        float peb = smoothstep(0.42, 0.12, v.x) * step(0.60, v.z), wet = smoothstep(0.55, 0.70, fbm(uv, 10, 4, 63));
+        h = clamp(a * 0.5 + peb * 0.42 - wet * 0.2, 0.0, 1.0);
+        col = mix(vec3(0.10, 0.075, 0.07), vec3(0.28, 0.23, 0.20), smoothstep(0.25, 0.7, a)); col = mix(col, vec3(0.20, 0.02, 0.02), wet * 0.7);
+        col = mix(col, vec3(0.45, 0.43, 0.38), peb * 0.6);` },
+      rock: { rough: 0.78, strength: 8.0, body: /* glsl */`
+        vec2 w = vec2(fbm(uv, 5, 5, 81), fbm(uv, 5, 5, 87)) - 0.5; vec2 q = uv + w * 0.14, o;
+        float led = fract(q.y * 9.0 + fbA(uv, ivec2(3, 8), 4, 89) * 1.4), shelf = smoothstep(0.0, 0.7, led) * (1.0 - smoothstep(0.88, 1.0, led));
+        vec4 A = voro(q, 10, 91, o); float fac = clamp(0.5 + dot(o, A.zw * 2.0 - 1.0) * 1.1, 0.0, 1.0), f = fbm(uv, 24, 5, 101);
+        float run = smoothstep(0.55, 0.85, fbA(uv, ivec2(18, 3), 4, 103)) * smoothstep(0.3, 0.7, f);
+        h = clamp(shelf * 0.3 + fac * 0.45 + f * 0.3 - 0.1, 0.0, 1.0);
+        col = mix(vec3(0.24, 0.24, 0.23), vec3(0.52, 0.51, 0.48), clamp(h + f * 0.3 - 0.15, 0.0, 1.0));
+        col = mix(col, vec3(0.55, 0.45, 0.10), run * 0.55); col = mix(col, vec3(0.30, 0.06, 0.04), smoothstep(0.62, 0.8, fbm(uv, 8, 5, 105)) * 0.5);` },
+      pad: { rough: 0.62, strength: 4.0, body: /* glsl */`
+        // square slabs, two by two, bevelled, with drain grooves (Chemical.16 tiles 5-6)
+        vec2 s = uv * 8.0; ivec2 si = ivec2(floor(s)); vec2 f = fract(s); vec3 r = h3(si, 8, 121);
+        float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), bev = smoothstep(0.0, 0.07, e), a = fbm(uv, 16, 5, 123);
+        float stain = smoothstep(0.55, 0.80, fbm(uv, 6, 5, 127) + r.x * 0.15);
+        h = clamp(0.62 + a * 0.15 + r.z * 0.06, 0.0, 1.0) * (0.35 + 0.65 * bev);
+        col = mix(vec3(0.33, 0.35, 0.34), vec3(0.50, 0.53, 0.51), a * 0.6 + r.y * 0.4) * (0.55 + 0.45 * bev);
+        col = mix(col, vec3(0.40, 0.33, 0.12), stain * 0.35);` },
+    },
+    DEATH: {   // the Death Star: steel deck plates, seams and bolts; dark regolith under them (Death.16: grey plating)
+      grass: { rough: 0.36, strength: 4.0, body: /* glsl */`
+        vec2 s = uv * 4.0; ivec2 si = ivec2(floor(s)); vec2 f = fract(s); vec3 r = h3(si, 4, 11);
+        float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), seam = smoothstep(0.004, 0.012, e);
+        vec2 g = abs(f - 0.5); float inset = step(0.30, max(g.x, g.y)) * step(max(g.x, g.y), 0.33);
+        float bolt = 1.0 - smoothstep(0.008, 0.016, length(abs(f - 0.5) - 0.455)), a = fbm(uv, 12, 5, 13), wear = smoothstep(0.55, 0.85, fbm(uv, 20, 5, 17));
+        float sub = step(0.55, r.x) * (1.0 - step(0.008, min(abs(f.x - 0.5), abs(f.y - 0.5))));
+        h = clamp(0.60 + r.z * 0.10 + a * 0.10 - inset * 0.25 - sub * 0.3 + bolt * 0.25, 0.0, 1.0) * (0.4 + 0.6 * seam);
+        col = mix(vec3(0.26, 0.27, 0.30), vec3(0.42, 0.43, 0.47), r.y * 0.6 + a * 0.4) * (0.55 + 0.45 * seam) * (1.0 - inset * 0.25);
+        col = mix(col, vec3(0.62, 0.63, 0.66), wear * 0.35); col += bolt * 0.12;` },
+      soil: { rough: 0.90, strength: 6.0, body: /* glsl */`
+        float a = fbm(uv, 8, 6, 51); vec2 o; vec4 v = voro(uv + a * 0.02, 40, 61, o);
+        float shard = smoothstep(0.30, 0.05, v.x) * step(0.62, v.z);
+        h = clamp(a * 0.5 + shard * 0.5, 0.0, 1.0);
+        col = mix(vec3(0.06, 0.06, 0.075), vec3(0.20, 0.19, 0.21), a); col = mix(col, vec3(0.45, 0.45, 0.48), shard * 0.7);` },
+      rock: { rough: 0.55, strength: 7.5, body: /* glsl */`
+        // the hull in section: decks, ribs and conduit runs
+        float a = fbm(uv, 10, 5, 81), y = uv.y * 12.0, deck = fract(y), rib = fract(uv.x * 10.0 + floor(y) * 0.37);
+        float slab = smoothstep(0.0, 0.06, deck) * (1.0 - smoothstep(0.80, 0.86, deck)), r = step(0.88, rib);
+        float pipe = smoothstep(0.86, 0.90, deck) * (1.0 - smoothstep(0.96, 1.0, deck)), lamp = step(0.93, h3(ivec2(floor(uv.x * 30.0), floor(y)), 512, 85).x) * pipe;
+        h = clamp(slab * (0.55 + a * 0.3) + r * 0.35 + pipe * 0.5, 0.0, 1.0);
+        col = mix(vec3(0.10, 0.10, 0.12), vec3(0.36, 0.37, 0.41), slab * (0.6 + a * 0.5)); col = mix(col, vec3(0.20, 0.21, 0.24), r * 0.6);
+        col = mix(col, vec3(0.30, 0.18, 0.08), pipe * 0.8); col = mix(col, vec3(0.9, 0.85, 0.7), lamp * 0.6);` },
+      pad: { rough: 0.30, strength: 4.0, body: /* glsl */`
+        vec2 s = uv * 2.0; ivec2 si = ivec2(floor(s)); vec2 f = fract(s); vec3 r = h3(si, 2, 121);
+        float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), seam = smoothstep(0.003, 0.010, e), a = fbm(uv, 16, 5, 123);
+        float grid = max(1.0 - smoothstep(0.0, 0.01, abs(fract(f.x * 8.0) - 0.5) - 0.47), 1.0 - smoothstep(0.0, 0.01, abs(fract(f.y * 8.0) - 0.5) - 0.47));
+        h = clamp(0.65 + a * 0.12 - grid * 0.12, 0.0, 1.0) * (0.45 + 0.55 * seam);
+        col = mix(vec3(0.34, 0.35, 0.38), vec3(0.48, 0.49, 0.53), a * 0.7 + r.x * 0.3) * (0.6 + 0.4 * seam) * (1.0 - grid * 0.15);` },
+    },
+    ICE: {   // snow fields, blue ice in the cliffs and the cuts, frosted plating (Ice.16: snow, ice sheets, panels)
+      // look 3: wind-packed snow (long low ridges, a fine grain, a few glazed patches) in place of the rippled sheet
+      grass: { rough: 0.74, strength: 5.0, body: /* glsl */`
+        float a = fbm(uv, 5, 5, 11), b = fbm(uv, 28, 4, 19), g = vn(uv, 512, 23), g2 = vn(uv, 300, 27);
+        float drift = fbA(uv + vec2(a * 0.05, 0.0), ivec2(5, 26), 5, 29), ridge = smoothstep(0.38, 0.70, drift), lee = smoothstep(0.52, 0.40, drift);
+        float glaze = smoothstep(0.66, 0.82, fbm(uv, 9, 4, 31));
+        h = clamp(0.30 + a * 0.22 + ridge * 0.34 + b * 0.10 + (g + g2) * 0.035 - glaze * 0.10, 0.0, 1.0);
+        col = mix(vec3(0.50, 0.55, 0.64), vec3(0.65, 0.68, 0.73), smoothstep(0.25, 0.80, h)); col = mix(col, vec3(0.47, 0.54, 0.66), lee * 0.42);
+        col = mix(col, vec3(0.44, 0.57, 0.70), glaze * 0.55); col *= 0.95 + 0.07 * g;` },
+      soil: { rough: 0.30, strength: 4.0, body: /* glsl */`
+        // packed snow and blue ice in the floor of a cut
+        float a = fbm(uv, 7, 6, 51); vec2 o; vec4 v = voro(uv + a * 0.03, 16, 61, o);
+        float ice = smoothstep(0.56, 0.80, a + v.z * 0.2), crack = 1.0 - smoothstep(0.0, 0.03, v.y);
+        h = clamp(a * 0.5 + (1.0 - ice) * 0.3 - crack * 0.2, 0.0, 1.0);
+        col = mix(vec3(0.58, 0.63, 0.71), vec3(0.40, 0.57, 0.70), ice); col = mix(col, vec3(0.72, 0.77, 0.82), crack * 0.5);` },
+      rock: { rough: 0.38, strength: 7.0, body: /* glsl */`
+        // ice cliff: pale layered ice, snow caught on the ledges, a few deep blue fractures
+        vec2 w = vec2(fbm(uv, 5, 5, 81), fbm(uv, 5, 5, 87)) - 0.5; vec2 q = uv + w * 0.12, o;
+        float band = fract(q.y * 6.0 + fbA(uv, ivec2(3, 8), 4, 89) * 1.2), snow = smoothstep(0.74, 0.90, band) * smoothstep(0.35, 0.60, fbm(uv, 12, 4, 99));
+        vec4 A = voro(q, 9, 91, o); float fac = clamp(0.5 + dot(o, A.zw * 2.0 - 1.0) * 1.2, 0.0, 1.0), f = fbm(uv, 20, 5, 101);
+        float fis = smoothstep(0.93, 0.995, 1.0 - abs(2.0 * fbA(q, ivec2(14, 4), 4, 95) - 1.0));
+        h = clamp(fac * 0.55 + f * 0.3 + snow * 0.25 - fis * 0.3, 0.0, 1.0);
+        col = mix(vec3(0.31, 0.46, 0.58), vec3(0.56, 0.69, 0.77), clamp(fac * 0.7 + f * 0.4, 0.0, 1.0)); col = mix(col, vec3(0.70, 0.74, 0.79), snow * 0.9);
+        col = mix(col, vec3(0.13, 0.32, 0.50), fis * 0.75);` },
+      sand: { rough: 0.10, strength: 2.0, body: /* glsl */`
+        float a = fbm(uv, 6, 5, 111); vec2 o; vec4 v = voro(uv, 7, 113, o); float crack = 1.0 - smoothstep(0.0, 0.02, v.y);
+        h = clamp(0.5 + a * 0.2 - crack * 0.3, 0.0, 1.0); col = mix(vec3(0.55, 0.78, 0.86), vec3(0.78, 0.92, 0.96), a) * (1.0 - crack * 0.2) + crack * 0.15;` },
+      pad: { rough: 0.55, strength: 4.0, body: /* glsl */`
+        vec2 s = uv * 4.0; ivec2 si = ivec2(floor(s)); vec2 f = fract(s); vec3 r = h3(si, 4, 121);
+        float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), seam = smoothstep(0.004, 0.014, e), a = fbm(uv, 10, 6, 123);
+        float frost = smoothstep(0.40, 0.80, fbm(uv, 14, 5, 127) + (0.5 - e) * 0.4);
+        h = clamp(0.58 + r.z * 0.08 + a * 0.15 + frost * 0.1, 0.0, 1.0) * (0.45 + 0.55 * seam);
+        col = mix(vec3(0.36, 0.37, 0.40), vec3(0.52, 0.53, 0.56), a * 0.6 + r.x * 0.4) * (0.65 + 0.35 * seam); col = mix(col, vec3(0.86, 0.90, 0.94), frost * 0.55);` },
+    },
+    PLASTIC: {   // glossy goo, red and green in veins over a dark green bed (Plastic.16), grey stone plating
+grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
+        // look 3, pass 2: goo in broad cushions with flat glossy tops and deep seams (it read as scales before); each
+        // cushion its own green, from teal to yellow-green; red runs in some of the seams
+        float a = fbm(uv, 4, 5, 11); vec2 o; vec4 v = voro(uv + a * 0.16, 3, 13, o), w = voro(uv + a * 0.08, 11, 17, o);
+        float top = smoothstep(0.0, 0.26, v.y), lobe = top * (0.93 + 0.07 * smoothstep(0.10, 0.0, w.x) * step(0.7, w.z)), seam = 1.0 - smoothstep(0.0, 0.07, v.y);      // a few dimples, no second crackle
+        float red = seam * smoothstep(0.52, 0.66, fbm(uv, 5, 4, 21));
+        h = clamp(lobe * 0.80 + a * 0.20, 0.0, 1.0);
+        col = mix(vec3(0.0, 0.02, 0.012), vec3(0.035, 0.24, 0.12) * mix(vec3(0.70, 1.0, 1.30), vec3(1.35, 1.08, 0.55), v.z), lobe) + vec3(0.06, 0.26, 0.15) * pow(lobe, 5.0) * 0.5;
+        col = mix(col, vec3(0.48, 0.03, 0.02), red * 0.85);` },
+      rock: { rough: 0.25, strength: 8.0, body: /* glsl */`
+        float a = fbm(uv, 4, 5, 81); vec2 o; vec4 v = voro(uv + a * 0.16, 5, 83, o);
+        float lobe = smoothstep(0.0, 0.40, v.y), red = step(0.84, v.z);
+        h = clamp(lobe * 0.8 + a * 0.2, 0.0, 1.0);
+        col = mix(vec3(0.01, 0.01, 0.0), mix(vec3(0.03, 0.18, 0.05), vec3(0.36, 0.03, 0.02), red), lobe) + mix(vec3(0.15, 0.45, 0.15), vec3(0.70, 0.25, 0.18), red) * pow(lobe, 4.0) * 0.3;` },
+      soil: { rough: 0.35, strength: 4.0, body: /* glsl */`
+        float a = fbm(uv, 8, 6, 51), b = fbm(uv, 40, 4, 53); h = clamp(a * 0.6 + b * 0.3, 0.0, 1.0);
+        col = mix(vec3(0.03, 0.06, 0.03), vec3(0.14, 0.20, 0.10), a) * (0.7 + 0.5 * b);` },
+      pad: { rough: 0.75, strength: 5.0, body: /* glsl */`
+        // dark stone plating with flecks (Plastic.16 tiles 0-15)
+        vec2 s = uv * 4.0; ivec2 si = ivec2(floor(s)); vec2 f = fract(s); vec3 r = h3(si, 4, 121);
+        float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), seam = smoothstep(0.004, 0.016, e), a = fbm(uv, 10, 6, 123), fl = step(0.93, vn(uv, 300, 125));
+        h = clamp(0.58 + a * 0.2 + r.z * 0.08 + fl * 0.1, 0.0, 1.0) * (0.45 + 0.55 * seam);
+        col = mix(vec3(0.17, 0.17, 0.18), vec3(0.30, 0.30, 0.31), a * 0.7 + r.y * 0.3) * (0.6 + 0.4 * seam) + fl * 0.10;` },
+    },
+  };
+  PLANET_MATS.EARTH2 = PLANET_MATS.EARTH = {};
+  PLANET_MATS.SPACE = PLANET_MATS.DEATH;
+  SF.PLANET_MATS = PLANET_MATS;
   const ORDER = ['grass', 'soil', 'rock', 'sand', 'pad', 'crust'];
 
   function pass(renderer, quad, scene, cam, mat, target, layer) {
@@ -152,16 +317,24 @@
         gl_FragColor = vec4(n.xy * 0.5 + 0.5, clamp(uRough + (0.5 - c) * 0.22, 0.05, 1.0), clamp(1.0 - occ * 0.30, 0.0, 1.0));`,
         { uT: { value: tmp.texture }, uSize: { value: size }, uStr: { value: 1 }, uRough: { value: 0.8 } },
         'uniform sampler2D uT; uniform float uSize, uStr, uRough;');
-      ORDER.forEach((name, i) => {
-        const M = MATS[name], m = mk('vec3 col = vec3(0.5); float h = 0.5;\n' + M.body + '\ngl_FragColor = vec4(col, h);');
-        pass(renderer, quad, scene, cam, m, tmp);
-        pass(renderer, quad, scene, cam, copy, albedo, i);
-        nrm.uniforms.uStr.value = M.strength * size / 1024; nrm.uniforms.uRough.value = M.rough;
-        pass(renderer, quad, scene, cam, nrm, normal, i);
-        m.dispose();
-      });
-      renderer.setRenderTarget(null);
-      arrayMips(renderer, albedo.texture); arrayMips(renderer, normal.texture);
+      // the six layers of a planet (PLANET_MATS, Earth's bodies where a planet has none); again on a planet change
+      const layers = (planet) => {
+        const t1 = performance.now(), P = PLANET_MATS[planet] || {}, prev = renderer.getRenderTarget();
+        ORDER.forEach((name, i) => {
+          const M = P[name] || MATS[name], m = mk('vec3 col = vec3(0.5); float h = 0.5;\n' + M.body + '\ngl_FragColor = vec4(col, h);');
+          pass(renderer, quad, scene, cam, m, tmp);
+          pass(renderer, quad, scene, cam, copy, albedo, i);
+          nrm.uniforms.uStr.value = M.strength * size / 1024; nrm.uniforms.uRough.value = M.rough;
+          pass(renderer, quad, scene, cam, nrm, normal, i);
+          m.dispose();
+        });
+        renderer.setRenderTarget(null);
+        arrayMips(renderer, albedo.texture); arrayMips(renderer, normal.texture);
+        renderer.setRenderTarget(prev);
+        SF.matgen.planet = planet; SF.matgen.planetMs = performance.now() - t1;
+      };
+      layers('EARTH');
+      SF.matgen.setPlanet = (planet) => { if ((PLANET_MATS[planet] || {}) !== (PLANET_MATS[SF.matgen.planet] || {})) layers(planet); };
 
       const rt2d = (s, type) => new THREE.WebGLRenderTarget(s, s, { type: type || THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: aniso });
@@ -212,7 +385,7 @@
       pass(renderer, quad, scene, cam, pn, puffs); pn.dispose();
 
       renderer.setRenderTarget(prevTarget);
-      tmp.dispose(); wtmp.dispose(); pt.dispose(); copy.dispose(); nrm.dispose(); quad.geometry.dispose();
+      wtmp.dispose(); pt.dispose();        // tmp, copy, nrm and the quad stay for setPlanet
       SF.matgen.buildMs = performance.now() - t0;
       return { albedo: albedo.texture, normal: normal.texture, macro: macro.texture, waves: waves.texture, puffs: puffs.texture };
     },

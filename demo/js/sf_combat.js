@@ -129,15 +129,27 @@
     statusUpdate() {
       const S = this.status;
       if (S.count >= 0) S.count -= S.dec;            // (at the top of status_updatestatus; nothing in between reads it)
+      const M = this.g.mm;                            // mission mode (sf_mission.js), null in a free flight
       switch (S.status) {
+        case 'zoomin':
+          // STATUS_ZOOMIN (mission mode): the camera swoops in for 33 frames, then the game is on
+          if (S.count < 0) { this.register('continue', 32, 1); M.displayLives = 32; this.events.push({ type: 'zoomDone' }); }
+          break;
         case 'continue':
           if (this.defenceTimer > 0 && --this.defenceTimer <= 0) this.events.push({ type: 'defencesActive' });
+          if (M) M.continueUpdate();                   // waiting to dock, mission completed
           break;
+        case 'missioncompletedwait':
+          if (S.count < 0) { this.register('missioncompleted', 0, 0); this.events.push({ type: 'missionCompleted' }); }
+          break;
+        case 'missioncompleted': break;                // pending the next mission (the front end takes over)
         case 'crashed':
           if (S.count < 0) this.respawn();
           break;
         case 'gameoverwait':
-          // STATUS_GAMEOVER leaves the game for the menus. invented: a new game (control_startgame's reset: score,
+          // STATUS_GAMEOVER leaves the game for the menus: in mission mode the front end shows the debrief
+          if (S.count < 0 && M) { this.register('gameover', 0, 0); this.events.push({ type: 'missionFailed', why: this.failedWhy || null }); break; }
+          // invented (free flight): a new game (control_startgame's reset: score,
           // rack, fast crystals, megaship, performance, 3 lives) on the same map at the crash point
           if (S.count < 0) {
             const g = this.g, b = g.bonus;
@@ -162,6 +174,7 @@
     // status_register: no change once the mission is lost (or won)
     register(status, count, dec) {
       const S = this.status;
+      if (S.status === 'missioncompletedwait' && status !== 'missioncompleted') return;
       if (S.status === 'gameoverwait' && status !== 'gameover') return;
       S.status = status; S.count = count; S.dec = dec;
     }
@@ -193,8 +206,12 @@
       g.bonus.playerDied();
       this.events.push({ type: 'playerDestroyed', x: rec.x, y: rec.y, z: rec.z, lives: this.lives });
     }
-    // control_gameover: "You have failed your mission" / "GAME OVER", STATUS_GAMEOVERWAIT for 64 frames
-    gameOver() {
+    // control_gameover: "You have failed your mission" / "GAME OVER", STATUS_GAMEOVERWAIT for 64 frames; not once
+    // the mission is completed. why: the message that came with it (mission mode's debrief; view only)
+    gameOver(why) {
+      const s = this.status.status;
+      if (s === 'missioncompletedwait' || s === 'missioncompleted') return;
+      if (why && !this.failedWhy) this.failedWhy = why;
       this.register('gameoverwait', 64, 1);
       this.events.push({ type: 'gameOver' });
     }
@@ -345,8 +362,9 @@
 
     // ---- Collision_Update.c missile_collision (~228): a weapon (missile, bomb, mine, pod) hit a ship
     missileCollision(m) {
-      const g = this.g, rng = SF.rng, o = m.hitBy;
-      // (the docking branch: the player is never docked in the demo, docked.status == DOCKING_OUT)
+      const g = this.g, rng = SF.rng, o = m.hitBy, M = g.mm;
+      // the player in a docking bay or docked (mission mode): the missile just dies
+      if (M && cls(o) === CLASS.PLAYERS_SHIP && M.dock.status !== 0) { o.hitBy = 0; m.hitBy = 0; m.shields = 0; return; }
       if (cls(o) === CLASS.BONUS || cls(o) === CLASS.PARACHUTE) return;          // what_hit_me stays set (sic)
       // chance of missing the player: the missile becomes the player's and dies 4..7 frames later
       if (cls(o) === CLASS.PLAYERS_SHIP && (rng.next() & 3) === 0) {
@@ -357,8 +375,9 @@
       }
       // pods never hit friendly ships: special_data side != enemy (only mission ships have special data; the
       // player's own ship is friendly) - armcol never pairs a pod with its owner anyway
-      if (m.type === WT.WING_POD && cls(o) === CLASS.PLAYERS_SHIP) { o.hitBy = 0; m.hitBy = 0; return; }
-      // (BIG_SHIP / CAR: big_ship_collision_check - there are none in the demo)
+      if (m.type === WT.WING_POD && (cls(o) === CLASS.PLAYERS_SHIP || (o.sdb && o.sdb.side !== 0))) { o.hitBy = 0; m.hitBy = 0; return; }
+      // BIG_SHIP / CAR: only when the missile is inside one of the ship's boxes (big_ship_collision_check)
+      if (M && (cls(o) === CLASS.BIG_SHIP || cls(o) === CLASS.CAR) && M.bigShipCollisionCheck(o, m) === 0) { o.hitBy = 0; m.hitBy = 0; return; }
       m.shields = 0;
       o.shields -= cls(o) === CLASS.PLAYERS_SHIP ? 30 : 50;
       o.zRoller = 64 * ((rng.next() & 2047) - 1024);
@@ -386,7 +405,9 @@
       if (cls(o) === CLASS.BONUS) { o.hitBy = ship; g.bonus.bonusCollision(o, ship); return; }
       if (cls(o) === CLASS.PARACHUTE) { o.hitBy = ship; g.bonus.parachuteCollision(o, ship); return; }
       if (cls(o) === CLASS.WEAPON) { o.hitBy = ship; this.missileCollision(o); return; }
-      // ship v ship: box test on the summed half catchments (BIG_SHIP / CAR use big_ship_collision_check)
+      // BIG_SHIP / CAR (mission mode): big_ship_collision_check on the ship's boxes, the docking bay included
+      if (g.mm && (cls(o) === CLASS.BIG_SHIP || cls(o) === CLASS.CAR)) { g.mm.playerHitsBig(ship, o); ship.hitBy = 0; return; }
+      // ship v ship: box test on the summed half catchments
       let hit = 0;
       const dx = absd(ship.x - o.x), dy = absd(ship.y - o.y), dz = absd(ship.z - o.z);   // C long abs (-2^31 stays)
       const size = (ship.collisionSize + o.collisionSize) >> 1;
@@ -429,11 +450,16 @@
       const g = this.g, P = g.proxy, sh = g.ship;
       this.incoming = 0;                                // cockpit_missiles: weapons going for the player (HUD)
       for (const s of g.ships.items) if (s.alive && cls(s) === CLASS.WEAPON && s.target === P) this.incoming++;
+      const M = g.mm;
+      if (M) M.warUpdate();                             // the mission's ships (mission mode; rng in list order)
       if (!P.alive) return;                             // suspended (dead): not in the list
       sh.last_fire_request = sh.fire_request;           // SF_War.c ~315: copy over, then clear the fire request
       sh.fire_request = W.NOTHING;
-      if (P.whoHit !== -1) this.hitsTaken = (this.hitsTaken || 0) + 1;
-      if ((g.bonus.clock2 & 7) === 7 && sh.shields < (sh.perf.shields << 5) && sh.shields > 0) sh.shields += 1;
+      const docked = !!(M && M.docked);                 // status.docked != NULL
+      if (P.whoHit !== -1 && !docked) this.hitsTaken = (this.hitsTaken || 0) + 1;
+      // +1 shield when (clock2 & 7) == 7; docked: (clock2 & 1) == 1, every other frame
+      const st = docked ? 1 : 7;
+      if ((g.bonus.clock2 & st) === st && sh.shields < (sh.perf.shields << 5) && sh.shields > 0) sh.shields += 1;
     }
 
     // armcol_collisioncheck (SF_ARMLink.s ~716-946): the ship-v-ship half (SF.shipCollisions, sf_crystals.js) and
@@ -453,7 +479,13 @@
       for (let i = 0; i < hits.length; i += 2) {
         const L = hits[i], S = hits[i + 1];
         if (cls(S) === CLASS.BONUS) continue;
-        // (BIG_SHIP / CAR: big_ship_collision_check; the docked player: none in the demo)
+        // mission mode: a BIG_SHIP / CAR is only hit inside one of its boxes (big_ship_collision_check with the
+        // laser's position); the player takes no laser hits in a docking bay or docked
+        const M = g.mm;
+        if (M) {
+          if ((cls(S) === CLASS.BIG_SHIP || cls(S) === CLASS.CAR) && M.bigShipCollisionCheck(S, L) === 0) continue;
+          if (cls(S) === CLASS.PLAYERS_SHIP && M.dock.status !== 0) continue;
+        }
         L.counter = 0;
         S.shields -= L.type;
         S.zRoller = 32 * ((rng.next() & 2047) - 1024);

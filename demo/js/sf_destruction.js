@@ -675,15 +675,17 @@
         }
       }
       // explosion-node crystals for ships (not sections, not weapons, only on the first pass of a multi-pass
-      // explosion): small ships x + 2 * node, velocity ship + node (y velocity unchanged); big ships (M5) differ
+      // explosion): small ships x + 2 * node, velocity ship + node (y velocity unchanged); big ships differ
       if (!randy && bonusCounter === 0 && !ship.isWeapon) {
         for (const n of (r && r.nodes) || []) {
           let colour;
           if (n[7] === 8) { if ((rng.next() & 7) !== 0) continue; colour = rng.next() & 7; }
           else colour = n[7] & 7;
-          const cx = (xp + n[0] * 2) >>> 0, cy = (yp + n[1] * 2) >>> 0, cz = (zp + n[2] * 2) | 0;
+          // big ships: at the node, velocity ship + node >> 3; the others: at twice the node, velocity ship + node
+          const big = ship.type < 256 && (ship.type >> 4) === 2, k = big ? 1 : 2, sh = big ? 3 : 0;
+          const cx = (xp + n[0] * k) >>> 0, cy = (yp + n[1] * k) >>> 0, cz = (zp + n[2] * k) | 0;
           this.events.push({ type: 'crystal', x: cx, y: cy, z: cz, colour });
-          if (this.onAddBonus) this.onAddBonus(cx, cy, cz, ((ship.xv || 0) + n[0]) | 0, ship.yv || 0, ((ship.zv || 0) + n[2]) | 0, colour);
+          if (this.onAddBonus) this.onAddBonus(cx, cy, cz, ((ship.xv || 0) + (n[0] >> sh)) | 0, ship.yv || 0, ((ship.zv || 0) + (n[2] >> sh)) | 0, colour);
         }
       }
     }

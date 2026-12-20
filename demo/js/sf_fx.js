@@ -58,7 +58,7 @@
         float k = floor(vMisc.z * 15.99); vec4 p = texture(uPuffs, (vec2(mod(k, 4.0), floor(k / 4.0)) + clamp(vUv, 0.01, 0.99)) * 0.25);
         vec2 n = p.xy * 2.0 - 1.0; vec3 N = normalize(vN0 * n.x + vN1 * n.y + vN2 * (0.35 + sqrt(max(0.0, 1.0 - dot(n, n)))));
         float er = type > 5.5 ? 0.10 : 0.06 + 0.92 * age * age; a = smoothstep(er * 0.70, er * 0.70 + 0.55, p.b * (0.50 + 0.85 * p.a)) * vCol.a;
-        if (type > 5.5) { a = smoothstep(0.0, 1.0, p.b) * smoothstep(1.0, 0.25, r) * vCol.a; N = normalize(mix(N, vN2, 0.45)); }
+        if (type > 5.5) { a = smoothstep(0.0, 1.0, p.b) * smoothstep(1.0, 0.25, r) * vCol.a; N = normalize(mix(N, vN2, 0.45)); if (uSoft < 0.5) a *= 0.42; }      // in the water's mirror a cloud is a faint smear, not a white blot (look 3)
         if (a < 0.004) discard;
         float nl = dot(N, uSun1Dir), wrap = type > 5.5 ? 0.45 : 0.25, dif = max(0.0, (nl + wrap) / (1.0 + wrap)) * vLight.w;
         float thru = pow(max(dot(-vN2, uSun1Dir), 0.0), 6.0) * (1.0 - smoothstep(0.0, 0.8, p.b)) * a * vLight.w;              // light through the thin rim

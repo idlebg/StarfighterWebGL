@@ -188,7 +188,7 @@
   // ---- Input: held keys + per-tick edge presses ----
   class Input {
     constructor(target) {
-      this.down = new Set(); this.pressedQ = new Set(); this.pressed = new Set();
+      this.down = new Set(); this.pressedQ = new Set(); this.pressed = new Set(); this.held = new Set();
       this.mouseDX = 0; this.mouseDY = 0;
       if (!target) return;
       target.addEventListener('keydown', (e) => {
@@ -197,12 +197,14 @@
         this.down.add(e.code);
         if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       });
-      target.addEventListener('keyup', (e) => { this.down.delete(e.code); });
-      target.addEventListener('blur', () => { this.down.clear(); });
+      target.addEventListener('keyup', (e) => { this.down.delete(e.code); this.held.delete(e.code); });
+      target.addEventListener('blur', () => { this.down.clear(); this.held.clear(); });
     }
     // call once per tick before game logic: moves queued presses into `pressed`
     beginTick() { this.pressed = this.pressedQ; this.pressedQ = new Set(); }
-    isDown(code) { return this.down.has(code); }
+    isDown(code) { return this.down.has(code) && !this.held.has(code); }
+    // invented (front end): forget what is held now; a key still down counts again after it was released once
+    release(codes) { for (const c of codes || this.down) this.held.add(c); this.pressedQ.clear(); this.pressed.clear(); }
     wasPressed(code) { return this.pressed.has(code); }
     takeMouse() { const d = [this.mouseDX, this.mouseDY]; this.mouseDX = 0; this.mouseDY = 0; return d; }
   }

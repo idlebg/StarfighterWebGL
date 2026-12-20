@@ -321,6 +321,8 @@
     RADAR_BASE: buildRadarBase, RADAR_DISH: buildRadarDish, PIPE_CROSS: buildPipeCross, PIPE_RUN: buildPipeRun, PIPE_END: buildPipeEnd, RUBBLE: buildRubble, DEBRIS_SHARD: buildChunk, BLOCK: buildNeutralBlock,
   };
   SF.autoModel = buildAuto;
+  // the helpers, for the other graphics sets' models (sf_models_sets.js)
+  SF.modelKit = { K, P, M, mat, box, bar, tube, ball, ring, base, roof, door, dome, New, tree: buildTree, rubble: buildRubble };
 
   // model key -> parts; a part is SF.buildingModels[build](...args); spin = yaw speed in rad/s (invented); wreck =
   // drawn burnt from the start

@@ -27,19 +27,89 @@
     sun1: [4.00, 2.95, 2.05], sun2: [0.62, 0.13, 0.42], ambUp: [0.450, 0.390, 0.600], ambDn: [0.270, 0.200, 0.180],
     grass: [1, 1, 1], soil: [1, 1, 1], rock: [1, 1, 1], water: [0.0035, 0.024, 0.046], shallow: [0.028, 0.205, 0.215], lush: 1, mono: 0,
   };
-  const look = (o) => Object.assign({}, EARTH, o);
-  SF.PLANET_LOOK = {
-    EARTH, EARTH2: EARTH,
-    ICE: look({ grass: [5.6, 6.2, 7.2], soil: [2.2, 2.5, 3.1], rock: [1.15, 1.25, 1.5], lush: 0, mono: 0.96, shallow: [0.05, 0.26, 0.33],
-      zenith: [0.014, 0.030, 0.120], mid: [0.060, 0.075, 0.300], low: [0.260, 0.150, 0.420], horizon: [0.230, 0.190, 0.420] }),
-    CHEMICAL: look({ mono: 0.35, grass: [1.35, 1.10, 0.50], soil: [0.95, 1.0, 0.6], rock: [0.85, 0.95, 0.7], lush: 0.35, water: [0.012, 0.045, 0.012], shallow: [0.12, 0.24, 0.04],
-      zenith: [0.018, 0.034, 0.060], mid: [0.085, 0.085, 0.130], low: [0.330, 0.200, 0.120], horizon: [0.260, 0.220, 0.130], horizonSun: [1.45, 0.72, 0.20], cloud: [0.95, 0.60, 0.25] }),
-    WARRIOR: look({ mono: 0.75, grass: [2.3, 0.95, 0.62], soil: [1.35, 0.85, 0.7], rock: [1.25, 0.82, 0.68], lush: 0.15,
-      zenith: [0.045, 0.010, 0.060], mid: [0.190, 0.028, 0.140], low: [0.560, 0.085, 0.160], horizon: [0.380, 0.090, 0.160], water: [0.03, 0.012, 0.03], shallow: [0.18, 0.06, 0.10] }),
-    DEATH: look({ mono: 0.95, grass: [1.15, 1.0, 1.35], soil: [0.8, 0.75, 0.85], rock: [0.8, 0.78, 0.92], lush: 0.1,
-      zenith: [0.006, 0.006, 0.034], mid: [0.030, 0.018, 0.110], low: [0.170, 0.040, 0.210], horizon: [0.170, 0.070, 0.230] }),
-    PLASTIC: look({ lush: 0.2 }),
-    SPACE: look({ lush: 0, zenith: [0.004, 0.004, 0.020], mid: [0.014, 0.010, 0.060], low: [0.100, 0.030, 0.140] }),
+  // ---- ground per planet (phase 1b, T-035): the planet's own materials come from sf_matgen.js PLANET_MATS; these
+  // are the shader's tints (grass, soil, rock: multipliers; mono: toward grey), woodland (lush: bushes, tufts, dark
+  // woods), the water, the strata of carved walls (beds), the dry / lush shift (dry0 -> dry1) and scatter rocks (stone).
+  // invented look, guided by each planet's original ground tiles and palette (docs/art/original/, local reference).
+  const ground = (o) => Object.assign({}, GROUND, o);
+  const GROUND = {
+    grass: [1, 1, 1], soil: [1, 1, 1], rock: [1, 1, 1], water: [0.0035, 0.024, 0.046], shallow: [0.028, 0.205, 0.215], lush: 1, mono: 0,
+    bed0: [0.30, 0.205, 0.145], bed1: [0.60, 0.455, 0.325], bed2: [0.44, 0.215, 0.145], bed3: [0.43, 0.405, 0.38],
+    dry0: [0.82, 0.98, 0.70], dry1: [1.30, 1.10, 0.74], stone: [1, 1, 1], sky: 'Earth',
+    rockAt: 0, glint: 0,          // look 3: extra slope before cliffs show (snow lies steeper than grass); sun sparkle on the ground
+    // look 3, second pass: the colours of a fresh dig from cool to hot and the light it throws (Earth: lava), gloss
+    // spread with distance, glowing pad markings (neon, linear colour; 0 = paint), lamps on the deck plates
+    hot0: [0.75, 0.030, 0.0], hot1: [4.6, 0.72, 0.035], hot2: [9.5, 3.9, 0.55], lava: [1.0, 0.24, 0.035], farRough: 0, neon: [0, 0, 0], deckLit: 0,
+  };
+  SF.PLANET_GROUND = {
+    EARTH: GROUND, EARTH2: ground({ sky: 'Earth2' }),
+    WARRIOR: ground({ rock: [0.92, 0.97, 0.92], lush: 0.85, water: [0.004, 0.030, 0.040], shallow: [0.030, 0.200, 0.170], sky: 'Warrior',
+      bed0: [0.26, 0.27, 0.24], bed1: [0.48, 0.47, 0.42], bed2: [0.36, 0.30, 0.22], bed3: [0.40, 0.42, 0.40], dry0: [0.85, 1.0, 0.80], dry1: [1.15, 1.05, 0.80], stone: [0.95, 1.0, 0.95] }),
+    CHEMICAL: ground({ lush: 0, map: [[92, 86, 76], [176, 166, 148]], water: [0.020, 0.050, 0.005], shallow: [0.200, 0.280, 0.030], sky: 'Chem',
+      bed0: [0.21, 0.22, 0.25], bed1: [0.62, 0.50, 0.15], bed2: [0.36, 0.07, 0.05], bed3: [0.50, 0.52, 0.52], dry0: [0.84, 0.92, 1.02], dry1: [1.20, 1.06, 0.70], stone: [0.85, 0.85, 0.82],
+      hot0: [0.45, 0.10, 0.0], hot1: [3.2, 2.3, 0.05], hot2: [7.5, 8.8, 1.3], lava: [0.80, 0.62, 0.05], farRough: 0.05 }),      // look 3, pass 2: sulphur and slate fields, ochre beds; a dig burns acid yellow
+    DEATH: ground({ lush: 0, map: [[58, 60, 68], [150, 152, 166]], water: [0.002, 0.004, 0.010], shallow: [0.02, 0.05, 0.08], sky: 'Death',
+      bed0: [0.14, 0.14, 0.16], bed1: [0.36, 0.37, 0.40], bed2: [0.25, 0.20, 0.16], bed3: [0.45, 0.46, 0.50], dry0: [0.90, 0.94, 1.04], dry1: [1.08, 1.04, 1.0], stone: [0.70, 0.72, 0.80],
+      hot0: [0.8, 0.05, 0.0], hot1: [4.8, 1.0, 0.1], hot2: [9.5, 6.2, 2.6], farRough: 0.08, neon: [0.22, 1.0, 1.3], deckLit: 1 }),      // look 3, pass 2: lamps on the deck, light strips for markings; a dig is white-hot metal
+    ICE: ground({ lush: 0, map: [[140, 158, 182], [232, 238, 248]], water: [0.010, 0.040, 0.070], shallow: [0.080, 0.300, 0.380], sky: 'Ice', rockAt: 0.15, glint: 1,
+      hot0: [0.02, 0.10, 0.55], hot1: [0.35, 1.9, 4.2], hot2: [5.5, 8.5, 9.5], lava: [0.25, 0.60, 1.0],      // a dig in the ice glows blue-white, not lava orange
+      bed0: [0.30, 0.44, 0.56], bed1: [0.66, 0.72, 0.78], bed2: [0.44, 0.58, 0.68], bed3: [0.40, 0.43, 0.48], dry0: [0.93, 0.95, 0.98], dry1: [0.98, 0.98, 1.0], stone: [1.0, 1.08, 1.2] }),
+    PLASTIC: ground({ lush: 0, map: [[18, 62, 30], [104, 140, 104]], sky: 'Death', glint: 0.35,
+      hot0: [0.0, 0.35, 0.10], hot1: [0.4, 3.6, 0.9], hot2: [5.0, 9.5, 5.0], lava: [0.15, 1.0, 0.35], farRough: 0.22, neon: [0.18, 0.9, 0.32],      // pass 2: molten green, a wide sheen on far hills, green light strips
+      bed0: [0.02, 0.10, 0.05], bed1: [0.22, 0.06, 0.04], bed2: [0.06, 0.26, 0.08], bed3: [0.02, 0.02, 0.02], dry0: [0.72, 0.95, 1.18], dry1: [1.30, 1.08, 0.72], stone: [0.5, 0.65, 0.55] }),      // look 3: teal to olive fields over the world, a glitter on the gloss
+  };
+  SF.PLANET_GROUND.SPACE = SF.PLANET_GROUND.DEATH;
+
+  // ---- skies (phase 1b, T-012): one per sky file a mission names (mission.skyfile, SF_Access.c; field `sky` in
+  // demo/data/missions.js). The original has four gradients (SF_Resources/Sky, decoded by tools/export_reference.py):
+  // Earth = Ice (grey, lilac, violet, blue, navy), Earth2 = Warrior 1-3 (white, pink, magenta, violet, blue), Earth3 =
+  // Chem (yellow, orange, coral, pink, purple), Death (yellow, orange, red, black; stars from the horizon up). Ours keep
+  // each family's colours; the variations within a family (time of day, cloud, smog, night) are invented.
+  // stars: brightness (0 none); starLow: 1 = stars down to the horizon; clouds: cover; haze: density; sunUp: sun 1
+  // elevation (degrees); disc1 / disc2: disc colours; sun2: 0 hides the second sun; moon: [dir x, y, z, radius rad].
+  const sky = (o) => Object.assign({}, EARTH, o);
+  Object.assign(EARTH, { stars: 1, starLow: 0, clouds: 1, haze: 1 / 1250, sunUp: 19.5, disc1: [15.0, 13.2, 10.8], disc2: [2.3, 0.46, 1.25], sun2on: 1, moon: [0, 0, 0, 0], moonCol: [0, 0, 0] });
+  SF.SKY_LOOK = {
+    Earth: EARTH,
+    Earth2: sky({ zenith: [0.012, 0.010, 0.100], mid: [0.100, 0.020, 0.240], low: [0.550, 0.060, 0.420], horizon: [0.550, 0.220, 0.480],
+      horizonSun: [1.30, 0.42, 0.62], glow: [1.10, 0.32, 0.50], cloud: [1.15, 0.42, 0.62], sun1: [3.9, 2.9, 2.5], sun2: [0.70, 0.10, 0.50],
+      ambUp: [0.480, 0.360, 0.620], ambDn: [0.280, 0.190, 0.200], sunUp: 16 }),
+    Earth3: sky({ zenith: [0.015, 0.012, 0.090], mid: [0.160, 0.035, 0.170], low: [0.800, 0.160, 0.200], horizon: [0.950, 0.420, 0.180],
+      horizonSun: [1.60, 0.85, 0.22], glow: [1.30, 0.62, 0.18], cloud: [1.35, 0.55, 0.30], sun1: [4.4, 2.9, 1.5], sun2: [0.80, 0.25, 0.35],
+      ambUp: [0.500, 0.380, 0.460], ambDn: [0.320, 0.220, 0.150], sunUp: 11, disc1: [16.0, 11.5, 6.0], clouds: 0.8 }),
+    Ice: sky({ zenith: [0.010, 0.025, 0.160], mid: [0.050, 0.070, 0.340], low: [0.260, 0.180, 0.520], horizon: [0.420, 0.400, 0.550],
+      horizonSun: [0.95, 0.62, 0.58], glow: [0.90, 0.65, 0.55], cloud: [0.95, 0.85, 1.00], sun1: [3.3, 2.95, 2.6], sun2: [0.35, 0.30, 0.55],
+      ambUp: [0.470, 0.520, 0.660], ambDn: [0.400, 0.430, 0.500], clouds: 0.6, stars: 0.5, sunUp: 14, disc1: [14.0, 13.8, 13.0], disc2: [1.2, 1.1, 1.8] }),
+    Chem: sky({ zenith: [0.030, 0.025, 0.050], mid: [0.140, 0.100, 0.100], low: [0.450, 0.280, 0.120], horizon: [0.420, 0.320, 0.120],
+      horizonSun: [1.40, 0.80, 0.20], glow: [1.00, 0.65, 0.18], cloud: [0.85, 0.62, 0.30], sun1: [3.4, 2.85, 1.75], sun2: [0.50, 0.35, 0.15],
+      ambUp: [0.340, 0.385, 0.410], ambDn: [0.250, 0.205, 0.140], clouds: 1.5, stars: 0, haze: 1 / 820, disc1: [9.0, 7.5, 3.2], disc2: [1.2, 0.8, 0.3] }),      // look 3: cool shade against the yellow sun
+    Death: sky({ zenith: [0.0015, 0.0012, 0.004], mid: [0.006, 0.002, 0.006], low: [0.120, 0.025, 0.010], horizon: [0.400, 0.100, 0.030],
+      horizonSun: [1.30, 0.55, 0.12], glow: [1.00, 0.50, 0.15], cloud: [0.30, 0.10, 0.05], sun1: [4.5, 4.0, 3.4], sun2: [0.40, 0.12, 0.06],
+      ambUp: [0.250, 0.240, 0.300], ambDn: [0.140, 0.120, 0.120], clouds: 0, stars: 2.2, starLow: 1, sun2on: 0, haze: 1 / 1700, sunUp: 24,
+      moon: [0.55, 0.42, 0.72, 0.16], moonCol: [0.55, 0.32, 0.22] }),
+    Warrior: sky({ zenith: [0.020, 0.030, 0.200], mid: [0.160, 0.050, 0.340], low: [0.620, 0.120, 0.500], horizon: [0.700, 0.380, 0.620],
+      horizonSun: [1.30, 0.55, 0.70], glow: [1.10, 0.45, 0.55], cloud: [1.25, 0.80, 0.95], sun1: [4.3, 3.4, 2.8], sun2: [0.65, 0.15, 0.50],
+      ambUp: [0.520, 0.420, 0.660], ambDn: [0.280, 0.240, 0.200], clouds: 0.9, stars: 0.3, sunUp: 32 }),
+    Warrior2: sky({ zenith: [0.020, 0.015, 0.060], mid: [0.100, 0.050, 0.160], low: [0.350, 0.120, 0.300], horizon: [0.380, 0.220, 0.360],
+      horizonSun: [0.95, 0.40, 0.45], glow: [0.80, 0.35, 0.40], cloud: [0.75, 0.55, 0.70], sun1: [3.0, 2.4, 2.1], sun2: [0.45, 0.10, 0.35],
+      ambUp: [0.400, 0.340, 0.500], ambDn: [0.220, 0.180, 0.180], clouds: 1.7, stars: 0, haze: 1 / 900, sunUp: 22 }),
+    Warrior3: sky({ zenith: [0.002, 0.002, 0.020], mid: [0.010, 0.006, 0.050], low: [0.080, 0.020, 0.100], horizon: [0.100, 0.040, 0.120],
+      horizonSun: [0.45, 0.16, 0.26], glow: [0.50, 0.20, 0.30], cloud: [0.30, 0.18, 0.30], sun1: [1.7, 1.8, 2.3], sun2: [0.40, 0.10, 0.30],
+      ambUp: [0.230, 0.230, 0.380], ambDn: [0.110, 0.090, 0.110], clouds: 0.7, stars: 1.8, starLow: 0.6, disc1: [6.0, 6.4, 7.5], sunUp: 26,
+      moon: [-0.62, 0.30, 0.72, 0.10], moonCol: [0.75, 0.70, 0.85] }),
+  };
+  // the look of a map: its planet's ground under the sky its mission names (PLANET_LOOK kept for the scatter and
+  // terrain users: the merged object)
+  SF.PLANET_LOOK = {};
+  for (const g in SF.PLANET_GROUND) SF.PLANET_LOOK[g] = Object.assign({}, SF.SKY_LOOK[SF.PLANET_GROUND[g].sky], SF.PLANET_GROUND[g]);
+  SF.lookFor = function (graphics, skyName) {
+    const G = SF.PLANET_GROUND[graphics] || GROUND, S = SF.SKY_LOOK[skyName] || SF.SKY_LOOK[G.sky] || EARTH;
+    return Object.assign({}, S, G, { sky: SF.SKY_LOOK[skyName] ? skyName : G.sky, graphics: graphics || 'EARTH' });
+  };
+  // the sky of the mission a map is flown with (SF.missionFor's mission: the first that uses the map)
+  SF.skyFor = function (mapName) {
+    const D = root.SF_MISSIONS, ids = D && D.byMap && D.byMap[mapName], m = ids && D.missions.find((x) => x.id === ids[0]);
+    return m && m.sky && SF.SKY_LOOK[m.sky] ? m.sky : null;
   };
 
   // ---- presets: key O and the H drawer. Budgets and costs in docs/ART_DIRECTION.md ----
@@ -61,10 +131,12 @@
     uAmbUp: { value: V3(EARTH.ambUp) }, uAmbDn: { value: V3(EARTH.ambDn) },
     uHaze: { value: SF.ATMOS.HAZE_DENSITY }, uFogFar: { value: SF.ATMOS.FOG_FAR }, uFogOn: { value: 1 },
     uTime: { value: 0 }, uDetail: { value: 1 },
+    uStars: { value: 1 }, uStarLow: { value: 0 }, uCloudAmt: { value: 1 }, uSun2On: { value: 1 }, uDisc1: { value: V3(EARTH.disc1) }, uDisc2: { value: V3(EARTH.disc2) },
+    uMoon: { value: new THREE.Vector4(0, 0, 0, 0) }, uMoonCol: { value: V3([0, 0, 0]) },
     uShadowVP0: { value: new THREE.Matrix4() }, uShadowVP1: { value: new THREE.Matrix4() },
     uShadowMap0: { value: null }, uShadowMap1: { value: null }, uShadowTexel: { value: new THREE.Vector4(1 / 2048, 1 / 4096, 1, 1) },
     uShadowsEnabled: { value: 1 },
-    uLightTex: { value: null }, uShoreTex: { value: null }, uGlowTex: { value: null }, uCloudSh: { value: null },
+    uLightTex: { value: null }, uShoreTex: { value: null }, uGlowTex: { value: null }, uCloudSh: { value: null }, uCloudPan: { value: null }, uLavaCol: { value: V3(GROUND.lava) },
     uLightCount: { value: 0 }, uLightsPosRad: { value: new Float32Array(MAX_L * 4) }, uLightsColor: { value: new Float32Array(MAX_L * 4) },
   };
   gfx.MAX_LIGHTS = MAX_L;
@@ -109,16 +181,16 @@
   // ---- GLSL shared by terrain, water, models, scatter: light ----
   gfx.GLSL_COMMON = gfx.GLSL_SKY + /* glsl */`
     #define uCamPos cameraPosition
-    uniform vec3 uAmbUp, uAmbDn;
+    uniform vec3 uAmbUp, uAmbDn, uLavaCol;
     uniform mat4 uShadowVP0, uShadowVP1;
     uniform highp sampler2DShadow uShadowMap0;
     uniform highp sampler2DShadow uShadowMap1;
     uniform vec4 uShadowTexel;
     uniform int uShadowsEnabled, uLightCount;
-    uniform sampler2D uLightTex, uShoreTex, uGlowTex, uCloudSh;
+    uniform sampler2D uLightTex, uShoreTex, uGlowTex, uCloudSh, uCloudPan;
     uniform vec4 uLightsPosRad[${MAX_L}];
     uniform vec4 uLightsColor[${MAX_L}];
-    uniform float uDetail;
+    uniform float uDetail, uCloudAmt;
 
     vec3 toLin(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
     // scene (X, Z) -> world uv; texel centres of the 256² maps sit on the height vertices
@@ -138,7 +210,10 @@
       vec2 s = texture(uLightTex, cellUv(wp)).rg;
       vec2 v = smoothstep(vec2(-3.4, -5.0), vec2(-0.75), vec2(wp.y) - s);
       if (v.x < 0.01) return v;
-      v.x *= 1.0 - 0.50 * smoothstep(0.52, 0.66, textureLod(uCloudSh, cellUv(wp) * 2.0 + uTime * vec2(0.0011, 0.0005), 1.0).r);      // cloud shadows drift over the land
+      if (uCloudAmt > 0.02) {                                      // cloud shadows drift over the land: two scales, soft edges, as much as the sky has cloud (look 3)
+        vec2 cu = cellUv(wp); float cs = textureLod(uCloudSh, cu * 2.0 + uTime * vec2(0.0011, 0.0005), 2.0).r * 0.72 + textureLod(uCloudSh, cu * 3.0 + vec2(0.37, 0.11) - uTime * vec2(0.0007, -0.0004), 3.0).g * 0.28;
+        v.x *= 1.0 - 0.40 * min(uCloudAmt, 1.25) * smoothstep(0.49, 0.69, cs + (uCloudAmt - 1.0) * 0.05);
+      }
       float o = 1.0;
       vec3 p0 = (uShadowVP0 * vec4(wp + N * 0.07 * uShadowTexel.w, 1.0)).xyz * 0.5 + 0.5, p1 = (uShadowVP1 * vec4(wp + N * 0.42, 1.0)).xyz * 0.5 + 0.5;
       vec2 e0 = abs(p0.xy - 0.5), e1 = abs(p1.xy - 0.5);
@@ -169,9 +244,15 @@
     vec3 lavaLight(vec3 wp, vec3 N) {
       vec2 uv = cellUv(wp), g = texture(uGlowTex, uv).rg; if (g.x + g.y < 0.002) return vec3(0.0);
       float h = max(wp.y - texture(uShoreTex, uv).r, 0.0);
-      return vec3(1.0, 0.24, 0.035) * (g.x * 2.0 * exp(-h * 0.22) + g.y * 2.3 * exp(-h * 0.075)) * (0.62 - 0.38 * N.y);
+      return uLavaCol * (g.x * 2.0 * exp(-h * 0.22) + g.y * 2.3 * exp(-h * 0.075)) * (0.62 - 0.38 * N.y);
     }
     float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
+    // the sky a mirror sees: the gradient plus the baked cloud panorama (sharp reflections only: glass, wet and polished things)
+    vec3 skyRefl(vec3 R) {
+      vec3 c = skyBase(R);
+      if (R.y > 0.0) { vec4 k = textureLod(uCloudPan, vec2(atan(R.z, R.x) / 6.2831853 + 0.5, sqrt(R.y)), 0.0); c = c * (1.0 - k.a) + k.rgb; }
+      return c;
+    }
     // full surface response. rough 0..1, metal 0..1, ao = sky visibility
     vec3 shade(vec3 alb, float rough, float metal, vec3 N, vec3 gN, vec3 V, vec3 wp, float ao) {
       vec2 vis = sunVis(wp, gN);
@@ -183,7 +264,10 @@
       c += uSun2Col * vis.y * max(dot(N, uSun2Dir), 0.0) * dif;
       vec3 Fa = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
       c += dif * ambient(N) * ao;
-      if (rough < 0.72) { vec3 R = reflect(-V, N); R.y = abs(R.y); c += skyBase(R) * Fa * ao * (1.0 - smoothstep(0.45, 0.72, rough)); }
+      // sky in the surface: a mirror below roughness 0.3 (with the clouds), a lobe that widens toward the normal up to
+      // 0.72, plain sky light above that
+      if (rough < 0.72) { vec3 R = reflect(-V, N); R.y = abs(R.y); float g = 1.0 - smoothstep(0.45, 0.72, rough); R = normalize(mix(R, N, rough * rough * 0.8));
+        c += mix(Fa * uAmbUp * 0.5, (rough < 0.30 ? mix(skyRefl(R), skyBase(R), smoothstep(0.16, 0.30, rough)) : skyBase(R)) * Fa, g) * ao; }
       else c += Fa * uAmbUp * 0.5 * ao;
       return c + dif * (pointLights(wp, N) + lavaLight(wp, N));
     }`;
@@ -202,7 +286,7 @@
       for (int i = 0; i < 7; i++) { if (i >= oct) break; s += noise2(p) * a; p = r * p * 2.03 + 7.1; a *= 0.5; } return s;
     }`;
   const CLOUD_FS = /* glsl */`
-    varying vec2 vUv; uniform vec3 uCloudCol;
+    varying vec2 vUv; uniform vec3 uCloudCol; uniform float uCloudAmt;
     ${HASH}
     float deck(vec2 p) {                                           // long torn bands + a few puffs, wind along x
       vec2 w = vec2(fbm2(p * 0.55 + 3.0, 4), fbm2(p * 0.55 + 11.0, 4)) * 1.5;
@@ -221,34 +305,46 @@
       vec3 rim = uCloudCol * mix(0.16, 0.85, a * a) + uSkyG * (pow(d1, 5.0) * 0.8 + pow(d1, 40.0) * 2.2) + uSun2Col * pow(d2, 10.0) * 0.9;
       vec3 c = mix(belly, rim, lit * (0.35 + 0.65 * (1.0 - smoothstep(0.5, 1.4, d))));
       c = mix(skyBase(dir), c, smoothstep(0.0, 0.22, y));                                // low clouds sink into the haze
-      float k = clamp(d, 0.0, 1.0) * fade * 0.88;
+      float k = clamp(d * uCloudAmt + (uCloudAmt - 1.0) * 0.25, 0.0, 1.0) * fade * min(0.88, 0.88 * uCloudAmt);
       gl_FragColor = vec4(c * k, k);
     }`;
   const SKY_FS = /* glsl */`
-    varying vec2 vNdc; uniform mat4 uInvViewProj; uniform sampler2D uClouds; uniform float uSunDisc, uSkyPx;
+    varying vec2 vNdc; uniform mat4 uInvViewProj; uniform sampler2D uClouds; uniform float uSunDisc, uSkyPx, uStars, uStarLow, uSun2On; uniform vec3 uDisc1, uDisc2, uMoonCol; uniform vec4 uMoon;
     ${HASH}
     void main() {
       vec4 fw = uInvViewProj * vec4(vNdc, 1.0, 1.0);
       vec3 dir = normalize(fw.xyz / fw.w - cameraPosition), col = skyBase(dir);
-      if (dir.y > 0.10) {                                                                  // stars, high up only
+      float lowS = mix(0.10, -0.02, uStarLow);
+      if (dir.y > lowS && uStars > 0.0) {                                                  // stars, high up only (Death: down to the horizon)
         vec2 sp = dir.xz / (dir.y + 0.55) * 150.0, si = floor(sp), sf = fract(sp) - 0.5; float sv = hash21(si);
-        if (sv > 0.982) {
+        if (sv > 1.0 - 0.018 * min(uStars, 2.5)) {
           vec2 o = (vec2(hash21(si + 7.0), hash21(si + 13.0)) - 0.5) * 0.7; float mag = pow(fract(sv * 91.7), 5.0);
           float tw = 0.7 + 0.3 * sin(uTime * (1.5 + 3.0 * mag) + sv * 900.0);
-          col += mix(vec3(0.75, 0.85, 1.1), vec3(1.15, 0.9, 0.75), fract(sv * 37.0)) * exp(-dot(sf - o, sf - o) * 130.0) * (0.10 + 1.6 * mag) * tw * smoothstep(0.10, 0.62, dir.y);
+          col += mix(vec3(0.75, 0.85, 1.1), vec3(1.15, 0.9, 0.75), fract(sv * 37.0)) * exp(-dot(sf - o, sf - o) * 130.0) * (0.10 + 1.6 * mag) * tw * smoothstep(lowS, mix(0.62, 0.12, uStarLow), dir.y) * min(uStars, 1.6);
         }
       }
       // discs: crisp edge, white-hot core with limb warmth; the second sun is smaller, soft and pink
       float a1 = acos(clamp(dot(dir, uSun1Dir), -1.0, 1.0)), a2 = acos(clamp(dot(dir, uSun2Dir), -1.0, 1.0));
       const float R1 = 0.044, R2 = 0.024;
       float disc2 = 1.0 - smoothstep(R2 - uSkyPx, R2 + uSkyPx, a2), disc1 = 1.0 - smoothstep(R1 - uSkyPx, R1 + uSkyPx, a1);
-      col = mix(col, vec3(2.3, 0.46, 1.25) * (1.05 - 0.35 * pow(a2 / R2, 2.0)), disc2 * 0.94 * uSunDisc);
-      col += uSun2Col * exp(-max(a2 - R2, 0.0) * 34.0) * 0.42 * uSunDisc;
+      // a planet or moon in the sky (Death, Warrior night): lit from sun 1, a thin bright limb, a ring on the big one
+      if (uMoon.w > 0.0) {
+        float am = acos(clamp(dot(dir, uMoon.xyz), -1.0, 1.0)), dm = 1.0 - smoothstep(uMoon.w - uSkyPx * 1.5, uMoon.w + uSkyPx * 1.5, am);
+        vec3 mt = normalize(cross(vec3(0.0, 1.0, 0.0), uMoon.xyz)), mb = cross(uMoon.xyz, mt); vec2 q = vec2(dot(dir - uMoon.xyz, mt), dot(dir - uMoon.xyz, mb)) / uMoon.w;
+        vec3 sn = normalize(mt * q.x + mb * q.y + uMoon.xyz * sqrt(max(1.0 - dot(q, q), 0.0)));
+        float lit = max(dot(sn, uSun1Dir), 0.0), band = 0.85 + 0.15 * sin(q.y * 23.0 + sin(q.x * 5.0) * 1.5);
+        vec3 mc = uMoonCol * band * (0.03 + 1.4 * lit) + uMoonCol * 0.6 * pow(1.0 - max(dot(sn, -dir), 0.0), 3.0) * lit;
+        col = mix(col, mc, dm);
+        float rr = length(vec2(q.x, q.y * 3.2)), ring = smoothstep(1.35, 1.45, rr) * (1.0 - smoothstep(1.85, 2.0, rr)) * step(0.12, uMoon.w) * (0.55 + 0.45 * sin(rr * 40.0));
+        col = mix(col, uMoonCol * 1.2 * (0.3 + lit), ring * 0.55 * (1.0 - dm * step(0.0, q.y)));
+      }
+      col = mix(col, uDisc2 * (1.05 - 0.35 * pow(a2 / R2, 2.0)), disc2 * 0.94 * uSunDisc * uSun2On);
+      col += uSun2Col * exp(-max(a2 - R2, 0.0) * 34.0) * 0.42 * uSunDisc * uSun2On;
       vec3 t = normalize(cross(vec3(0.0, 1.0, 0.0), uSun1Dir)), b = cross(uSun1Dir, t);
       float an = atan(dot(dir, b), dot(dir, t)), e = max(a1 - R1, 0.0);
       float rays = pow(abs(cos(an * 4.0 + 0.4)), 60.0) * 0.9 + pow(abs(cos(an * 7.0 - 0.9)), 34.0) * 0.45 + pow(abs(sin(an * 12.0 + 2.0)), 16.0) * 0.16;
       col += uSkyG * (exp(-e * 26.0) * 0.95 + rays * exp(-e * 17.0) * 1.05) * uSunDisc;
-      col = mix(col, vec3(15.0, 13.2, 10.8) * (1.0 - 0.28 * pow(min(a1 / R1, 1.0), 6.0)), disc1 * uSunDisc);
+      col = mix(col, uDisc1 * (1.0 - 0.28 * pow(min(a1 / R1, 1.0), 6.0)), disc1 * uSunDisc);
       if (dir.y > 0.0) {
         vec4 c = textureLod(uClouds, vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, sqrt(dir.y)), 0.0);
         col = col * (1.0 - c.a * mix(1.0, 0.45, disc1)) + c.rgb;
@@ -327,6 +423,25 @@
           vec2 room = floor(vUv * vec2(8.0, 16.0) + 0.001); float r = hash3(vec3(room, floor(vInst.y * 97.0 + 0.5)));
           float on = step(0.68, r) * (1.0 - smoothstep(0.25, 0.6, dmg));
           glowTex = mix(vec3(2.3, 1.25, 0.42), vec3(0.75, 1.5, 2.1), step(0.90, r)) * (0.25 + 0.55 * fract(r * 17.0)) * on * t.a;
+          // look 3: a lit window shows its room. The facade's cell (one bay wide, one floor high) is a box 0.9 bay deep;
+          // the eye's ray is followed to the wall, floor or ceiling it meets (interior mapping). Close range only: from
+          // afar it is the flat lamp above. Some rooms have their blinds half down.
+          vec2 cs = vUv * vec2(8.0, 16.0); float kI = on * (1.0 - smoothstep(0.03, 0.09, fwidth(cs.x) + fwidth(cs.y))) * step(0.5, uDetail);
+          if (kI > 0.0) {
+            vec3 dp1 = dFdx(vWorldPos), dp2 = dFdy(vWorldPos); vec2 d1 = dFdx(cs), d2 = dFdy(cs); float det = d1.x * d2.y - d2.x * d1.y;
+            if (abs(det) > 1e-10) {
+              vec3 T = (dp1 * d2.y - dp2 * d1.y) / det, B = (dp2 * d1.x - dp1 * d2.x) / det; vec2 cf = fract(cs);      // world vector per bay and per floor
+              vec3 rd = vec3(dot(-V, T) / dot(T, T), dot(-V, B) / dot(B, B), max(dot(V, gN), 0.02) / (length(T) * 0.9));
+              if (B.y < 0.0) { cf.y = 1.0 - cf.y; rd.y = -rd.y; }                                                     // y up in the room
+              rd.xy += vec2(rd.x < 0.0 ? -1e-5 : 1e-5, rd.y < 0.0 ? -1e-5 : 1e-5);
+              vec3 ro = vec3(cf, 0.0), tt = (step(0.0, rd) - ro) / rd; float th = min(min(tt.x, tt.y), tt.z); vec3 hp = ro + rd * th;
+              float wall = tt.z <= min(tt.x, tt.y) ? (0.62 + 0.30 * step(0.5, fract(hp.x * 2.0 + r * 7.0))) * mix(0.55, 1.0, smoothstep(0.22, 0.36, hp.y + 0.1 * step(0.6, fract(hp.x * 5.0 + r * 3.0))))      // back wall: panels, desks and shelves below
+                : tt.y < tt.x ? (rd.y > 0.0 ? 0.80 + 1.3 * step(abs(hp.x - 0.5), 0.30) * step(abs(hp.z - 0.5), 0.22) : 0.40) : 0.62;                                                                    // ceiling with its lamp, floor, side walls
+              float blind = step(0.62, fract(r * 29.0)) * step(1.0 - 0.75 * fract(r * 53.0), cf.y);
+              wall = mix(wall * mix(1.15, 0.62, hp.z), 0.38 + 0.22 * step(0.5, fract(cf.y * 14.0)), blind);
+              glowTex *= mix(1.0, wall * 1.25, kI);
+            }
+          }
           rough = mix(rough, 0.10, t.a); alb *= mix(1.0, 0.35, t.a);
         }
       }
@@ -367,7 +482,7 @@
       float alpha = clamp(vColor.a * uAlphaScale, 0.0, 1.0);
       if (glass > 0.3 && rough < 0.3) {                            // glass: a dark body under a Fresnel mirror of the sky
         float f = 0.05 + 0.95 * pow(1.0 - max(dot(N, V), 0.0), 5.0); vec3 R = reflect(-V, N); R.y = abs(R.y);
-        vec3 refl = skyBase(R) * 1.15 + uSunCol * 2.2 * smoothstep(0.9965, 0.9993, dot(R, uSun1Dir)) * sunVis(vWorldPos, gN).x;
+        vec3 refl = skyRefl(R) * 1.15 + uSunCol * 2.2 * smoothstep(0.9965, 0.9993, dot(R, uSun1Dir)) * sunVis(vWorldPos, gN).x;
         col = mix(col, refl, clamp(f + 0.10, 0.0, 1.0) * glass); alpha = clamp(alpha + f * 0.8, 0.0, 1.0);
       }
       #ifdef REFRACT                                               // glass on the particle layer: the finished scene bent through the pane
@@ -376,7 +491,7 @@
           vec2 uv = gl_FragCoord.xy * uRes; float z = -(viewMatrix * vec4(vWorldPos, 1.0)).z; if (sceneZ(uv) < z - 0.02 * z - 0.3) discard;
           vec2 b = (viewMatrix * vec4(normalize(mix(gN, N, 0.12)), 0.0)).xy * vec2(uRes.x / uRes.y, 1.0) * min(0.020, 1.6 / z); if (sceneZ(uv + b) < z) b *= 0.0;
           vec3 bg = vec3(texture(uSceneTex, uv + b * 0.97).r, texture(uSceneTex, uv + b).g, texture(uSceneTex, uv + b * 1.03).b) * vec3(0.62, 0.80, 0.88);
-          float f = clamp(0.05 + 0.95 * pow(1.0 - max(dot(N, V), 0.0), 5.0), 0.0, 1.0); vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 rf = skyBase(R) * 1.2 + uSunCol * 2.6 * smoothstep(0.9965, 0.9993, dot(R, uSun1Dir)) * sunVis(vWorldPos, gN).x;
+          float f = clamp(0.05 + 0.95 * pow(1.0 - max(dot(N, V), 0.0), 5.0), 0.0, 1.0); vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 rf = skyRefl(R) * 1.2 + uSunCol * 2.6 * smoothstep(0.9965, 0.9993, dot(R, uSun1Dir)) * sunVis(vWorldPos, gN).x;
           col = mix(mix(bg, rf, clamp(f + 0.07, 0.0, 1.0)), applyAtmosphereFog(shade(vec3(0.22, 0.24, 0.26), 0.4, 0.4, gN, gN, V, vWorldPos, 1.0), vWorldPos), step(0.5, dmg) * 0.35); gl_FragColor = vec4(col, 1.0); return;
         }
         gl_FragColor = vec4(applyAtmosphereFog(col, vWorldPos) * a2, a2); return;
@@ -545,16 +660,23 @@
     gfx.shadows.setSizes(Q.shadow);
     if (gfx.clouds) gfx.clouds.dispose();
     gfx.clouds = new THREE.WebGLRenderTarget(Q.cloudW, Q.cloudW / 8, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    gfx.skyMat.uniforms.uClouds.value = gfx.clouds.texture; gfx._cloudAge = 1e9;
+    gfx.skyMat.uniforms.uClouds.value = U.uCloudPan.value = gfx.clouds.texture; gfx._cloudAge = 1e9;
     U.uDetail.value = Q.detail;
     if (gfx.post.w) gfx.resize(gfx.post.w, gfx.post.h, true);
     if (gfx.onQuality) gfx.onQuality(Q);
     return Q;
   };
-  gfx.setPlanet = function (graphics) {
-    const L = gfx.look = SF.PLANET_LOOK[graphics] || EARTH;
-    const m = { uSunCol: 'sun1', uSun2Col: 'sun2', uSkyZ: 'zenith', uSkyM: 'mid', uSkyL: 'low', uSkyH: 'horizon', uSkyS: 'horizonSun', uSkyG: 'glow', uCloudCol: 'cloud', uAmbUp: 'ambUp', uAmbDn: 'ambDn' };
+  // the map's look: its planet's ground (PLANET_GROUND, materials rebuilt on a planet change) under its mission's sky
+  gfx.setPlanet = function (graphics, skyName) {
+    const L = gfx.look = SF.lookFor(graphics, skyName);
+    const m = { uSunCol: 'sun1', uSun2Col: 'sun2', uSkyZ: 'zenith', uSkyM: 'mid', uSkyL: 'low', uSkyH: 'horizon', uSkyS: 'horizonSun', uSkyG: 'glow', uCloudCol: 'cloud', uAmbUp: 'ambUp', uAmbDn: 'ambDn', uDisc1: 'disc1', uDisc2: 'disc2', uMoonCol: 'moonCol' };
     for (const k in m) U[k].value.fromArray(L[m[k]]);
+    U.uLavaCol.value.fromArray(L.lava); U.uStars.value = L.stars; U.uStarLow.value = L.starLow; U.uCloudAmt.value = L.clouds; U.uSun2On.value = L.sun2on; U.uHaze.value = L.haze;
+    // sun elevations: sun 1 at sunUp degrees on the spawn heading, sun 2 keeps its place relative to it (0.6 of the height)
+    const el = (L.sunUp || 19.5) * Math.PI / 180, d1 = SF.ATMOS.SUN1_DIR, d2 = SF.ATMOS.SUN2_DIR, at = (d, e) => { const h = Math.hypot(d[0], d[2]); return V3([d[0] / h * Math.cos(e), Math.sin(e), d[2] / h * Math.cos(e)]); };
+    U.uSun1Dir.value.copy(at(d1, el)); U.uSun2Dir.value.copy(at(d2, el * 0.6));
+    const mo = L.moon, ml = Math.hypot(mo[0], mo[1], mo[2]) || 1; U.uMoon.value.set(mo[0] / ml, mo[1] / ml, mo[2] / ml, mo[3]);
+    if (SF.matgen.setPlanet) SF.matgen.setPlanet(graphics);
     gfx._cloudAge = 1e9;
     return L;
   };

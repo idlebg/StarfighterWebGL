@@ -7,25 +7,37 @@
   const SF = root.SF, gfx = SF.gfx, U = gfx.U;
 
   const FS_VS = /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+  // uWaterPl: the water plane in view space (xyz normal, w = the camera's height over it; w = 0: no water in the picture).
+  // Water writes no depth, so under it the buffer holds the sea bed: a point below the plane is pulled up along its view
+  // ray onto the surface. AO, haze and motion blur then treat the sea as the surface it is (look 3).
   const DEPTH = /* glsl */`
-    uniform sampler2D uDepth; uniform mat4 uInvProj; uniform vec2 uPx;
-    vec3 viewPos(vec2 uv) { vec4 p = uInvProj * vec4(vec3(uv, texture(uDepth, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+    uniform sampler2D uDepth; uniform mat4 uInvProj; uniform vec2 uPx; uniform vec4 uWaterPl;
+    vec3 onWater(vec3 p) { if (uWaterPl.w > 0.0) { float s = dot(uWaterPl.xyz, p) + uWaterPl.w; if (s < 0.0) p *= uWaterPl.w / (uWaterPl.w - s); } return p; }
+    vec3 viewPos(vec2 uv) { vec4 p = uInvProj * vec4(vec3(uv, texture(uDepth, uv).r) * 2.0 - 1.0, 1.0); return onWater(p.xyz / p.w); }
+    // a whole depth texel: its own depth at its own centre. (A uv between two texels pairs the depth of one with the
+    // place of another; on far flat ground seen at a grazing angle that is a step of several units.)
+    vec3 texelPos(ivec2 t) { vec4 p = uInvProj * vec4(vec3((vec2(t) + 0.5) * uPx, texelFetch(uDepth, clamp(t, ivec2(0), textureSize(uDepth, 0) - 1), 0).r) * 2.0 - 1.0, 1.0); return onWater(p.xyz / p.w); }
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
+  // Half-size pass over the full-size depth buffer: its pixel centres lie exactly on the line between two depth rows
+  // (and columns), where a nearest lookup by uv goes to either side by rounding. On some screen rows the pixel and its
+  // neighbour one row up then read the same texel, the normal turned to face the camera and far flat ground (the sea
+  // most of all) got a dark row every few dozen pixels: the "dark lines across the screen" of look 3. So every lookup
+  // here is a whole texel (texelPos).
   const AO_FS = /* glsl */`
     varying vec2 vUv; uniform int uDirs, uSteps; uniform float uProjY;
     ${DEPTH}
     void main() {
-      vec3 P = viewPos(vUv);
+      ivec2 c = ivec2(gl_FragCoord.xy) * 2; vec3 P = texelPos(c);
       if (P.z < -700.0) { gl_FragColor = vec4(1.0, -P.z, 0.0, 1.0); return; }
-      vec3 r = viewPos(vUv + vec2(uPx.x, 0.0)) - P, l = P - viewPos(vUv - vec2(uPx.x, 0.0)), u = viewPos(vUv + vec2(0.0, uPx.y)) - P, d = P - viewPos(vUv - vec2(0.0, uPx.y));
+      vec3 r = texelPos(c + ivec2(1, 0)) - P, l = P - texelPos(c - ivec2(1, 0)), u = texelPos(c + ivec2(0, 1)) - P, d = P - texelPos(c - ivec2(0, 1));
       vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
       float R = clamp(-P.z * 0.10, 0.5, 9.0), rad = min(R * uProjY / -P.z * 0.5, 0.16), n0 = ign(gl_FragCoord.xy), n1 = ign(gl_FragCoord.yx + 17.0), occ = 0.0;
       for (int i = 0; i < 8; i++) {
         if (i >= uDirs) break;
-        float a = (float(i) + n0) * 6.2831853 / float(uDirs); vec2 dir = vec2(cos(a) * uPx.x / uPx.y, sin(a)); float hz = 0.0;
+        float a = (float(i) + n0) * 6.2831853 / float(uDirs); vec2 dir = vec2(cos(a), sin(a)) / uPx.y; float hz = 0.0;      // in depth texels
         for (int s = 0; s < 6; s++) {
           if (s >= uSteps) break;
-          float t = (float(s) + n1) / float(uSteps); vec3 q = viewPos(vUv + dir * rad * t * t + dir * uPx.y) - P; float L = length(q);
+          float t = (float(s) + n1) / float(uSteps); vec3 q = texelPos(c + ivec2(floor(dir * (rad * t * t + uPx.y) + 0.5))) - P; float L = length(q);
           hz = max(hz, (dot(q, N) / max(L, 1e-4) - 0.12) * clamp(1.0 - L / (R * 1.6), 0.0, 1.0));
         }
         occ += hz;
@@ -113,11 +125,22 @@
     }`;
   const COMPOSITE_FS = /* glsl */`
     varying vec2 vUv; uniform sampler2D uScene, uBloom; uniform float uBloomK, uExposure, uSharp, uTime; uniform vec2 uPx; uniform vec3 uFlare;
+    uniform vec4 uGrade; uniform vec3 uGradeLo, uGradeHi; uniform float uGradeEx;      // SF.GRADES: saturation, vignette, S-curve, tone curve; shadow and highlight tints; gain
     // ACES fit (Stephen Hill): RRT + ODT, linear sRGB in and out
     vec3 aces(vec3 c) {
       c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
       c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
       return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
+    }
+    // AgX (Troy Sobotka), the short fit by Benjamin Wrensch: a softer shoulder than ACES, bright colours fade toward white
+    // instead of clipping to a pure hue. Linear sRGB in and out.
+    vec3 agx(vec3 c) {
+      c = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104) * max(c, 1e-10);
+      c = (clamp(log2(c), -12.47393, 4.026069) + 12.47393) / 16.5;
+      vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+      c = pow(max(c, 0.0), vec3(1.42));                               // the 'punchy' look: AgX alone is flat
+      c = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116) * c;
+      return pow(clamp(c, 0.0, 1.0), vec3(2.2));
     }
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
     void main() {
@@ -135,32 +158,42 @@
           c += (i == 0 ? vec3(0.9, 0.35, 0.75) : i == 1 ? vec3(0.35, 0.55, 0.9) : vec3(0.9, 0.5, 0.25)) * g * 0.024 * uFlare.z;
         }
       }
-      c = aces(c * uExposure * 1.35);
-      // grade: violet shadows, warm highlights, a little more colour, gentle S
+      c *= uExposure * uGradeEx; c = uGrade.w > 0.5 ? agx(c) : aces(c);
+      // grade (classic: violet shadows, warm highlights, a little more colour, gentle S)
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c *= mix(vec3(0.955, 0.965, 1.10), vec3(1.035, 1.0, 0.955), smoothstep(0.02, 0.55, l));
-      c = mix(vec3(l), c, 1.14);
-      vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.42;
+      c *= mix(uGradeLo, uGradeHi, smoothstep(0.02, 0.55, l));
+      c = mix(vec3(l), c, uGrade.x);
+      vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * uGrade.y;
       c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
+      c = mix(c, c * c * (3.0 - 2.0 * c), uGrade.z);
       gl_FragColor = vec4(c + (ign(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 255.0 * 1.5, 1.0);
     }`;
   const LEVELS = 6;
+  // ---- colour grades (look 3): the last step of the picture, a choice in the H drawer and the menu's options.
+  // classic = the look of docs/ART_DIRECTION.md (ACES x 1.35, the values that were fixed in the shader before);
+  // natural = the same curve with little tint, plain saturation and a light vignette; cinematic = AgX: softer
+  // highlights (suns, fire and beams fade to white instead of clipping), deeper shadows, a stronger vignette.
+  SF.GRADES = {
+    classic: { ex: 1.35, sat: 1.14, vig: 0.42, s: 0.16, tone: 0, lo: [0.955, 0.965, 1.10], hi: [1.035, 1.0, 0.955] },
+    natural: { ex: 1.28, sat: 1.0, vig: 0.24, s: 0.08, tone: 0, lo: [0.985, 0.99, 1.03], hi: [1.012, 1.0, 0.985] },
+    cinematic: { ex: 2.2, sat: 1.30, vig: 0.50, s: 0.14, tone: 1, lo: [0.95, 0.975, 1.08], hi: [1.04, 1.0, 0.95] },
+  };
 
   class Post {
     constructor() {
       this.bloom = true; this.w = 0; this.h = 0; this.exposure = 1.0;
       const v = (x) => ({ value: x });
       const mk = (fs, u, extra) => new THREE.ShaderMaterial(Object.assign({ vertexShader: FS_VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false }, extra));
-      const dep = this.dep = { uDepth: v(null), uInvProj: v(new THREE.Matrix4()), uPx: v(new THREE.Vector2()) };
+      const dep = this.dep = { uDepth: v(null), uInvProj: v(new THREE.Matrix4()), uPx: v(new THREE.Vector2()), uWaterPl: v(new THREE.Vector4()) };
       this.mAO = mk(AO_FS, Object.assign({ uDirs: v(4), uSteps: v(4), uProjY: v(1) }, dep));
       this.mHaze = mk(gfx.GLSL_SKY + HAZE_FS, gfx.sharedUniforms(Object.assign({ uCamWorld: v(new THREE.Matrix4()), uCamP: v(new THREE.Vector3()), uN: v(16) }, dep)));
       this.mBlur = mk(BLUR_FS, { uAO: v(null), uHz: v(null), uDir: v(new THREE.Vector2()) }, { glslVersion: THREE.GLSL3 });
-      this.mMerge = mk(MERGE_FS, { uScene: v(null), uFx: v(null), uAO: v(null), uHz: v(null), uAOk: v(0), uHzk: v(0), uTime: U.uTime, uWave: v(new Float32Array(24)), uWaveN: v(0), uDepth: dep.uDepth, uInvProj: dep.uInvProj, uPx: dep.uPx });
+      this.mMerge = mk(MERGE_FS, { uScene: v(null), uFx: v(null), uAO: v(null), uHz: v(null), uAOk: v(0), uHzk: v(0), uTime: U.uTime, uWave: v(new Float32Array(24)), uWaveN: v(0), uDepth: dep.uDepth, uInvProj: dep.uInvProj, uPx: dep.uPx, uWaterPl: dep.uWaterPl });
       this.mBlurM = mk(BLURM_FS, Object.assign({ uT: v(null), uReproj: v(new THREE.Matrix4()), uK: v(1), uN: v(8) }, dep)); this.prevVP = new THREE.Matrix4(); this.prevPos = new THREE.Vector3(1e9, 0, 0); this.dt = 1 / 60; this.waves = [];
       this.mDown = mk(DOWN_FS, { uT: v(null), uPx: v(new THREE.Vector2()), uFirst: v(0) });
       this.mUp = mk(UP_FS, { uT: v(null), uBase: v(null), uPx: v(new THREE.Vector2()), uK: v(1) });
-      this.mComp = mk(COMPOSITE_FS, { uScene: v(null), uBloom: v(null), uBloomK: v(0.2), uExposure: v(1), uSharp: v(0), uPx: v(new THREE.Vector2()), uFlare: v(new THREE.Vector3()), uTime: U.uTime });
+      this.mComp = mk(COMPOSITE_FS, { uScene: v(null), uBloom: v(null), uBloomK: v(0.2), uExposure: v(1), uSharp: v(0), uPx: v(new THREE.Vector2()), uFlare: v(new THREE.Vector3()), uTime: U.uTime,
+        uGrade: v(new THREE.Vector4()), uGradeLo: v(new THREE.Vector3()), uGradeHi: v(new THREE.Vector3()), uGradeEx: v(1.35) }); this.setGrade('classic');
       this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mComp); this.quad.frustumCulled = false;
       this.qscene = new THREE.Scene(); this.qscene.add(this.quad); this.qcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this._v = new THREE.Vector3(); this._flare = 0;
@@ -181,11 +214,16 @@
       this.mips = [];
       for (let i = 0, a = hw, b = hh; i < LEVELS; i++, a = Math.max(2, a >> 1), b = Math.max(2, b >> 1)) this.mips.push([new THREE.WebGLRenderTarget(a, b, half), new THREE.WebGLRenderTarget(a, b, half), a, b]);
     }
+    setGrade(id) {
+      const g = SF.GRADES[id] || SF.GRADES.classic, u = this.mComp.uniforms; this.grade = SF.GRADES[id] ? id : 'classic';
+      u.uGrade.value.set(g.sat, g.vig, g.s, g.tone); u.uGradeLo.value.fromArray(g.lo); u.uGradeHi.value.fromArray(g.hi); u.uGradeEx.value = g.ex; return this.grade;
+    }
     pass(r, mat, target) { this.quad.material = mat; r.setRenderTarget(target); r.render(this.qscene, this.qcam); }
     render(r, scene, fxScene, camera) {
       const Q = gfx.quality, dep = this.dep, ac = r.autoClear;
       r.setRenderTarget(this.rtScene); r.render(scene, camera);
       dep.uDepth.value = this.rtScene.depthTexture; dep.uInvProj.value.copy(camera.projectionMatrixInverse); dep.uPx.value.set(1 / this.w, 1 / this.h);
+      { const e = camera.matrixWorldInverse.elements, up = camera.position.y - SF.WATER_Y, wet = gfx.water && gfx.water.visible && gfx.fields.hasSea && camera.isPerspectiveCamera && up > 0.02; dep.uWaterPl.value.set(e[4], e[5], e[6], wet ? up : 0); }   // world up in view space
       const persp = camera.isPerspectiveCamera && U.uFogOn.value > 0.5, ao = Q.ao && persp, hz = Q.haze && persp;
       if (ao || hz) {
         this.mAO.uniforms.uDirs.value = Q.ao > 1 ? 8 : 5; this.mAO.uniforms.uSteps.value = Q.ao > 1 ? 6 : 4; this.mAO.uniforms.uProjY.value = camera.projectionMatrix.elements[5];

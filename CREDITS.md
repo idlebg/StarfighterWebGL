@@ -23,7 +23,7 @@ What this project took from it:
 |---|---|
 | The 38 maps in `demo/maps/` | `SF_Resources/Missions/Maps/<planet>/<variant>/{H_MAP, P_MAP, S_MAP}` |
 | Object data in `demo/data/graphics_*.js` | `SF_Resources/Graphics/<planet>` |
-| Mission data in `demo/data/missions.js` | `SF_Resources/Missions/<set>/MISS_n` |
+| Mission data in `demo/data/missions.js` (start, flags, timers, ground tags, scripted ships, flight paths) | `SF_Resources/Missions/<set>/MISS_n` |
 | Destruction recipes in `demo/data/recipes.js` | `Graphics_Set.c` |
 | Trigonometry tables in `demo/js/sf_tables.js` | `SF_Resources/Data/Cosine`, `Tangent` |
 | The game rules in `demo/js/` | the C and ARM assembly sources (each port names its original function) |
@@ -38,6 +38,8 @@ What this project took from it:
 ## Published methods used in the shaders
 
 - ACES tone-mapping fit (RRT + ODT approximation) by Stephen Hill
+- AgX tone mapping by Troy Sobotka, in the short fit by Benjamin Wrensch (the optional "cinematic" colour grade)
+- Interior mapping by Joost van Dongen (the rooms behind lit windows)
 - Oblique near-plane clipping for the water mirror by Eric Lengyel
 - GGX specular highlights
 - Interleaved gradient noise and the 13-tap bloom downsample by Jorge Jimenez

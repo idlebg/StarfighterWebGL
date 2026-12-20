@@ -130,7 +130,7 @@
         this.meshes[k].material.uniforms.uRadius.value = R; this.meshes[k].visible = !(k === 2 && q < 0.5); this.meshes[k].userData.on = this.meshes[k].visible;
       });
     }
-    setLook(L) { this.tint.uGrassT.value.fromArray(L.grass); this.tint.uSoilT.value.fromArray(L.soil); this.tint.uRockT.value.fromArray(L.rock); this.tint.uLush.value = L.lush; }
+    setLook(L) { const st = L.stone || [1, 1, 1]; this.tint.uGrassT.value.fromArray(L.grass); this.tint.uSoilT.value.fromArray(L.soil); this.tint.uRockT.value.fromArray(L.rock).multiply(new THREE.Vector3().fromArray(st)); this.tint.uLush.value = L.lush; }   // per planet: lush 0 = no plants, stone tints the rocks
     update(cam, show) {
       KINDS.forEach((K, k) => { const m = this.meshes[k]; m.visible = show && m.userData.on; m.material.uniforms.uOrigin.value.set(Math.floor(cam.x / K.step), Math.floor(cam.z / K.step)); });
     }

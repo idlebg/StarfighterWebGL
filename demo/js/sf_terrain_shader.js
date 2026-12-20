@@ -83,7 +83,7 @@
   // and out by the height of the rock / soil / crust layer: ledges, crater rims and cracked lava get real relief and
   // silhouettes. No push on pads, beaches and at the patch border, so it joins the coarse mesh without a crack.
   const PATCH_VS = /* glsl */`
-    attribute vec2 aIdx; uniform vec2 uPatchC; uniform float uPatchR, uPatchS; uniform sampler2D uShoreTex, uBurn, uMacro; uniform highp sampler2DArray uMatAlb;
+    attribute vec2 aIdx; uniform vec2 uPatchC; uniform float uPatchR, uPatchS, uRockAt; uniform sampler2D uShoreTex, uBurn, uMacro; uniform highp sampler2DArray uMatAlb;
     varying vec3 vWorldPos, vNormal, vMask; varying float vOrig;
     const float KV = 1.0 / 2048.0;
     vec4 corner(ivec2 c, out float dug) {                           // normal of sf_terrain.js fillRect, y; steps dug
@@ -98,7 +98,7 @@
       if (f.x + f.y <= 1.0) { v = a + (b - a) * f.x + (d - a) * f.y; dug = da + (db - da) * f.x + (dd - da) * f.y; }
       else { v = e + (d - e) * (1.0 - f.x) + (b - e) * (1.0 - f.y); dug = de + (dd - de) * (1.0 - f.x) + (db - de) * (1.0 - f.y); }
       vec3 N = normalize(v.xyz), p = vec3(xz.x, v.w, xz.y); vec2 wuv = (cp + 0.5) / 256.0; vec4 sh = textureLod(uShoreTex, wuv, 0.0); float heat = textureLod(uBurn, wuv, 0.0).r;
-      float slope = 1.0 - N.y, rock = max(smoothstep(0.12, 0.30, slope), smoothstep(0.3, 1.2, dug) * 0.75), lod = 3.0 + log2(uPatchS); vec3 w = pow(abs(N), vec3(5.0)); w /= w.x + w.y + w.z;
+      float slope = 1.0 - N.y, rock = max(smoothstep(0.12, 0.30, slope - uRockAt), smoothstep(0.3, 1.2, dug) * 0.75), lod = 3.0 + log2(uPatchS); vec3 w = pow(abs(N), vec3(5.0)); w /= w.x + w.y + w.z;
       float F1 = 44.0 * KV, F2 = 171.0 * KV, F3 = 58.0 * KV, h = lay(vec3(p.zy * F1, 2.0), lod) * w.x + lay(vec3(p.xz * F1, 2.0), lod) * w.y + lay(vec3(p.xy * F1, 2.0), lod) * w.z;
       h = h * 0.72 + 0.28 * (lay(vec3(p.zy * F2, 2.0), lod + 2.0) * w.x + lay(vec3(p.xz * F2, 2.0), lod + 2.0) * w.y + lay(vec3(p.xy * F2, 2.0), lod + 2.0) * w.z);
       float s = textureLod(uMacro, xz * (60.0 * KV), 2.0).g - 0.5, push = (h - 0.47) * 2.5 * rock + s * 0.45 * (1.0 - rock);
@@ -114,8 +114,9 @@
     uniform highp sampler2DArray uMatAlb;
     uniform highp sampler2DArray uMatNrm;
     uniform sampler2D uMacro, uBurn, uWaves;
-    uniform vec3 uGrassT, uSoilT, uRockT, uDeep, uShallow;
-    uniform float uLush, uMono;
+    uniform vec3 uGrassT, uSoilT, uRockT, uDeep, uShallow, uBed0, uBed1, uBed2, uBed3, uDry0, uDry1;
+    uniform float uLush, uMono, uRockAt, uGlint, uFarRough, uDeckLit;
+    uniform vec3 uHot0, uHot1, uHot2, uNeon;      // per planet (look 3, second pass): the heat ramp of fresh digs, glowing pad markings
     struct Mat { vec3 c; float h; vec3 n; float r; float ao; };     // n = world-space offset added to the mesh normal
     Mat flatMat(vec2 uv, float L) {
       vec4 a = texture(uMatAlb, vec3(uv, L)), b = texture(uMatNrm, vec3(uv, L)); vec2 n = b.xy * 2.0 - 1.0;
@@ -134,15 +135,18 @@
     vec3 strata(float y, vec4 mac) {
       float q = y + (mac.r - 0.5) * 22.0 + (mac.b - 0.5) * 9.0;
       float a = texture(uMacro, vec2(0.37, q * 0.00115)).a, b = texture(uMacro, vec2(0.71, q * 0.0052)).a, c = texture(uMacro, vec2(0.13, q * 0.0019)).g;
-      vec3 k = mix(vec3(0.30, 0.205, 0.145), vec3(0.60, 0.455, 0.325), smoothstep(0.30, 0.68, a));
-      k = mix(k, vec3(0.44, 0.215, 0.145), smoothstep(0.50, 0.66, c) * 0.85);
-      k = mix(k, vec3(0.43, 0.405, 0.38), smoothstep(0.56, 0.72, texture(uMacro, vec2(0.53, q * 0.0014)).a) * 0.7);
+      vec3 k = mix(uBed0, uBed1, smoothstep(0.30, 0.68, a));                          // the planet's beds (PLANET_GROUND)
+      k = mix(k, uBed2, smoothstep(0.50, 0.66, c) * 0.85);
+      k = mix(k, uBed3, smoothstep(0.56, 0.72, texture(uMacro, vec2(0.53, q * 0.0014)).a) * 0.7);
       return toLin(k) * (0.66 + 0.68 * smoothstep(0.30, 0.64, b));
     }
     void main() {
       vec3 wp = vWorldPos, gN = normalize(vNormal), V = normalize(uCamPos - wp);
       #ifndef PATCH
-        vec2 pq = abs(wp.xz - uPatchC); if (max(pq.x, pq.y) < uPatchR) discard;            // the close-up patch draws this
+        // the close-up patch draws this. The two overlap by a pixel and a half: with MSAA a pixel on the patch's edge
+        // whose centre lies inside was dropped here whole, the patch covered only part of it, and the sky showed through
+        // as a dashed line along the edge (look 3)
+        vec2 pq = abs(wp.xz - uPatchC); float pe = max(pq.x, pq.y); if (pe < uPatchR - min(fwidth(pe) * 1.5, 4.0)) discard;
       #endif
       float dist = length(uCamPos - wp);
       vec2 wuv = cellUv(wp), cp = wuv * 256.0 - 0.5;
@@ -156,9 +160,21 @@
       vec3 g2 = toLin(texture(uMatAlb, vec3(rotI(wp.xz, 21.0, 13.0), 0.0)).rgb), g3 = toLin(texture(uMatAlb, vec3(rotI(wp.xz, 5.0, -4.0), 0.0)).rgb);
       m.c = mix(m.c, g2, mix(0.35, 0.75, 1.0 - near)) * (0.62 + g3 * 3.4);
       float dry = smoothstep(0.40, 0.68, mac.r + (fine - 0.5) * 0.22), wood = smoothstep(0.53, 0.66, mac.g + (fine2 - 0.5) * 0.16) * uLush;
-      m.c *= mix(vec3(0.82, 0.98, 0.70), vec3(1.30, 1.10, 0.74), dry);
+      m.c *= mix(uDry0, uDry1, dry);
       m.c = mix(m.c, m.c * vec3(0.34, 0.50, 0.36), wood * 0.85);
       m.c = mix(m.c, vec3(dot(m.c, vec3(0.30, 0.60, 0.10))), uMono) * uGrassT * (0.86 + 0.5 * clamp(li.a, -0.5, 0.5));
+
+      // ---- the planet's second ground (cell kind 5, Chemical's sludge): sand layer, edges cut like the pads
+      {
+        ivec2 i0 = ivec2(floor(cp)); vec2 f0 = cp - vec2(i0);
+        vec4 k4 = vec4(cellAt(i0).b, cellAt(i0 + ivec2(1, 0)).b, cellAt(i0 + ivec2(0, 1)).b, cellAt(i0 + ivec2(1, 1)).b);
+        vec4 am = 1.0 - step(0.5, abs(k4 * 40.0 - 5.0));
+        if (am.x + am.y + am.z + am.w > 0.0) {
+          vec2 sf2 = smoothstep(0.0, 1.0, f0); float alt = mix(mix(am.x, am.y, sf2.x), mix(am.z, am.w, sf2.x), sf2.y);
+          Mat al = flatMat(wp.xz * (64.0 * KU), 3.0); alt = smoothstep(0.30, 0.70, alt + (al.h - m.h) * 0.3 + (fine - 0.5) * 0.25);
+          m = blendMat(m, al, alt);
+        }
+      }
 
       // ---- bare soil: worn patches, the fringe under cliffs
       float soilW = smoothstep(0.605, 0.690, mac.b + (fine - 0.5) * 0.20 + slope * 0.55 - wood * 0.1);
@@ -167,7 +183,7 @@
 
       // ---- cliffs
       float depthDelta = max(0.0, vOrig - wp.y), dug = smoothstep(0.12, 0.85, depthDelta + (fine - 0.5) * 0.5);
-      float rockW = smoothstep(0.145, 0.30, slope + (fine - 0.5) * 0.14 + (mac.b - 0.5) * 0.10 + vMask.y * 0.035 + smoothstep(90.0, 190.0, wp.y) * 0.14);
+      float rockW = smoothstep(0.145, 0.30, slope - uRockAt + (fine - 0.5) * 0.14 + (mac.b - 0.5) * 0.10 + vMask.y * 0.035 + smoothstep(90.0, 190.0, wp.y) * 0.14);   // uRockAt: snow lies on steeper ground than grass
       if (rockW > 0.0 || dug > 0.0) {
         Mat rk = triMat(wp, gN, 44.0 * KU, 2.0);
         if (dist < 260.0 && uDetail > 0.5) { Mat rd = triMat(wp, gN, 171.0 * KU, 2.0); float k = 1.0 - smoothstep(120.0, 260.0, dist); rk.n += rd.n * 0.8 * k; rk.c *= mix(1.0, 0.55 + rd.h * 0.9, k * 0.8); rk.ao *= mix(1.0, rd.ao, k); }
@@ -196,7 +212,7 @@
       }
 
       // ---- pads, quays and roads (kind 3 cells; A of the cell texture: 1 = road along x, 2 = along y + offset)
-      float pad = smoothstep(0.46, 0.54, sh.b);
+      float pad = smoothstep(0.46, 0.54, sh.b); vec3 lamps = vec3(0.0);
       if (pad > 0.0) {
         Mat pd = flatMat(wp.xz * (96.0 * KU), 4.0); ivec2 ci = ivec2(floor(cp + 0.5)); vec4 ce = cellAt(ci); float code = floor(ce.a * 255.0 + 0.5);
         pd.c = mix(vec3(dot(pd.c, vec3(0.33))), pd.c, 0.8); pd.c = mix(pd.c, vec3(0.215, 0.21, 0.195), 0.25 + 0.45 * smoothstep(80.0, 600.0, dist)); pd.c *= 0.80 + 0.45 * mac.r; pd.c = mix(pd.c, pd.c * (0.75 + 0.5 * hash12(vec2((ci / 2) & 127))), 0.35);
@@ -221,6 +237,7 @@
         float wall = smoothstep(-0.08, -0.22, wp.y); pd.c = mix(pd.c, pd.c * vec3(0.30, 0.36, 0.28), wall * 0.85);      // quay wall, weed at the water
         // blasted pads: broken slabs over soil
         float broken = smoothstep(0.30, 0.75, scorch + (fine2 - 0.5) * 0.5); pd = blendMat(pd, soil, broken * 0.75); pd.c *= 1.0 - 0.72 * clamp(ash * 1.2, 0.0, 1.0);
+        lamps = (paint.b < paint.r * 0.5 ? uNeon.zyx : uNeon) * (pk * pad * (1.0 - broken) * 3.2);      // uNeon: the markings are light strips (Death Star, Plastic); amber lines take the mirrored colour
         m = blendMat(m, pd, pad);
       }
 
@@ -246,11 +263,34 @@
         float hot = heat * 0.90 + (block - 0.5) * 0.20 * smoothstep(0.02, 0.2, heat) - cr.h * (1.10 - 0.06 * heat);
         float k = smoothstep(0.02, 0.16, heat); m.c = mix(m.c, cr.c * 0.75, k); N = normalize(mix(N, gN + cr.n, k)); m.r = mix(m.r, 0.8, k);
         float t = clamp(hot * 1.75 + 0.10 * sin(uTime * 2.3 + wp.x * (90.0 * KW) + wp.z * (70.0 * KW)) * heat, 0.0, 1.0);
-        emis = mix(vec3(0.75, 0.030, 0.0), vec3(4.6, 0.72, 0.035), smoothstep(0.10, 0.55, t)); emis = mix(emis, vec3(9.5, 3.9, 0.55), smoothstep(0.60, 1.05, t));
-        emis = emis * smoothstep(0.0, 0.20, t) + vec3(0.15, 0.014, 0.001) * heat * k;
+        emis = mix(uHot0, uHot1, smoothstep(0.10, 0.55, t)); emis = mix(emis, uHot2, smoothstep(0.60, 1.05, t));      // Earth: red, orange, white-yellow
+        emis = emis * smoothstep(0.0, 0.20, t) + uHot0 * 0.2 * heat * k;
       }
 
-      vec3 col = shade(m.c, clamp(m.r, 0.05, 1.0), 0.0, N, gN, V, wp, ao) + emis;
+      // deck lights (uDeckLit, the Death Star): a small lamp on some corners of the deck plates (368 plates across the
+      // world), cyan, amber or magenta, with a pool of light on the plate. Far away a lamp is wider than it is, and as
+      // much dimmer, so it fades instead of flickering.
+      if (uDeckLit > 0.0 && dist < 1000.0) {
+        float gw = (1.0 - pad) * (1.0 - max(rockW, dug)) * (1.0 - hb * 0.92);
+        if (gw > 0.05) {
+          vec2 lp = wp.xz * (368.0 * KU), lc = floor(lp + 0.5); float lr = hash12(mod(lc, 368.0) + 5.0);
+          if (lr > 0.80) {
+            float du = length(lp - lc) * (2048.0 / 368.0), rad = max(0.20, length(fwidth(wp.xz)) * 1.1);
+            vec3 lcol = lr > 0.965 ? vec3(1.3, 0.25, 0.9) : lr > 0.92 ? vec3(1.3, 0.8, 0.25) : vec3(0.25, 1.0, 1.35);
+            lamps += lcol * (uDeckLit * gw * (1.0 - smoothstep(450.0, 1000.0, dist))) * ((1.0 - smoothstep(rad * 0.5, rad, du)) * 10.0 * min(1.0, pow(0.20 / rad, 1.5)) + m.c * exp(-du * du * 0.9) * 1.6);
+          }
+        }
+      }
+      // gloss seen from afar is spread by the bumps the eye no longer resolves: a wide sheen, not a lost pin-point (uFarRough)
+      float rr = clamp(m.r, 0.05, 1.0); rr = min(1.0, sqrt(rr * rr + uFarRough * (1.0 - near)));
+      vec3 col = shade(m.c, rr, 0.0, N, gN, V, wp, ao) + emis + lamps * (1.0 - smoothstep(0.02, 0.2, heat));
+      // snow and frost sparkle (uGlint, per planet): grains that catch the sun, each for a narrow range of eye directions
+      if (uGlint > 0.0 && dist < 150.0) {
+        vec2 gq = wp.xz * (18432.0 * KU) + 3.0 * wp.y, gi = mod(floor(gq), 18432.0); float gr = hash12(gi)     /* 9 grains a unit, the same in every wrap tile */, gd = length(fract(gq) - 0.5 - (vec2(hash12(gi + 17.0), hash12(gi + 41.0)) - 0.5) * 0.6);
+        float flash = pow(max(1.0 - abs(fract(gr * 13.0 + dot(V, vec3(3.1, 1.7, 2.3)) * 2.2) - 0.5) * 2.0, 0.0), 9.0);
+        col += uSunCol * (uGlint * 0.55 * flash * step(0.80, gr) * (1.0 - smoothstep(0.05, 0.16, gd)) * (1.0 - smoothstep(50.0, 150.0, dist)) * (1.0 - dug) * (1.0 - pad)
+          * smoothstep(-3.4, -0.75, wp.y - li.r) * max(dot(gN, uSun1Dir), 0.0) * (1.0 - smoothstep(0.02, 0.2, heat)));
+      }
 
       // ---- under water: caustics, then absorption along the way down and up (red goes first)
       float wd = min(mix(WATER_Y - wp.y, WATER_Y - sh.r, smoothstep(0.4, 2.0, WATER_Y - wp.y)), mix(WATER_Y - shoreY, 9.0, smoothstep(0.02, 0.4, sh.b)));
@@ -270,7 +310,9 @@
   function setLook(m, L) {
     const u = m.uniforms, set = (k, a) => { if (u[k]) u[k].value.fromArray(a); };
     set('uGrassT', L.grass); set('uSoilT', L.soil); set('uRockT', L.rock); set('uDeep', L.water); set('uShallow', L.shallow);
-    if (u.uLush) { u.uLush.value = L.lush; u.uMono.value = L.mono; }
+    set('uBed0', L.bed0); set('uBed1', L.bed1); set('uBed2', L.bed2); set('uBed3', L.bed3); set('uDry0', L.dry0); set('uDry1', L.dry1);
+    if (u.uLush) { u.uLush.value = L.lush; u.uMono.value = L.mono; u.uRockAt.value = L.rockAt || 0; u.uGlint.value = L.glint || 0; u.uFarRough.value = L.farRough || 0; u.uDeckLit.value = L.deckLit || 0; }
+    set('uHot0', L.hot0); set('uHot1', L.hot1); set('uHot2', L.hot2); set('uNeon', L.neon);
     return m;
   }
   SF.terrainMaterial = function () {
@@ -280,7 +322,9 @@
       uniforms: SF.gfx.sharedUniforms({
         uMatAlb: { value: T.albedo }, uMatNrm: { value: T.normal }, uMacro: { value: T.macro }, uWaves: { value: T.waves },
         uBurn: { value: burn.tex }, uCellTex: { value: SF.gfx.fields.cellTex }, uPatchC: PATCH.uPatchC, uPatchR: PATCH.uPatchR, uPatchS: PATCH.uPatchS,
-        uGrassT: v(L.grass), uSoilT: v(L.soil), uRockT: v(L.rock), uDeep: v(L.water), uShallow: v(L.shallow), uLush: { value: L.lush }, uMono: { value: L.mono },
+        uGrassT: v(L.grass), uSoilT: v(L.soil), uRockT: v(L.rock), uDeep: v(L.water), uShallow: v(L.shallow), uLush: { value: L.lush }, uMono: { value: L.mono }, uRockAt: { value: L.rockAt || 0 }, uGlint: { value: L.glint || 0 },
+        uFarRough: { value: L.farRough || 0 }, uDeckLit: { value: L.deckLit || 0 }, uHot0: v(L.hot0), uHot1: v(L.hot1), uHot2: v(L.hot2), uNeon: v(L.neon),
+        uBed0: v(L.bed0), uBed1: v(L.bed1), uBed2: v(L.bed2), uBed3: v(L.bed3), uDry0: v(L.dry0), uDry1: v(L.dry1),
       }),
       vertexShader: TERRAIN_VS,
       fragmentShader: SF.gfx.GLSL_COMMON + SF.GLSL_CELL + GLSL_K + TERRAIN_FS,
@@ -332,6 +376,10 @@
       vec4 hi = texture(uWaves, rotI(wp.xz, 163.0, 88.0) + uTime * vec2(0.038, -0.027)); vec2 c = hi.xy * 2.0 - 1.0;
       vec2 d4 = texture(uWaves, rotI(wp.xz, 421.0, -190.0) + uTime * vec2(-0.06, 0.07)).xy * 2.0 - 1.0;
       vec2 sl = (a * 0.115 + b * 0.085 + c * 0.075 + d4 * 0.055) * calm;
+      // swell on the open sea (look 3): three long trains, whole numbers of waves per world (33, 48 and 66 units long),
+      // gone in bays and far away where they would shimmer
+      { float o = open * open * (1.0 - smoothstep(380.0, 950.0, dist)); vec2 k1 = vec2(29.0, 11.0), k2 = vec2(-13.0, 41.0), k3 = vec2(53.0, -31.0);
+        sl += (normalize(k1) * cos(dot(wp.xz, k1) * KW + uTime * 0.55) * 0.036 + normalize(k2) * cos(dot(wp.xz, k2) * KW - uTime * 0.71) * 0.027 + normalize(k3) * cos(dot(wp.xz, k3) * KW + uTime * 0.93) * 0.018) * o; }
       vec3 N = normalize(vec3(sl.x, 1.0, sl.y));
       float far = smoothstep(30.0, 900.0, dist), nv = max(dot(N, V), 0.0);
       float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + (0.45 + 1.5 * far) * calm);
@@ -343,7 +391,7 @@
         float st = (0.006 + 0.030 * calm) * mix(0.55, 1.0, far), lod = 0.4 + 2.0 * calm * smoothstep(0.0, 500.0, dist); refl = vec3(0.0); float wt = 0.0;
         for (int i = 0; i < 5; i++) { float q = float(i) / 4.0, w = 1.0 - 0.62 * q; vec2 u2 = uv - vec2((c.x + d4.x) * 0.010 * q * calm, st * q * q * 1.8); refl += textureLod(uRefl, clamp(u2, 0.002, 0.998), lod).rgb * w; wt += w; }
         refl = min(refl / wt, vec3(9.0));
-      } else refl = skyBase(R);
+      } else refl = skyRefl(R);
 
       vec2 vis = sunVis(vec3(wp.x, wp.y + 0.2, wp.z), vec3(0.0, 1.0, 0.0));
       // sun glitter: GGX on the ripples; sharp sparkles near, a wider path far away. The magenta sun adds its own

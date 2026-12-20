@@ -96,7 +96,8 @@
           if (hit > 0 && L.owner === SF.PLAYER_REF && hooks && hooks.boxBonus) hooks.boxBonus(hit);
           if (hit > 0) {
             this.events.push({ type: 'object', x: L.x, y: L.y, z: L.z, obj: hit, power: L.type, owner: L.owner });
-            if (L.owner > 16384 && hooks && hooks.staticExplode) hooks.staticExplode(hit, L.type);   // guns never hurt objects
+            // guns never hurt objects; a ship entry as owner (a big ship's gun, mission mode) is a ship pointer
+            if ((typeof L.owner !== 'number' || L.owner > 16384) && hooks && hooks.staticExplode) hooks.staticExplode(hit, L.type);
           } else {
             const g = ~hit;   // ground height in 1 << 21 units
             this.events.push({ type: 'ground', x: L.x, y: L.y, z: L.z, ground: g, power: L.type, owner: L.owner });

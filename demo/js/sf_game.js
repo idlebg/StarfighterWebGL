@@ -55,7 +55,9 @@
 
   class Game {
     // world: SF.World of the loaded map. opts: { perf (performance block to fly with), god, carry (previous Game),
-    // turret (tests: no flight model) }
+    // turret (tests: no flight model), mission (a record of demo/data/missions.js: MISSION MODE, sf_mission.js) }
+    // Without opts.mission it is a free flight: the map's first mission gives the start and the ground fire, and
+    // none of the mission's ships, flags or status changes exist (the frame the oracle tests replay).
     constructor(world, opts) {
       opts = opts || {};
       this.world = world;
@@ -70,7 +72,10 @@
       this.ships = new SF.ShipList();
       // the mission that uses this map (demo/data/missions.js): difficulty, ground laser type, hangar capacity,
       // defence timer (setup_tables, ground_update, status_updatestatus)
-      this.mission = SF.missionFor(world.name);
+      this.mission = opts.mission || SF.missionFor(world.name);
+      // mission mode: the mission's ships (war_addmissionships: their add_ship draws come before setup_tables)
+      this.mm = opts.mission && SF.Mission ? new SF.Mission(this, opts.mission) : null;
+      if (this.mm) this.mm.createShips();
       this.destr = new SF.Destruction(world, this.gfx, this.ships);
       this.destr.hangarCapacity = SF.combatOptions.fighters ? this.mission.hangarCapacity : 0;   // invented 0: no fighters
       // mission.groundlist, a copy per game. SF_Status.c status_groundhit (from explode_static_graphic with the
@@ -78,13 +83,16 @@
       // award it then runs (status_awardmissionbonus), the ground count and the track cancel are mission mode.
       this.groundList = (this.mission.ground || []).map((g) => g.slice());
       this.destr.onGroundHit = (xp, yp) => {
+        if (this.mm) { this.mm.groundHit(xp, yp); return; }      // mission mode: the whole of status_groundhit
         for (const g of this.groundList) if (g[2] !== GROUND_NULL && g[0] === xp && g[1] === yp) g[2] = GROUND_NULL;
       };
       this.destr.setup();
       SF.smokeReset();
       // control_startgame: player_performance = player_resetperformance (engine 0, control 0, shields 2, laser 2,
       // ATG 10, ATA 10, ECM 3)
-      const ship = this.ship = new SF.Ship(world, opts.perf || SF.resetPerformance());
+      // control_startmission: mission.special_setup flies the mission's performances[0] instead
+      const perf = this.mm && opts.mission.specialSetup === 1 ? SF.missionPerformance(opts.mission.performances[0]) : opts.perf;
+      const ship = this.ship = new SF.Ship(world, perf || SF.resetPerformance());
       ship.game = this;
       ship.god = !!opts.god;
       ship.turret = !!opts.turret;                     // invented: oracle-test mode (sf_player.js turretControl)
@@ -113,6 +121,15 @@
       // the player's ship_stack: an entry of the ships list (war_addmissionships -> add_ship)
       const P = this.proxy = new PlayerRecord(ship);
       this.ships.addPlayer(P);
+      if (this.mm) {
+        // the mission's ships join the list, the docking details (setup_tables), the mission flags, and the game
+        // starts in STATUS_ZOOMIN: status_register(STATUS_ZOOMIN, 256, 8)
+        this.mm.link();
+        ship.dockHook = () => this.mm.playerDocking();
+        this.bonus.onChain = () => this.mm.chainUpdate();
+        this.bonus.onClock2 = () => this.mm.clock2Update();
+        this.combat.status = { status: 'zoomin', count: 256, dec: 8 };
+      }
       ship.collisionHook = () => this.playerShipCollision();
       ship.fireHook = () => this.combat.fireBlock(ship);
       ship.deadHook = () => this.combat.deadFrame();
@@ -170,9 +187,11 @@
         switch (s.kind) {
           case 'player': break;
           case 'weapon': case 'pod': this.arsenal.weaponControl(s); break;
+          case 'big': this.mm.bigShipControl(s); break;          // big_ship_control (mission mode)
           default: this.destr.shipControl(s); this.bonus.shipControl(s);
         }
       });
+      if (this.mm) this.mm.dock.thisFrame = 0;         // Update_Frame.c ~686: docked.docked_this_frame = 0
       this.collisionUpdate();
       if (SF.destructionOptions && SF.destructionOptions.undermine) this.undermine();
       this.comets(env.camera);
@@ -208,6 +227,7 @@
             case 'pod': s.owner.setPodBits(s.owner.podBits() & ~s.ref);   // the owner loses the pod bit
             // fall through
             case 'weapon': this.combat.explodeWeapon(s); break;
+            case 'big': this.mm.explodeShip(s); break;           // explode_ship + control_registerdeath (mission mode)
             case 'section': case 'shipSection': this.destr.deadShip(s); break;
             default: this.bonus.deadShip(s);
           }

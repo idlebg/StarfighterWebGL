@@ -1,7 +1,8 @@
 # Starfighter WebGL
 
 A browser remake study of **Star Fighter** (3DO, 1995): the free-flight shooter where you cut paths through mountains
-with your laser, flatten bases and collect coloured crystals that combine into upgrades.
+with your laser, flatten bases and collect coloured crystals that combine into upgrades. It opens on a game menu: fly
+the first missions from briefing to debrief, or roam any of the 38 original maps.
 
 The game rules are ported from the original C and ARM assembly, which its authors released in 2024. Everything you see
 and hear is new and generated in the browser: there are no image, model or sound files.
@@ -11,7 +12,11 @@ and hear is new and generated in the browser: there are no image, model or sound
 **Or download one file:** [`StarfighterWebGL.html`](StarfighterWebGL.html) is the whole game in a single page, about
 9 MB. Save it, double-click it, play offline. [How](#run-it-yourself)
 
-![The first mission's academy base](screenshots/01-first-mission.jpg)
+![The title menu over the academy map](screenshots/11-menu.jpg)
+
+**New in this build:** the menu and mission mode, the mothership and docking, a ground, sky and buildings of its own
+for every planet, and a fix for the dark lines that crossed the picture over the sea. The full list is in
+[CHANGELOG.md](CHANGELOG.md).
 
 > This is a fan project for study. It is not affiliated with or endorsed by the authors or owners of Star Fighter.
 > See [NOTICE.md](NOTICE.md) for what belongs to whom, and [CREDITS.md](CREDITS.md) for the people and projects this
@@ -19,8 +24,14 @@ and hear is new and generated in the browser: there are no image, model or sound
 
 ## What you can do
 
-- Fly over all **38 original maps**, each with the start position, difficulty and defences of the mission that uses it.
-  The world wraps: fly straight and you come round again.
+- **Fly missions.** *T/1 Rookies Start Here* and *T/2 Aerial Strike Training* are complete: a briefing with a map, the
+  original's mission rules, objectives on the HUD, pause and a debrief. The next mission opens when one is done.
+- **Find the mothership and dock.** She flies her route over the map, defends herself, and takes you into her bay when
+  you fly in from behind. Fire to launch again.
+- **Free roam** over all **38 original maps**, each with the start position, difficulty and defences of the mission that
+  uses it. The world wraps: fly straight and you come round again.
+- **Visit seven kinds of world**: Earth land and sea, Warrior, Chemical, the Death Star, Ice and Plastic, each with its
+  own ground, sky and buildings.
 - **Carve the terrain.** Laser hits lower the ground and steep walls collapse, so you get craters, canyons and
   tunnels through ridges, exactly as the original computes them.
 - **Destroy bases.** Objects have the original hit counters; they explode into rubble, throw debris that digs and
@@ -42,10 +53,27 @@ and hear is new and generated in the browser: there are no image, model or sound
 | ![Damage](screenshots/08-damage.jpg) | ![Pyramid](screenshots/09-pyramid.jpg) |
 | Damaged towers before they fall | The glass pyramid |
 
-![Eight planets](screenshots/10-planets.jpg)
+### Missions
 
-Each of the original's planet types has its own palette. Only the Earth set has hand-made building models so far; the
-other planets show simple blocks built from the original collision boxes.
+| | |
+|---|---|
+| ![Briefing](screenshots/12-briefing.jpg) | ![Objectives](screenshots/13-targets.jpg) |
+| The briefing: start, targets and the mothership's route | Targets marked on the picture, the objective line under the compass |
+| ![The mothership](screenshots/14-mothership.jpg) | ![Docking](screenshots/15-docking.jpg) |
+| The mothership on her route | In her docking bay |
+
+### Planets
+
+![Eight worlds](screenshots/10-planets.jpg)
+
+Top row: Earth sea at magenta dusk, the golden evening, Ice, Chemical. Bottom row: Warrior at noon and at night, the
+Death Star, Plastic. Every planet type has its own ground materials, cliffs and liquid, every mission its own sky, and
+five object sets have building models made on the original's collision boxes. The space set still shows plain blocks.
+
+| | |
+|---|---|
+| ![Lit rooms](screenshots/16-rooms.jpg) | ![Snow](screenshots/17-snow.jpg) |
+| Lit windows show their rooms when you fly close | Wind-packed snow on the Ice world |
 
 ## Controls
 
@@ -53,12 +81,15 @@ other planets show simple blocks built from the original collision boxes.
 |---|---|
 | **Mouse** (click the picture first) | move = aim, the ship follows · left button fires · right button looks around · wheel = next weapon · `W` thrust · `S` brake · `A`/`D` roll · `Esc` frees the mouse |
 | **Keyboard** | `W`/`S` or `↑`/`↓` pitch (up = dive, `I` inverts) · `A`/`D` or `←`/`→` bank · `Q`/`E` rudder · `Shift` thrust · `Ctrl` brake · `Space` fire · `F` laser · `Tab` next weapon · `B` ECM |
+| **Menu** | arrows or mouse, `Enter` to choose, `Esc` back · in a mission `Esc` pauses |
 | **View** | `C` chase / cockpit · `M` tactical map · `K` minimap · `O` graphics Low / High / Ultra · `J` save a photo |
 | **Panels** | `H` controls, options, the director's cut switches and "how it works" · `R` recipe book |
-| **Maps** | the selector at the bottom right, or `[` and `]` |
+| **Maps** | in free roam: the selector at the bottom right, or `[` and `]` |
 
-Options in the `H` drawer are remembered by the browser: ship size, mouse speed, inverted pitch, god mode and the armour
-of objects.
+Options in the `H` drawer and the menu are remembered by the browser: ship size, mouse speed, inverted pitch, god mode,
+the armour of objects and the colour grade (CLASSIC, NATURAL or CINEMATIC).
+
+Links that skip the menu: add `?mission=T/1` to start a mission, `?map=EARTH1_E_11E_11` for a free flight on a map.
 
 ## How close is it to the original?
 
@@ -68,19 +99,25 @@ they all share. The simulation runs at the original 25 frames a second; drawing 
 
 These ports are checked against small reference programs written in Python directly from the C and assembly, which
 replay the same inputs and compare the results frame by frame. With the checks of the converted data, the development
-workspace runs about 12,000 automated checks.
+workspace runs about 12,500 automated checks.
 
-**Not the original:** every model, texture, effect and sound, the HUD, the sky, the mouse and gamepad controls and the
-cockpit. They are invented for this remake.
+**Mission mode is ported too:** how a mission starts, its flags and timers, every kind of ground tag, mission completed
+and failed, the mothership's flight, guns and friendly-fire rule, and the four stages of docking. It has its own tests
+of what the original code says must happen, but it is not yet replayed against a reference program like the parts
+above, and with the fighters missing a mission does not unfold exactly as in 1995.
+
+**Not the original:** every model, texture, effect and sound, the HUD, the skies, the menu and its briefing texts, the
+mouse and gamepad controls and the cockpit. They are invented for this remake.
 
 **Two defaults differ from the 1995 game on purpose**, to make a first visit more fun. God mode is on, and objects need
 a third of the original hits. Both are switches in the `H` drawer; set the armour to ORIGINAL for the real balance.
 
-**Not built yet:** enemy fighters, mission objectives with win and lose, big ships and docking, and proper sound.
-Air-to-air missiles, mines and multi-missiles therefore have little to hit for now.
+**Not built yet:** enemy fighters, friendly wingmen, the other big ships, vehicles, satellites, the 12 space missions,
+and proper sound. Only 2 of the 62 missions are therefore complete; the menu lists the others with what each still
+needs. Air-to-air missiles, mines and multi-missiles have little to hit for now.
 
 The notes in [`docs/`](docs/) describe how the original works, read from its code: maps, carving, destruction,
-crystals, flight and weapons, and a list of bugs and unused features found on the way.
+crystals, flight and weapons, missions, big ships and docking, and a list of bugs and unused features found on the way.
 
 ## Run it yourself
 
@@ -103,11 +140,12 @@ also lowers its resolution by itself when the graphics card falls behind. Phones
 | `demo/` | The game: `index.html`, `js/` (plain scripts), `data/` and `maps/` (converted from the original's data files), `vendor/` (three.js) |
 | `docs/` | How the original game works, the look of the remake, all 62 missions, preview images of the 38 maps |
 | `screenshots/` | The pictures on this page |
+| `CHANGELOG.md` | What changed in each public build |
 | `CREDITS.md` | Who made the original, who released its source, and what this remake uses |
 | `LICENSE`, `NOTICE.md` | The MIT licence for the new code, and what it does and does not cover |
 
 This repository is generated from a private development workspace (build 2026-12-20, source revision
-`d654250`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
+`771cd62`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
 the original source release to run.
 
 ## Credits

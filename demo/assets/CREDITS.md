@@ -31,9 +31,18 @@ structure of the model material, light camera and particle pools. New and made h
 `sf_post.js`, `sf_scatter.js`, the sky, water, terrain and model shading, `sf_fx.js`, `sf_textures.js` and every building
 model (built on the collision boxes decoded from the original's data files).
 
-Published formulas used: the ACES fit by Stephen Hill (RRT + ODT approximation), the oblique near plane by Eric Lengyel,
+Published formulas used (look 3 added AgX by Troy Sobotka in the short fit by Benjamin Wrensch, for the optional
+"cinematic" grade, and interior mapping after Joost van Dongen, 2008, for the lit rooms): the ACES fit by Stephen Hill (RRT + ODT approximation), the oblique near plane by Eric Lengyel,
 GGX, interleaved gradient noise (Jorge Jimenez), the 13-tap bloom downsample (Jimenez, 2014), "Hash without Sine"
 (David Hoskins, 2014, MIT licence: the hashes in the model and scatter shaders).
+
+### After the phase 2 run (2026-12-20): the menu, the mothership
+
+Our own, nothing reused or downloaded: the front end (`js/sf_frontend.js`, `css/sf_menu.css`: layout, wording and the
+briefing texts are written for this demo; the mission titles and the menu's flow are the original game's), the
+briefing map (drawn at runtime from the height map), and the mothership's model (`js/sf_bigship_view.js`, built on
+the collision boxes of the original's ships record 33, like the buildings; shapes, colours and lights invented). The
+fonts are the system's (Bahnschrift / Segoe UI / the browser's sans-serif fallback): no font file is shipped.
 
 ## Third-party
 

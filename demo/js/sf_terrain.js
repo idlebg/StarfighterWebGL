@@ -34,7 +34,7 @@
       this.orig = new Float32Array(N * N);       // original Y before any digging (crater depth in the shader)
       // the shaders' view of the world: cell texture, smooth shore, terrain shadows, sky visibility (sf_fields.js)
       this.fields = SF.gfx.fields; this.fields.setWorld(world);
-      SF.gfx.setPlanet(world.graphics);
+      SF.gfx.setPlanet(world.graphics, SF.skyFor ? SF.skyFor(world.name) : null);   // the planet's ground under its mission's sky
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const k = (j * N + i) * 3; this.pos[k] = SF.sx(i); this.pos[k + 2] = SF.sz(j);   // X = -x, Z = y (sf_core.js)
       }

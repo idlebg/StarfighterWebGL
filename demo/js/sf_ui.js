@@ -165,6 +165,7 @@ void main() {
         '<div><b>I</b> pitch: <span class="ui-q"><button type="button" tabindex="-1" data-opt="invert" data-val="0">NORMAL</button><button type="button" tabindex="-1" data-opt="invert" data-val="1">INVERTED</button></span></div>' +
         '<div><b>F4</b> god mode: <span class="ui-q"><button type="button" tabindex="-1" data-opt="god" data-val="1">ON</button><button type="button" tabindex="-1" data-opt="god" data-val="0">OFF</button></span></div>' +
         '<div>armour of objects: <span class="ui-q"><button type="button" tabindex="-1" data-opt="armour" data-val="original">ORIGINAL</button><button type="button" tabindex="-1" data-opt="armour" data-val="weak">WEAK</button><button type="button" tabindex="-1" data-opt="armour" data-val="veryweak">VERY WEAK</button></span></div>' +
+        '<div>colour grade: <span class="ui-q"><button type="button" tabindex="-1" data-opt="grade" data-val="classic">CLASSIC</button><button type="button" tabindex="-1" data-opt="grade" data-val="natural">NATURAL</button><button type="button" tabindex="-1" data-opt="grade" data-val="cinematic">CINEMATIC</button></span></div>' +
         '<div class="ui-drawer-title">KEYBOARD</div>' +
         '<div><b>W/S</b> or <b>&uarr;/&darr;</b> pitch (up = dive, <b>I</b> inverts)</div>' +
         '<div><b>A/D</b> or <b>&larr;/&rarr;</b> bank &middot; <b>Q/E</b> rudder</div>' +
@@ -183,6 +184,7 @@ void main() {
         '<div id="ui-drawer-status" class="ui-drawer-status"></div>' +
       '</div>' +
     '</div>' +
+    '<div id="ui-objective" class="ui-off"><b id="ui-obj-t"></b><i id="ui-obj-s"></i><u id="ui-obj-timer"></u></div>' +
     '<div id="ui-prompt"><b>Click</b> to fly with the mouse &middot; or <b>W/S A/D</b> + <b>Shift</b> &middot; <b>C</b> cockpit &middot; <b>H</b> controls and options</div>' +
     '<div id="ui-toast"></div>';
 
@@ -244,6 +246,7 @@ void main() {
       this.elBtnControls = q('ui-btn-controls'); this.elBtnFull = q('ui-btn-fullscreen');
       this.elDrawer = q('ui-drawer'); this.elStatus = q('ui-drawer-status');
       this.elPrompt = q('ui-prompt'); this.elToast = q('ui-toast');
+      this.elObj = q('ui-objective'); this.elObjT = q('ui-obj-t'); this.elObjS = q('ui-obj-s'); this.elObjTimer = q('ui-obj-timer');
       this.elMapSector = q('ui-map-sector'); this.elMapName = q('ui-map-name'); this.elMapObjs = q('ui-map-objs');
       this.elMapClose = q('ui-map-close');
       this.zoomBtns = Array.prototype.slice.call(this.elMap.querySelectorAll('.ui-zoom-btn'));
@@ -309,6 +312,15 @@ void main() {
       const ok = !!(d && d.ship);
       const flight = ok && !d.hidden && !this.mapOpen;
       this._show(this.elFlight, flight);
+      // mission mode: the objective line (what is left to do, the mission timer)
+      const ms = flight && d.mission && d.mission.text ? d.mission : null;
+      this._show(this.elObj, !!ms);
+      if (ms) {
+        this._text(this.elObjT, ms.text); this._text(this.elObjS, ms.sub || '');
+        const t = ms.timer > 0 ? Math.round(ms.timer * 32 / 25) : 0;
+        this._text(this.elObjTimer, t ? 'TIME ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') : '');
+        this._cls(this.elObjTimer, t && ms.timer < 30 ? 'ui-low' : '');
+      }
       if (d && this.drawerOpen) this._updateStatus(d);
       if (this.mapOpen) return;
       const ctx = this._begin();
@@ -372,7 +384,7 @@ void main() {
       const tap = (el, fn) => el.addEventListener('click', (e) => { e.stopPropagation(); el.blur(); fn(); });
       tap(this.elBtnControls, () => this.toggleDrawer());
       this.elRoot.addEventListener('click', (e) => { const q = e.target && e.target.dataset && e.target.dataset.q; if (q && typeof this.onQuality === 'function') { e.target.blur(); this.onQuality(q); }
-        const o = e.target && e.target.dataset && e.target.dataset.opt; if (o && typeof this.onOption === 'function') { const w = e.target.dataset.val; e.target.blur(); this.onOption(o, o === 'size' || o === 'armour' ? w : o === 'sens' ? +w : w === '1'); } });
+        const o = e.target && e.target.dataset && e.target.dataset.opt; if (o && typeof this.onOption === 'function') { const w = e.target.dataset.val; e.target.blur(); this.onOption(o, o === 'size' || o === 'armour' || o === 'grade' ? w : o === 'sens' ? +w : w === '1'); } });
       tap(this.elBtnFull, () => {
         const doc = document;
         if (!doc.fullscreenElement) {
@@ -522,7 +534,7 @@ void main() {
 
     _updateStatus(d) {
       const on = (v) => (v ? 'ON' : 'OFF');
-      const O = d.opts; if (O) { const key = JSON.stringify(O); if (this._o !== key) { this._o = key; for (const b of this.elRoot.querySelectorAll('[data-opt]')) { const n = b.dataset.opt, w = b.dataset.val; b.classList.toggle('ui-active', n === 'size' || n === 'armour' ? O[n] === w : n !== 'sens' && O[n] === (w === '1')); } const e = document.getElementById('ui-sens'); if (e) e.textContent = ' ' + O.sens.toFixed(1) + ' '; } }
+      const O = d.opts; if (O) { const key = JSON.stringify(O); if (this._o !== key) { this._o = key; for (const b of this.elRoot.querySelectorAll('[data-opt]')) { const n = b.dataset.opt, w = b.dataset.val; b.classList.toggle('ui-active', n === 'size' || n === 'armour' || n === 'grade' ? O[n] === w : n !== 'sens' && O[n] === (w === '1')); } const e = document.getElementById('ui-sens'); if (e) e.textContent = ' ' + O.sens.toFixed(1) + ' '; } }
       if (this._q !== d.quality) { this._q = d.quality; for (const b of this.elRoot.querySelectorAll('[data-q]')) b.classList.toggle('ui-active', b.dataset.q === d.quality); }
       this._text(this.elStatus,
         'GRAPHICS ' + String(d.quality || '').toUpperCase() + ' · BLOOM ' + on(d.bloom) + ' · SHADOWS ' + on(d.shadows) + ' · SOUND ' + on(!d.muted) + '\n' +
@@ -601,6 +613,8 @@ void main() {
       // lock brackets on the real target (the look is Antigravity's corner brackets)
       if (lock && cam) this._drawLock(ctx, dt, d, lock, lock.id);
       else { this._lockBox = null; this._lockId = null; }
+      // mission mode (invented look): the targets and the mothership, on the picture or as an arrow at its edge
+      if (cam && d.mission) this._drawMarks(ctx, cam, d, w, h);
       // invented (T-031): a chevron on a ring round the reticle for every weapon homing on the player, nearer = redder, faster
       for (const t of d.threats || []) {
         const dx = wrapDelta(t.x - shx), dy = wrapDelta(t.y - shy), dist = Math.hypot(dx, dy), yaw = this._hdg - Math.PI, a = Math.atan2(-dx, -dy) , rel = -(a + yaw), k2 = clamp(1 - dist / 40, 0.15, 1), R = Math.min(w, h) * 0.17;
@@ -615,6 +629,35 @@ void main() {
         g.addColorStop(0, 'rgba(255, 40, 20, 0)'); g.addColorStop(1, 'rgba(255, 40, 20, ' + a.toFixed(3) + ')');
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       }
+    }
+
+    // mission marks: a diamond with name and distance where the thing is; off the picture, an arrow on a ring
+    _drawMarks(ctx, cam, d, w, h) {
+      const v = this._v, R = Math.min(w, h) * 0.40, near = (a, r) => SF.unwrapNear(a, r);
+      ctx.save(); ctx.font = 'bold 10px ' + MONO; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const m of d.mission.marks) {
+        const tgt = m.kind === 'target', col = tgt ? '255, 82, 82' : (m.hot ? '120, 240, 255' : '120, 200, 235'), a = m.hot ? 0.95 : 0.55;
+        v.set(sx(near(m.x, d.refX)), sy(m.z), sz(near(m.y, d.refY))).applyMatrix4(cam.matrixWorldInverse);
+        const front = v.z < -0.5, cx = v.x, cy = v.y;
+        let px = 0, py = 0, on = false;
+        if (front) { v.applyMatrix4(cam.projectionMatrix); px = (v.x * 0.5 + 0.5) * w; py = (-v.y * 0.5 + 0.5) * h; on = px > 30 && px < w - 30 && py > 60 && py < h - 40; }
+        ctx.strokeStyle = 'rgba(' + col + ', ' + a + ')'; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 1.6; ctx.shadowColor = 'rgba(' + col + ', 0.8)'; ctx.shadowBlur = 8;
+        if (on) {
+          if (m.dist < 3 && !tgt) continue;             // on top of her: the mark would only cover the bay
+          const s = tgt ? 7 : 9;
+          ctx.beginPath(); ctx.moveTo(px, py - s); ctx.lineTo(px + s, py); ctx.lineTo(px, py + s); ctx.lineTo(px - s, py); ctx.closePath(); ctx.stroke();
+          ctx.shadowBlur = 0; ctx.fillText(m.label + '  ' + m.dist.toFixed(0), px, py - s - 9);
+        } else {
+          // direction on the screen: camera space x right, y up (behind the camera: the same, it points the way round)
+          const l = Math.hypot(cx, cy) || 1, ux = cx / l, uy = -cy / l, ex = w * 0.5 + ux * R, ey = h * 0.5 + uy * R;
+          ctx.save(); ctx.translate(ex, ey); ctx.rotate(Math.atan2(uy, ux));
+          ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-7, -8); ctx.lineTo(-3, 0); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); ctx.restore();
+          // the label on the inner side of the arrow
+          ctx.shadowBlur = 0; ctx.textAlign = ux > 0.35 ? 'right' : ux < -0.35 ? 'left' : 'center';
+          ctx.fillText(m.label + '  ' + m.dist.toFixed(0), ex - ux * 20, ey - uy * 20 + (Math.abs(ux) <= 0.35 ? 0 : -14)); ctx.textAlign = 'center';
+        }
+      }
+      ctx.restore();
     }
 
     // from antigravity/src/ui.js renderFlightHud (segmented reticle)
@@ -906,7 +949,25 @@ void main() {
       // tags are not ported (mission mode is a later run).
       const showMe = !!(SF.uiOptions && SF.uiOptions.showMe);
       const ground = d && d.ground ? d.ground : (SF.missionGround ? SF.missionGround(d && d.mapName) : null);
-      if (ground && ground.length) {
+      // mission mode: the mothership (cyan) and her route, at their height
+      const MS = d && d.mission, mo = MS && MS.mother;
+      if (MS && MS.path) {
+        ctx.strokeStyle = 'rgba(110, 230, 255, 0.55)'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 5]); ctx.beginPath();
+        const pts = MS.path;
+        for (let k = 0; k < pts.length; k++) {
+          const p0 = pts[k], p1 = pts[(k + 1) % pts.length];
+          if (Math.abs(p0[0] - p1[0]) > 128 || Math.abs(p0[1] - p1[1]) > 128) continue;     // across the map's edge
+          if (this._proj(cam, sx(p0[0]), sy(p0[2]), sz(p0[1]), A) && this._proj(cam, sx(p1[0]), sy(p1[2]), sz(p1[1]), B)) { ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); }
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+      }
+      if (mo && this._proj(cam, sx(wrap(mo.x)), sy(mo.z), sz(wrap(mo.y)), A)) {
+        ctx.save(); ctx.translate(A.x, A.y); ctx.fillStyle = mo.friend ? '#8ff0ff' : '#ff8a6a'; ctx.strokeStyle = '#06222c'; ctx.lineWidth = 1.5; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(9, 0); ctx.lineTo(0, 11); ctx.lineTo(-9, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0; ctx.font = 'bold 11px ' + MONO; ctx.textAlign = 'left'; ctx.fillText('MOTHERSHIP', 14, -8); ctx.restore();
+      }
+      // SF_Map.c: with the scanner bust the map shows no targets (GROUND_OBJECTJAMSCANNER frees it)
+      if (ground && ground.length && !(MS && MS.scannerBust)) {
         ctx.font = 'bold 10px ' + MONO;
         ctx.textAlign = 'left';
         for (const g of ground) {

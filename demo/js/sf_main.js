@@ -14,6 +14,11 @@
     lasers: null,          // SF.LaserList (sf_weapons.js), sim state on the 25 Hz tick
     debugFeed: [],         // crystals queued by the debug keys 1..8
     terrainMs: 0, terrainRect: null,   // cost / size of the last terrain update (F3)
+    // phase 2, the front end (sf_frontend.js): what is being flown, and the states in which the sim stands still
+    session: null,         // null (menu) | { kind: 'free' } | { kind: 'mission', id }
+    attract: false,        // the menu is up over the world: an orbiting camera, no ship, no HUD
+    paused: false,         // the pause menu
+    ended: false,          // mission completed / failed: the debrief is up
   };
 
   function $(id) { return document.getElementById(id); }
@@ -63,6 +68,7 @@
     app.minimap = SF.Minimap ? new SF.Minimap() : null;
     app.debris = new SF.DebrisView(scene);
     app.weapons = new SF.WeaponView(scene);
+    app.bigships = new SF.BigShipView(scene);          // mission mode: the mothership and other big ships
     app.patch = new SF.TerrainPatch(scene); app.patch.setStep(SF.gfx.quality.patch);
     app.cockpit = new SF.Cockpit(scene); SF.gfx.noReflect.push(app.cockpit.group);
 
@@ -80,7 +86,7 @@
 
     // the mouse: a click on the picture takes the stick (pointer lock; where the browser refuses it, the cursor's offset
     // from the centre steers), then left = fire, right = look around, wheel = next weapon; Esc lets go. Free camera: look
-    const M = app.mouse, playing = () => app.mode === 'flight' && !app.top && !(app.ui && app.ui.mapOpen) && !app.loading;
+    const M = app.mouse, playing = () => app.mode === 'flight' && !app.top && !(app.ui && app.ui.mapOpen) && !app.loading && !app.attract && !app.paused && !app.ended;
     const lock = () => {
       const fall = () => { if (playing() && !M.on) { M.engage(app.ship, false); say('MOUSE FLIGHT (cursor)  ·  ESC RELEASES'); } };
       if (!canvas.requestPointerLock) { fall(); return; }
@@ -98,7 +104,12 @@
     canvas.addEventListener('wheel', (e) => { if (M.on) { e.preventDefault(); if (Math.abs(e.deltaY) > 2) M.wheel = 1; } }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       const on = document.pointerLockElement === canvas;
-      if (on && app.mode === 'flight') { M.engage(app.ship, true); if (app.ui) app.ui._dismissPrompt(); } else if (!on && M.locked) M.release();
+      if (on && app.mode === 'flight') { M.engage(app.ship, true); if (app.ui) app.ui._dismissPrompt(); }
+      else if (!on && M.locked) {
+        M.release();
+        // Esc ends the pointer lock without a key event: in a game that is the pause menu
+        if (playing() && performance.now() > (app._noPause || 0)) pause();
+      }
     });
     document.addEventListener('pointerlockerror', () => { if (playing() && !M.on) M.engage(app.ship, false); });
     document.addEventListener('mousemove', (e) => {
@@ -127,28 +138,120 @@
     const q = qs.get('map') || (root.location.hash || '').replace(/^#/, '');
     const sceneName = qs.get('scene'); app.freeze = qs.has('freeze');
     if (qs.get('hud') === '0') document.body.classList.add('sf-photo');      // ?hud=0: the picture alone (captures for banners)
-    if (sceneName) { app.scripted = true; applyOptions(); }
+    app.gradeQ = SF.GRADES && SF.GRADES[qs.get('grade')] ? qs.get('grade') : null;                // ?grade=natural|cinematic: for captures
+    if (sceneName) app.scripted = true; if (sceneName || app.gradeQ) applyOptions();
     let q0 = qs.get('quality'); if (!q0 && !sceneName) { try { q0 = root.localStorage.getItem('idleStarF.quality'); } catch (e) { q0 = null; } }
     if (q0 && SF.gfx.presets[q0] && q0 !== SF.gfx.quality.id) SF.gfx.applyQuality(q0);
     if (app.ui) { app.ui.onQuality = (id) => setQuality(id); app.ui.onOption = setOption; }
-    const sceneMap = sceneName && SCENES[sceneName] ? SCENES[sceneName].map : null;
-    setMap(sceneMap || (names.includes(q) ? q : DEFAULT_MAP)).then(() => { if (sceneName) runScene(sceneName); });
+    const sc0 = sceneName && SCENES[sceneName] ? SCENES[sceneName] : null, sceneMap = sc0 ? sc0.map : null;
+    app.front = SF.FrontEnd ? new SF.FrontEnd(frontHooks()) : null;
+    // ?scene=, ?map= / #MAP and ?mission=T/1 start straight in the air, as before the menu existed (tests,
+    // screenshots, shared links); everything else opens on the title menu over the default map
+    const mid = qs.get('mission'), mdata = mid && SF.missionById ? SF.missionById(mid) : null;
+    if (sc0 || names.includes(q) || mdata || !app.front) {
+      const m = sc0 ? (sc0.mission ? SF.missionById(sc0.mission) : null) : mdata;
+      app.session = m ? { kind: 'mission', id: m.id } : { kind: 'free' };
+      setMap(sceneMap || (m ? m.map : names.includes(q) ? q : DEFAULT_MAP), { mission: m, fresh: true }).then(() => { sessionStarted(); if (sceneName) runScene(sceneName); });
+    } else {
+      app.attract = true; app.front.show('title');
+      setMap(DEFAULT_MAP, { quiet: true, fresh: true });
+    }
     app.loop.start();
   }
 
-  async function setMap(name) {
+  // ---- the front end's hooks (sf_frontend.js): start a free flight or a mission, pause, quit. invented flow glue.
+  function frontHooks() {
+    return {
+      startFree: () => begin(null, DEFAULT_MAP, {}),
+      startMission: (id, carry) => { const m = SF.missionById(id); if (m) begin(m, m.map, { carry }); },
+      resume: () => { app.paused = false; app.input.release(); },
+      restart: () => { const s = app.session, m = s && s.kind === 'mission' ? SF.missionById(s.id) : null; if (m) begin(m, m.map, {}); },
+      // back to the title: the world stays as the menu's backdrop
+      quit: () => {
+        app.paused = false; app.ended = false; app.attract = true; app.session = null; app._att = null;
+        document.body.classList.remove('sf-mission');
+        if (history.replaceState) history.replaceState(null, '', root.location.pathname + root.location.search);
+      },
+      options: () => Object.assign({ quality: SF.gfx.quality.id, muted: app.audio.muted }, app.opts),
+      setOption, setQuality: (id) => setQuality(id, true), toggleMute: () => app.audio.toggleMute(),
+      world: (name) => SF.loadMap(name),
+    };
+  }
+  const TIPS = ['Gravity slows a climb and speeds a dive: trade height for speed.', 'Lasers dig the ground. Anything standing on a dug cell falls with it.',
+    'Crystals fill the rack; the right order of four is a recipe. R opens the book.', 'Ground guns only fire while you are below 40 cells.',
+    'The mothership\'s bay is open to the rear, between the engine pods.', 'M opens the tactical map: targets are red, the mothership cyan.'];
+  // a session from the front end: the loading screen with the real stages of the map change, then the game
+  async function begin(m, name, o) {
+    const F = app.front;
+    while (app.loading) await new Promise((r) => root.setTimeout(r, 30));       // the backdrop map is still loading
+    if (app.ui && app.ui.mapOpen) app.ui.toggleMap();
+    if (app.mode !== 'flight') setMode('flight');
+    if (app.top) setTop(false);
+    app.session = m ? { kind: 'mission', id: m.id } : { kind: 'free' };
+    const info = root.SF_MAP_INDEX.find((x) => x.name === name);
+    if (F) {
+      F.show('loading', m ? { kicker: m.levelName.toUpperCase() + '  ·  MISSION ' + m.number, title: m.title, sub: m.planet + '  ·  ' + m.location, tip: TIPS[(Math.random() * TIPS.length) | 0] }
+        : { kicker: 'FREE ROAM', title: name.replace(/_/g, ' '), sub: info ? info.graphics : '', tip: TIPS[(Math.random() * TIPS.length) | 0] });
+      app.loadScreen = true;
+    }
+    await setMap(name, { fresh: !o.carry, mission: m || null, progress: F ? (f, l) => F.setProgress(f, l) : null });
+    app.loadScreen = false; app.attract = false; app.ended = false; app.paused = false;
+    if (F) F.hide();
+    sessionStarted();
+  }
+  function sessionStarted() {
+    app.input.release(); app.mouse.left = app.mouse.right = false;
+    app.startScore = app.destr ? app.destr.score : 0; MC.k = 0;
+    const M = app.game && app.game.mm;
+    if (M && app.ui) say(M.data.title.toUpperCase(), 70);
+  }
+  // Esc: the pause menu (the sim and the picture stand still)
+  function pause() {
+    if (!app.front || app.front.isOpen || app.attract || app.ended || app.loading || app.scripted || !app.session) return;
+    app.paused = true; app.mouse.release();
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    const M = app.game.mm, hud = M ? missionHud() : null;
+    app.front.show('pause', { title: M ? M.data.title : app.world.name.replace(/_/g, ' '), mission: !!M, objective: hud ? hud.text + (hud.sub ? '  ·  ' + hud.sub : '') : 'FREE ROAM' });
+  }
+  // STATUS_MISSIONCOMPLETED / STATUS_GAMEOVER leave the game for the menus: the debrief (Menu text 096, 130-134)
+  function endMission(won, why) {
+    const g = app.game, M = g.mm, m = M.data, F = app.front;
+    app.ended = true; app.mouse.release();
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    const res = { id: m.id, title: m.title, won, why: won ? '' : (why || (g.combat.lives < 1 ? 'NO SHIPS LEFT' : '')), score: g.destr.score,
+      gained: g.destr.score - (app.startScore || 0), ticks: g.ticks, hits: g.combat.hitsTaken || 0, ground: M.enemyGroundCount, air: M.enemyAirCount, lives: g.combat.lives };
+    if (!F) return;
+    if (won && !app.scripted) F.record(m.id, res.score, res.ticks);      // (a scripted scene is no flight)
+    res.next = won ? F.nextOf(m.id) : null;
+    const n = res.next && SF.missionById(res.next); res.nextTitle = n ? n.title : '';
+    F.show('debrief', res);
+  }
+
+  // o: { mission (a record of demo/data/missions.js: mission mode), fresh (a new game: nothing carries over), quiet
+  //   (the menu's backdrop: no message, no address change), progress (f, label) (the loading screen: the stages
+  //   yield a frame so the bar is drawn; without it the change runs in one go, as it always did) }
+  async function setMap(name, o) {
+    o = o || {};
     if (app.loading) return;
-    app.loading = true; status('loading ' + name + ' ...');
+    app.loading = true; if (!o.quiet) status('loading ' + name + ' ...');
+    // (a frame so the bar is painted; the timer is the way on when the tab is in the background and frames stand still)
+    const step = o.progress ? (f, label) => { o.progress(f, label); return new Promise((r) => { root.requestAnimationFrame(() => root.setTimeout(r, 0)); root.setTimeout(r, 120); }); } : null;
     try {
+      if (step) await step(0.06, 'map data');
       const world = await SF.loadMap(name);
+      if (step) await step(0.2, 'simulation');
       // control_startgame: player_performance = player_resetperformance (engine 0, control 0, shields 2, laser 2,
       // ATG 10, ATA 10, ECM 3). A map change is the next mission of the same game: player_performance (the
       // normal block, also during a megaship), lives and the status block carry over (SF.Game opts.carry)
-      const perf = app.ship ? (app.ship.normalPerf || app.ship.perf) : SF.resetPerformance();
-      const god = app.ship ? app.ship.god : app.opts.god;                  // on by default (Idle, 2026-12-15); F4 or the drawer
+      // (o.fresh: a session started from the menu is a new game, control_startgame)
+      const carry = !o.fresh && app.ship ? app.game : null;
+      const perf = carry ? (app.ship.normalPerf || app.ship.perf) : SF.resetPerformance();
+      const god = carry ? app.ship.god : app.opts.god;                     // on by default (Idle, 2026-12-15); F4 or the drawer
       // the simulation of this mission (sf_game.js): control_startmission's rng init + setup_tables, the player,
-      // lasers, ships list, destruction, crystals, combat, then the pre-loop frame
-      const game = app.game = new SF.Game(world, { perf, god, carry: app.game || null });
+      // lasers, ships list, destruction, crystals, combat, then the pre-loop frame. o.mission: mission mode
+      // (the mission's ships, flags and status, sf_mission.js); without it a free flight
+      const game = app.game = new SF.Game(world, { perf, god, carry, mission: o.mission || null });
+      document.body.classList.toggle('sf-mission', !!game.mm);
       app.lasers = game.lasers; app.ships = game.ships; app.destr = game.destr;
       app.bonus = game.bonus; app.ship = game.ship; app.proxy = game.proxy;
       // control_startmission: status.weapon = WEAPON_LASER; setup_tables: players_x / y / thrust_control = 0
@@ -159,6 +262,7 @@
       app.lastCam = null;
       const showObjects = app.objects ? app.objects.visible : true;
       const palette = app.terrain ? app.terrain.palette : 'natural';
+      if (step) await step(0.34, 'terrain and materials');
       if (app.terrain) app.terrain.dispose();
       if (app.objects) app.objects.dispose();
       app.world = world;
@@ -176,6 +280,7 @@
       world.onBurn = onBurn;
       if (app.minimap) app.minimap.setWorld(world);
       if (palette !== 'natural') setPalette(palette);
+      if (step) await step(0.6, 'objects');
       app.objects = SF.ObjectLayer ? new SF.ObjectLayer(world, app.scene) : new SF.ObjectMarkers(world, app.scene);
       app.objects.visible = showObjects;
       if (app.crystals) app.crystals.dispose();
@@ -185,14 +290,21 @@
       app.free.placeAt(128, 132, 10);
       app._v.hasPrev = false;
       $('mapsel').value = name;
-      if (history.replaceState) history.replaceState(null, '', '#' + name);
+      // the address names the map of a free flight (a shared link starts there); a mission or the menu: no map name
+      if (history.replaceState && !o.quiet) history.replaceState(null, '', game.mm ? root.location.pathname + root.location.search : '#' + name);
+      if (step) await step(0.78, 'shaders');
       // M6 perf: compile every material now (terrain, objects, weapons, FX, debris, crystals) instead of stalling on
       // the first frames that draw them (shader compiles were the only frame spikes left, ~0.5 s once per page).
       // three r158 compile() prepares every material in the scene, hidden objects included (scene.traverse; only
       // the lights go through traverseVisible). The post-process quad is drawn from the first frame anyway.
       try { app.renderer.compile(app.scene, app.persp); } catch (e) { /* compile is only a warm-up */ }
+      if (step) {                                      // the first frames behind the loading screen: textures, the fields
+        await step(0.92, 'first frame'); app.loading = false; app.loadScreen = false;
+        try { render(1, 0); render(1, 0); } catch (e) { console.error(e); }
+        app.loadScreen = true; app.loading = true; await step(1, 'ready'); await new Promise((r) => root.setTimeout(r, 160));
+      }
       status('');
-      if (app.audio) app.audio.playChime(false);
+      if (app.audio && !o.quiet) app.audio.playChime(false);
     } catch (e) {
       console.error(e); status(String(e.message || e), true);
     }
@@ -208,10 +320,45 @@
     sh.x = x; sh.y = y; sh.z = z; sh.x_rot = hdg & SF.ROT_LIMIT; sh.y_rot = pitch & SF.ROT_LIMIT;
     sh.x_dir = sh.x_rot; sh.y_dir = sh.y_rot; sh.z_rot = 0; sh.speed = 256; sh.savePrev();
   }
+  // bench helper: a height (cells) that clears the ground round (x, y) by `up` cells, so a pinned ship does not bounce
+  const clearZ = (x, y, up) => { let h = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) h = Math.max(h, app.world.findHeight(x + i, y + j)); return h / 8 + up; };
+  // bench view: the rendered camera `up` cells over the ground at (x, y), heading h, pitch p; the ship parked clear of it
+  const benchAt = (x, y, up, h, p) => [
+    [5, () => { app.ship.god = true; const z = () => Math.max(1, app.world.findHeight(x, y) / 8 + up); app._pin = () => pin(x, y + 3, Math.max(z() + 3, clearZ(x, y + 3, 3)), 0, 0); app._look = { x, y, z: z(), h, p }; }],
+    [3, () => {}],
+  ];
   const ridgePin = () => pin(202, 96, Math.max(1, app.world.findHeight(202, 96) / 8 + 0.6), 0, -3000);
   const SCENES = {
     // ---- look bench (polish run): fixed cameras that frame one concept image or one problem (docs/art/). `_look`
     // overrides the rendered camera only: { x, y, z cells, h deg, p deg, fov }; the sim runs as usual.
+    // phase 1 bench: one view per planet and sky, near the mission's start (map, cell x, y, height above ground, h, p)
+    ...Object.fromEntries([
+      ['chem', 'CHEM1_BLNKBLNK', 87, 40, 6, 180, -12], ['death', 'DEATH1_BLNKBLNK', 15, 112, 5, 180, -10], ['ice', 'ICE_MININGST', 87, 38, 6, 180, -12],
+      ['plastic', 'PLASTIC_TRNING', 230, 110, 6, 0, -12], ['warrior', 'WARRIOR1_BLNKBLNK', 69, 61, 6, 0, -12], ['warrior-night', 'WARRIOR2_BLNKBLNK', 230, 25, 5, 180, -8],
+      ['earth2', 'EARTH2_M_35BLNK', 87, 38, 6, 180, -10], ['earth3', 'SEA_E_20E_20', 230, 25, 5, 180, -8], ['storm', 'BASIC_E_17E_17', 230, 25, 6, 180, -8],
+    ].map(([k, map, x, y, up, h, p]) => ['look-planet-' + k, { map, steps: [
+      [5, () => { app.ship.god = true; const z = () => Math.max(1, app.world.findHeight(x, y) / 8 + up), zs = () => Math.max(z(), clearZ(x, y + 3, 2.5)); app._pin = () => pin(x, y + 3, zs(), 0, 0); app._look = { x, y, z: z(), h, p }; }],      // the ship clears the ground where it is pinned
+      [3, () => {}],
+    ] }])),
+    // look 3: the view the dark lines showed in (far flat sea at a grazing angle, T-042), the lit rooms, the snow close up
+    'look-sea-low': { map: 'EARTH3_BLNKBLNK', steps: [
+      [5, () => { app.ship.god = true; app._pin = () => pin(40, 21, 3.2, 0, 0); app._look = { x: 40, y: 24, z: 4.4, h: 103, p: -18 }; }],
+      [3, () => {}],
+    ] },
+    'look-towers': { map: 'ACADEMY1_BLNKBLNK', steps: [
+      [5, () => { app.ship.god = true; app._pin = () => pin(230, 31, 4, 0, 0); app._look = { x: 227.5, y: 22.3, z: 2.6, h: 34, p: 12 }; }],
+      [3, () => {}],
+    ] },
+    // look 3, second pass: the three other new worlds from attack height and close to the ground
+    'look-chem-low': { map: 'CHEM1_BLNKBLNK', steps: benchAt(80, 52, 1.2, 150, -6) },
+    'look-death-deck': { map: 'DEATH1_BLNKBLNK', steps: benchAt(40, 100, 3, 135, -10) },
+    'look-death-high': { map: 'DEATH1_BLNKBLNK', steps: benchAt(40, 100, 9, 135, -18) },
+    'look-plastic-low': { map: 'PLASTIC_TRNING', steps: benchAt(226, 104, 1.5, 20, -6) },
+    'look-plastic-high': { map: 'PLASTIC_TRNING', steps: benchAt(230, 118, 10, 0, -16) },
+    'look-snow': { map: 'ICE_MININGST', steps: [
+      [5, () => { app.ship.god = true; const z = () => Math.max(1, app.world.findHeight(90, 30) / 8 + 0.7); app._pin = () => pin(90, 34, Math.max(z() + 4, clearZ(90, 34, 3)), 0, 0); app._look = { x: 90, y: 30, z: z(), h: 200, p: -8 }; }],
+      [3, () => {}],
+    ] },
     'look-water-sun': { map: 'EARTH1_E_11E_11', steps: [
       [5, () => { app.ship.god = true; app._pin = () => pin(34, 168, 1.6, 0, -2000); app._look = { x: 33.6, y: 169.4, z: 1.9, h: 22, p: -5 }; }],
       [3, () => {}],
@@ -361,6 +508,32 @@
       [5, () => { app.ship.god = true; SF.uiOptions.showMe = true; app._pin = () => pin(106, 150, 8, 0, -15000); }],
       [2, () => { app.ui.toggleMap(); }],
     ] },
+    // ---- phase 2: the front end (the menu over the orbiting backdrop) and mission mode (`mission`: flown in mission mode)
+    'p2-title': { map: 'ACADEMY1_BLNKBLNK', steps: [[3, () => { app.attract = true; app.front.show('title'); }]] },
+    'p2-missions': { map: 'ACADEMY1_BLNKBLNK', steps: [[3, () => { app.attract = true; app.front.show('missions'); }]] },
+    'p2-brief': { map: 'ACADEMY1_BLNKBLNK', steps: [[3, () => { app.attract = true; app.front.show('brief', { id: 'T/1' }); }]] },
+    'p2-brief2': { map: 'ACADEMY1_BLNKBLNK', steps: [[3, () => { app.attract = true; app.front.show('brief', { id: 'T/2' }); }]] },
+    'p2-debrief': { map: 'ACADEMY1_BLNKBLNK', steps: [[3, () => { app.attract = true; app.front.show('debrief', { id: 'T/1', title: 'Rookies Start Here', won: true, why: '', score: 12450, gained: 12450, ticks: 4210, hits: 3, ground: 9, air: 0, lives: 3, next: 'T/2', nextTitle: 'Aerial Strike Training' }); }]] },
+    // T/1: the mothership on her route, seen from behind and above her
+    'p2-mothership': { map: 'ACADEMY1_BLNKBLNK', mission: 'T/1', steps: [
+      [60, () => { app.ship.god = true; app._pin = () => { const m = app.game.mm.mother(), n = SF.rotateNode(5 << 24, -(13 << 24), 4 << 24, m.xr, 0, 0, [0, 0, 0]); pin(SF.wrap(((m.x + n[0]) >>> 0) / P24), SF.wrap(((m.y + n[1]) >>> 0) / P24), (m.z + n[2]) / P24, m.xr + 14000, -14000); app.ship.speed = 640; }; }],
+      [8, () => { app.chase.reset(); }],
+    ] },
+    // T/1: fly into the bay from behind (teleported along the centre line until she takes over), the bay's camera
+    'p2-dock': { map: 'ACADEMY1_BLNKBLNK', mission: 'T/1', steps: [
+      [70, () => { let back = 3.2; app.ship.god = true; app._pin = () => { const M = app.game.mm, m = M.mother(); if (M.dock.status !== 0) return; const n = SF.rotateNode(0, Math.round(-back * P24), 1 << 21, m.xr, m.yr, m.zr, [0, 0, 0]), sh = app.ship; sh.x = SF.wrap(((m.x + m.xv + n[0]) >>> 0) / P24); sh.y = SF.wrap(((m.y + m.yv + n[1]) >>> 0) / P24); sh.z = (m.z + m.zv + n[2]) / P24; sh.x_rot = sh.x_dir = m.xr; sh.y_rot = sh.y_dir = m.yr; sh.z_rot = m.zr; sh.speed = 900; back -= 0.05; }; }],
+      [12, () => {}],
+    ] },
+    // T/2: over the three targets with the objective line and the marks
+    // T/1: the tactical map with the mothership and her route
+    'p2-map': { map: 'ACADEMY1_BLNKBLNK', mission: 'T/1', steps: [
+      [60, () => { app.ship.god = true; app._pin = () => pin(150, 60, 9, 0, -9000); }],
+      [2, () => { app.ui.toggleMap(); }],
+    ] },
+    'p2-targets': { map: 'ACADEMY1_BLNKBLNK', mission: 'T/2', steps: [
+      [50, () => { app.ship.god = true; app._pin = () => pin(224, 150, 7, 0, -16000); }],
+      [6, () => { app.chase.reset(); }],
+    ] },
   };
   SF.debug_scenes = SCENES;
   function runScene(name) {
@@ -387,11 +560,11 @@
   function onKey(e) {
     if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
     if (['F3', 'F4', 'F8', 'Tab'].includes(e.code)) e.preventDefault();
-    if (e.repeat || !app.terrain) return;
+    if (e.repeat || !app.terrain || app.attract || app.paused || app.ended || app.loading) return;
     switch (e.code) {
       case 'KeyC': app.cam = app.cam === 'chase' ? 'cockpit' : 'chase'; say(app.cam.toUpperCase() + ' VIEW'); break;
       case 'KeyL': setOption('size', app.opts.size === 'small' ? 'original' : 'small'); break;
-      case 'Escape': if (app.mouse.on && !app.mouse.locked) { app.mouse.release(); say('MOUSE RELEASED'); } break;
+      case 'Escape': if (app.mouse.on && !app.mouse.locked) { app.mouse.release(); say('MOUSE RELEASED'); } else pause(); break;
       case 'Tab': app.ctrl.selectWeapon = true; break;   // control_selectweapon before the next frame
       case 'Backquote': setMode(app.mode === 'flight' ? 'free' : 'flight'); break;
       case 'KeyT': setTop(!app.top); break;
@@ -413,8 +586,8 @@
       case 'F3': setDebug(!app.debug); break;
       case 'F4': setOption('god', !app.ship.god); break;
       case 'F8': setPalette(app.terrain.palette === 'natural' ? 'preview' : 'natural'); break;
-      case 'BracketLeft': cycleMap(-1); break;
-      case 'BracketRight': cycleMap(1); break;
+      case 'BracketLeft': if (!app.game.mm) cycleMap(-1); break;      // (a mission keeps its map)
+      case 'BracketRight': if (!app.game.mm) cycleMap(1); break;
     }
   }
   function setPalette(p) {
@@ -438,7 +611,7 @@
       app.free.x = app.free.px = SF.wrap(-c.x / SF.CELL); app.free.y = app.free.py = SF.wrap(c.z / SF.CELL); app.free.z = app.free.pz = c.y / SF.CELL;
       app.free.yaw = Math.atan2(-f.x, -f.z); app.free.pitch = SF.clamp(Math.asin(SF.clamp(f.y, -1, 1)), -1.5, 1.5); app.mouse.release();
     }
-    if (m === 'flight' && document.pointerLockElement) document.exitPointerLock();
+    if (m === 'flight' && document.pointerLockElement) { app._noPause = performance.now() + 400; document.exitPointerLock(); }
     app.mode = m;
     say(m === 'free' ? 'FREE CAMERA (ship paused)' : 'FLIGHT');
   }
@@ -469,6 +642,7 @@
   function tick() {
     app.input.beginTick();
     if (app.loading || !app.ship) return;
+    if (app.attract || app.paused || app.ended) return;      // a menu is up: the sim stands still
     SF.burn.tick();
     if (app.mode === 'free' || (app.ui && app.ui.mapOpen)) {
       if (app.mode === 'free') app.free.tick(app.input);
@@ -486,10 +660,11 @@
     // wreck while crashed / game over, the cockpit, else CAMERA_NORMAL with the record's clip_size and ground clamp.
     // The first pass of a game is a chase view (invented stand-in for the original's STATUS_ZOOMIN camera, so
     // can_see is set from draw 1); the top view uses the chase camera (invented)
-    const st = app.game.combat.status.status;
-    const mode = (st === 'crashed' || st === 'gameoverwait') ? 'tracking'
+    // Mission mode: in a docking bay or docked the view is the bay's (Draw_Frame.c docked_camera).
+    const st = app.game.combat.status.status, MM = app.game.mm, bay = MM && MM.dock.status !== 0 && MM.dock.ship ? MM.dock.ship : null;
+    const mode = (st === 'crashed' || st === 'gameoverwait') ? 'tracking' : bay ? 'docked'
       : (app.cam === 'cockpit' && !app.top && app.game.ticks > 1) ? 'cockpit' : 'chase';
-    const v = app.drawCam.tick(app.ship, mode, app.destr.setId === SF.GRAPHICS_SET.SPACE);
+    const v = app.drawCam.tick(app.ship, mode, app.destr.setId === SF.GRAPHICS_SET.SPACE, bay);
     app.game.lockPass(v);
     app.lastCam = { x: v.x / P24, y: v.y / P24, z: v.z / P24 };
     app.world.flushDirty();                            // terrain + minimap, once per tick
@@ -512,7 +687,39 @@
     app.ship.events.length = 0;
     arsenalEvents();
     combatEvents();
+    missionEvents();
     app.hud.tick();
+  }
+
+  // ---- mission mode events (sf_mission.js) -> messages, FX, audio. The original shows up to three lines at once
+  // (big, top, bottom); here the messages of one frame share the toast.
+  function missionEvents() {
+    const M = app.game.mm; if (!M) return;
+    const texts = [];
+    for (const e of M.events) {
+      switch (e.type) {
+        case 'message': if (texts.indexOf(e.text) < 0) texts.push(e.text); if (e.kind === 'done' || e.kind === 'award') app.audio.playChime(true); break;
+        case 'bigFire': {                              // make_sound(LASER_SOUND) at the big ship's guns
+          for (const s of e.shots) { const p = sceneOf(s.x, s.y, s.z, Q); app.fx.spawnMuzzleFlash(p.x, p.y, p.z, 0, 0, 0, 1.0, 0.35, 0.25, 2.2); }
+          if (distTo(e.ship) < 48) app.audio.playLaser(2);
+          break;
+        }
+        case 'bigBump': app.chase.shake(0.5); app.audio.playScrape(); if (e.damage > 0) texts.push('COLLISION  -' + e.damage + ' SHIELDS'); break;
+        case 'dock':
+          if (e.state === 'enter') { app.audio.playChime(false); if (!M.flagWaitingToDock) texts.push('DOCKING'); }
+          else if (e.state === 'exit') { texts.push('LAUNCH'); app.audio.playLaser(3); }
+          break;
+        case 'bigShipDestroyed': {
+          const p = sceneOf(e.x, e.y, e.z, Q);
+          app.fx.spawnExplosion(p.x, p.y, p.z, 3.2, true); app.fx.spawnShockwave(p.x, p.y, p.z, 1.6);
+          app.fx.spawnFlashLight(p.x, p.y, p.z, 90, 1.0, 0.6, 0.25, 1.6, 0.6);
+          app.audio.playExplosion(distTo(e) * 2, 1.8); app.chase.shake(Math.max(0.2, 1 - distTo(e) / 60));
+          break;
+        }
+      }
+    }
+    M.events.length = 0;
+    if (texts.length) say(texts.join('  ·  '), 90);
   }
 
   // ---- M5 weapon events (sf_weapons.js Arsenal) -> FX, audio (cosmetic: Math.random)
@@ -601,6 +808,9 @@
         case 'wreckBurst': if (Math.random() < 0.5) { const p = sceneOf(e.x, e.y, e.z, Q); app.fx.spawnExplosion(p.x, p.y, p.z, 0.2, false); } break;
         case 'respawn': if (app.ui.blinkLives) app.ui.blinkLives(); say('NEW SHIP  ·  LIVES ' + e.lives, 50); if (app.audio) app.audio.playChime(true); break;
         case 'gameOver': say('YOU HAVE FAILED YOUR MISSION  ·  GAME OVER', 64); break;
+        case 'zoomDone': if (app.ui.blinkLives) app.ui.blinkLives(); break;      // status.display_lives = 32
+        case 'missionCompleted': endMission(true); break;
+        case 'missionFailed': endMission(false, e.why); break;
         case 'newGame': app.ctrl.weapon = SF.WEAPON.LASER; say('NEW GAME (invented restart)', 64); break;
         case 'extraLife': if (app.ui.blinkLives) app.ui.blinkLives(); say('EXTRA LIFE', 32); break;
         case 'weaponSelected': say('>' + names[e.weapon], 32); break;
@@ -836,7 +1046,8 @@
   let hudT = 0, lastFrame = 0;
   function render(alpha, frameMs) {
     if (!app.terrain || !app.ship) return;
-    const dt = Math.min(0.1, frameMs / 1000);
+    if (app.loading && app.loadScreen) return;         // the loading screen covers a half-built map
+    const dt = app.paused || app.ended ? 0 : Math.min(0.1, frameMs / 1000);      // paused: a still picture
     app.time += dt;
     const C = SF.CELL, s = app.ship.lerp(alpha, app._s), v = app._v;
     let camera = app.ortho, refX = 128, refY = 128;
@@ -852,6 +1063,7 @@
         refX = P.x; refY = P.y; v.pos.set(SF.sx(P.x), SF.sy(P.z), SF.sz(P.y));
         o.cockpit = app.cam === 'cockpit'; o.thrust = Math.max(0, app.ship.thrust_control) / 1024; o.speed = Math.abs(app.ship.speed) / 4096; o.lookX = M.lookX + app.pad.lookX; o.lookY = M.lookY + app.pad.lookY; o.time = app.time;
         app.chase.update(camera, P, v.pos, dt, o);
+        missionCamera(camera, alpha, dt, v.pos, P, refX, refY);
       }
       // T-030: while the player is dead the rendered camera backs away from the wreck and rises (the sim's own camera,
       // CAMERA_TRACKING, is SF.DrawCamera and stays as it is)
@@ -860,7 +1072,7 @@
         const dx = p.x - X, dz = p.z - Z, l = Math.hypot(dx, dz) || 1, a = 0.35 * t, ca = Math.cos(a * 0.35), sa = Math.sin(a * 0.35), nx = (dx * ca - dz * sa) / l, nz = (dx * sa + dz * ca) / l, R = l + 17 * k;
         p.x = X + nx * R; p.z = Z + nz * R; p.y = Math.max(p.y + 7 * k, app.world.meshHeight(-p.x / C, p.z / C) + 1.5); camera.lookAt(X, Y + 1.5 * k, Z);
       } else app._deadT = 0;
-      const L = app._look;                             // look bench: a fixed rendered camera
+      const L = app.attract ? attractLook(dt) : app._look;      // look bench: a fixed rendered camera; the menu's orbit
       if (L && app.mode === 'flight') {
         refX = L.x; refY = L.y;
         camera.position.set(SF.sx(L.x), SF.sy(L.z), SF.sz(L.y));
@@ -873,7 +1085,8 @@
     sm.position.set(SF.sx(SF.unwrapNear(app.pose.x, refX)), SF.sy(app.pose.z), SF.sz(SF.unwrapNear(app.pose.y, refY))); sm.quaternion.copy(app.pose.q);
     // the player's ship is drawn while it is in the ships list (suspended = dead; with the megaship-death quirk a
     // suspended ship can even fly on, invisible, until STATUS_CRASHED brings it back)
-    sm.visible = !app.proxy.suspended; const inside = app.mode === 'flight' && app.cam === 'cockpit' && !app.top;
+    sm.visible = !app.proxy.suspended && !app.attract;
+    const inside = app.mode === 'flight' && app.cam === 'cockpit' && !app.top && !app.attract && MC.k < 0.5 && app.game.combat.status.status !== 'zoomin';
     if (app._inside !== inside) { app._inside = inside; sm.traverse((q) => { if (inside) { q.layers.disable(0); q.layers.disable(1); } else { q.layers.enable(0); q.layers.enable(1); } q.layers.enable(2); }); SF.gfx.shadows.close = inside; app.chase.reset(); document.body.classList.toggle('sf-cockpit', inside); }   // the hull stays in the water's mirror
     sm.updateMatrixWorld(true);
     v.pos.setFromMatrixPosition(sm.matrixWorld);
@@ -884,19 +1097,20 @@
     app.cockpit.visible = inside && !app.proxy.suspended; if (app.cockpit.group.visible) app.cockpit.place(v.pos, app.pose.q);
     const mapOpen = app.ui && app.ui.mapOpen;
     if (!mapOpen) {
-      if (app.mode === 'flight' && !app.proxy.suspended) contrails(s);
+      if (app.mode === 'flight' && !app.proxy.suspended && !app.attract) contrails(s);
       else v.hasPrev = false;
       app.fx.update(dt, (x, z) => app.world.meshHeight(-x / C, z / C) / SF.STEPS_PER_CELL * C);
       if (app.objects.cloudsDirty) { app.objects.cloudsDirty = false; app.fx.setClouds(app.objects.list.filter((e) => e.id === 60).map((e) => ({ x: e.sx, y: e.z * C + 95, z: e.sz }))); }
       app.objects.update(app.time, camera.position);
       drawLasers(alpha); lavaFx(dt);
-      if (sm.visible && !inside) sm.userData.plumes(app.fx, Math.max(0, app.ship.thrust_control) / 1024, app.time);
+      if (sm.visible && !inside && dt > 0) sm.userData.plumes(app.fx, Math.max(0, app.ship.thrust_control) / 1024, app.time);
     }
     const vfx = mapOpen ? null : app.fx;
     app.debris.update(app.destr, alpha, app.refX, app.refY);
     const DF = app.debris.fires; for (let i = 0; vfx && i < DF.length; i += 4) if (Math.random() < dt * 22) app.fx.add(DF[i] + (Math.random() - 0.5) * DF[i + 3] * 0.6, DF[i + 1], DF[i + 2] + (Math.random() - 0.5) * DF[i + 3] * 0.6, { v: [0, 3, 0], s0: DF[i + 3] * 0.30 + 0.6, s1: DF[i + 3] * 0.8 + 2, life: 1.0, c: [0.05, 0.044, 0.042], a: 0.8, grav: -3, drag: 1, heat: 1, cool: 0.5 });
     app.crystals.update(app.ships, alpha, app.refX, app.refY, app.time, vfx);
     app.weapons.update(app.ships, alpha, app.refX, app.refY, app.time, vfx);
+    app.bigships.update(app.ships, alpha, app.refX, app.refY, app.time, dt > 0 ? vfx : null);
     camera.updateMatrixWorld();
     if (!app.top) { const d = SF.gfx.U.uSun1Dir.value, c = camera.position; let clear = true; for (let t = 12; t < 900 && clear; t *= 1.22) if (app.world.meshHeight(-(c.x + d.x * t) / C, (c.z + d.z * t) / C) > c.y + d.y * t) clear = false; SF.gfx.sunClear = clear; adapt(c, dt); }
     app.patch.update(camera.position, !app.top && app.terrain.palette === 'natural'); if (!mapOpen && !app.top) airFx(dt, s); autoResolution(dt); SF.gfx.post.dt = dt || 1 / 60;
@@ -904,7 +1118,7 @@
     app.fx.prepare(camera.position.x, camera.position.y, camera.position.z);
     const fo = app.mode === 'free' || app.proxy.suspended || inside ? camera.position : v.pos;
     SF.gfx.update(camera, fo.x, fo.y, fo.z, app.time);
-    app.audio.updateEngine(Math.max(0, app.ship.thrust_control) / 1024, app.ship.thrust_control > 870, !!mapOpen || app.mode !== 'flight' || !!app.ship.dead);
+    app.audio.updateEngine(Math.max(0, app.ship.thrust_control) / 1024, app.ship.thrust_control > 870, !!mapOpen || app.mode !== 'flight' || !!app.ship.dead || app.attract || app.paused || app.ended);
 
     const d = uiData(camera, dt);
     if (app.cockpit.group.visible) app.cockpit.draw(dt, d, s, app.minimap && app.minimap.img);
@@ -938,7 +1152,8 @@
   function uiData(camera, dt) {
     const sh = app.ship;
     return {
-      hidden: app.top || app.mode !== 'flight' || app.terrain.palette !== 'natural',
+      hidden: app.top || app.mode !== 'flight' || app.terrain.palette !== 'natural' || app.attract,
+      mission: app.game.mm ? missionHud() : null,     // mission mode: the objective line, the marks, the mothership
       camera, ship: sh, shipPos: app._v.pos, shipForward: app._v.fwd, laserLevel: sh.perf.weapons[0],
       refX: app.refX, refY: app.refY, objects: (app.objects && app.objects.list) || [], world: app.world,
       terrain: app.terrain, burnTex: SF.burn.tex, fps: app.loop.fps, mapName: app.world.name, god: sh.god,
@@ -954,6 +1169,81 @@
       incoming: app.game.combat.incoming || 0, beam: app.game.combat.beamOn(), lock: lockTarget(),
     };
   }
+  // ---- mission mode, what the HUD and the tactical map show (view only): the objective in words, the marks
+  // (targets, the mothership), the mothership's route. Reads SF.Mission.objective(), changes nothing.
+  const MH = { text: '', sub: '', marks: [], mother: null, path: null, scannerBust: false, timer: 0 };
+  function missionHud() {
+    const M = app.game.mm, o = M.objective(), ms = M.mother(), sh = app.ship, out = MH;
+    out.marks.length = 0; out.mother = null; out.path = null; out.sub = ''; out.scannerBust = o.scannerBust; out.timer = o.timer;
+    const st = o.status;
+    if (ms) {
+      const mx = ms.x / P24, my = ms.y / P24, mz = ms.z / P24, d = Math.hypot(SF.wrapDelta(mx - sh.x), SF.wrapDelta(my - sh.y), mz - sh.z);
+      out.mother = { x: mx, y: my, z: mz, h: ms.xr, dist: d, friend: ms.sdb.side === 1 };
+      out.path = ms.sdb.command && ms.sdb.mode === 1 ? ms.sdb.command : null;
+      out.marks.push({ x: mx, y: my, z: mz + 0.3, kind: 'mother', label: ms.sdb.side === 1 ? 'MOTHERSHIP' : 'MOTHERSHIP (HOSTILE)', dist: d, hot: o.waitingToDock && !o.docked });
+    }
+    if (!o.scannerBust) for (const g of app.game.groundList) {
+      if (g[2] !== 0) continue;
+      const z = Math.max(0, app.world.height[((g[1] & 255) << 8) | (g[0] & 255)] - 17) / 8 + 0.6;
+      out.marks.push({ x: g[0], y: g[1], z, kind: 'target', label: 'TARGET', dist: Math.hypot(SF.wrapDelta(g[0] - sh.x), SF.wrapDelta(g[1] - sh.y), z - sh.z), hot: true });
+    }
+    if (st === 'zoomin') out.text = M.data.title.toUpperCase();
+    else if (st === 'missioncompletedwait' || st === 'missioncompleted') out.text = 'MISSION COMPLETED';
+    else if (st === 'gameoverwait' || st === 'gameover') out.text = 'MISSION FAILED';
+    else if (o.dockStatus === 3 && !o.waitingToDock) { out.text = 'DOCKED'; out.sub = 'FIRE TO LAUNCH'; }
+    else if (o.targets > 0) { out.text = 'DESTROY THE TARGETS'; out.sub = o.targets + ' LEFT'; }
+    else if (o.hidden > 0) { out.text = 'FIND THE SECRET TARGETS'; out.sub = o.hidden + ' LEFT'; }
+    else if (o.ships > 0) { out.text = 'DESTROY THE MISSION SHIPS'; out.sub = o.ships + ' LEFT'; }
+    else if (o.defend > 0) out.text = 'DEFEND THE CONVOY';
+    else if (o.waitingToDock) { out.text = 'DOCK WITH THE MOTHERSHIP'; out.sub = out.mother ? (out.mother.friend ? out.mother.dist.toFixed(0) + ' CELLS  ·  ENTER THE BAY FROM BEHIND' : 'SHE IS HOSTILE') : 'MOTHERSHIP LOST'; }
+    else out.text = '';
+    return out;
+  }
+  // ---- mission mode, the rendered camera (view only). STATUS_ZOOMIN (SF_Status.c ~141: camera[0].y_rot =
+  // -(count << 10), zoom = 1100 + (count << 6)): the view starts 16 times as far, straight above, and swoops in behind
+  // the ship in 33 frames. In a docking bay or docked (Draw_Frame.c ~269): the bay's camera, 7/8 cell ahead of and
+  // 5/16 above the mother ship's centre, looking back at the fighter (eased in and out: invented).
+  const MC = { k: 0, ship: null, f: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), o: { pos: new THREE.Vector3(), q: new THREE.Quaternion() }, up: new THREE.Vector3(0, 1, 0) };
+  function missionCamera(cam, alpha, dt, pos, pose, refX, refY) {
+    const g = app.game, M = g.mm, C = SF.CELL;
+    if (!M || app._look) { MC.k = 0; return; }
+    const S = g.combat.status;
+    if (S.status === 'zoomin') {
+      const c = Math.max(0, Math.min(256, S.count + 8 * (1 - alpha))), a = c / 256 * Math.PI / 2 * 0.985;
+      const D = app.chase.BASE * app.chase.size * (1100 + c * 64) / 1100, f = MC.f.set(0, 0, -1).applyQuaternion(pose.q);
+      f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
+      cam.position.copy(pos).addScaledVector(f, -D * Math.cos(a)); cam.position.y += D * (Math.sin(a) + 0.25 * Math.cos(a));
+      const gy = app.world.meshHeight(-cam.position.x / C, cam.position.z / C) + 1; if (cam.position.y < gy) cam.position.y = gy;
+      cam.up.set(0, 1, 0); cam.lookAt(pos.x, pos.y + D * 0.25 * Math.cos(a) * 0.5, pos.z);
+      MC.k = 0; return;
+    }
+    const d = M.dock, want = d.status !== 0 && d.ship && d.ship.alive ? 1 : 0;
+    if (want) MC.ship = d.ship;
+    if (dt > 0) MC.k += (want - MC.k) * (1 - Math.exp(-dt / 0.2));
+    if (MC.k < 0.003 || !MC.ship || !MC.ship.alive) { MC.k = want ? MC.k : 0; if (!want) return; }
+    const o = app.bigships.pose(MC.ship, alpha, refX, refY, MC.o), s = MC.k * MC.k * (3 - 2 * MC.k);
+    MC.p.set(0, 0.3125 * C, -0.875 * C).applyQuaternion(o.q).add(o.pos);
+    cam.position.lerp(MC.p, s);
+    MC.m.lookAt(cam.position, pos, MC.up); MC.q.setFromRotationMatrix(MC.m);
+    cam.quaternion.slerp(MC.q, s);
+  }
+  // ---- the menu's backdrop (invented): a slow orbit over the busiest part of the map
+  function attractLook(dt) {
+    let A = app._att;
+    if (!A || A.world !== app.world) {
+      const n = new Uint16Array(64), P = app.world.poly; let best = 0;
+      for (let g = 0; g < 16384; g++) if (P[g] > 0 && P[g] < 60) { const k = ((g >> 11) << 3) | ((g & 127) >> 4); if (++n[k] > n[best]) best = k; }
+      const cx = ((best & 7) * 16 + 8) * 2, cy = ((best >> 3) * 16 + 8) * 2;
+      A = app._att = { world: app.world, cx, cy, a: 0.6, L: { x: 0, y: 0, z: 0, h: 0, p: 0 } };
+    }
+    A.a += dt * 0.045;
+    const R = 23, L = A.L, x = A.cx + Math.sin(A.a) * R, y = A.cy + Math.cos(A.a) * R;
+    let top = 0; for (let k = 0; k < 6; k++) top = Math.max(top, app.world.findHeight(A.cx + Math.sin(A.a) * R * k / 5, A.cy + Math.cos(A.a) * R * k / 5));
+    L.x = SF.wrap(x); L.y = SF.wrap(y); L.z = Math.max(7.5, top / 8 + 4.5);
+    // look at the centre: heading h (degrees, 0 = towards -y), pitch down
+    L.h = Math.atan2(-(A.cx - x), -(A.cy - y)) * 180 / Math.PI; L.p = -Math.atan2(L.z - 1.5, R) * 180 / Math.PI;
+    return L;
+  }
   const AIM = { x: 0, y: 0, z: 0 };
   function aimPoint() { const a = SF.aimVector(app.mouse.h, app.mouse.p, AIM), p = app._v.pos; a.x = p.x + a.x * 320; a.y = p.y + a.y * 320; a.z = p.z + a.z * 320; return a; }
   // weapons homing on the player (view only): the HUD's direction cues
@@ -966,7 +1256,7 @@
   // ---- options: ship size (key L: the original's 0.28 cells or the small 0.18 variant; view only, the simulation always
   // uses the original's record), mouse sensitivity, pitch, god mode. Remembered in this browser
   const SMALL = 0.18 / SF.SHIP_LENGTH;
-  app.opts = { size: 'original', sens: 1, invert: false, god: true, armour: 'weak' };
+  app.opts = { size: 'original', sens: 1, invert: false, god: true, armour: 'weak', grade: 'classic' };      // grade: SF.GRADES (sf_post.js)
   const ARMOUR = { original: 1, weak: 3, veryweak: 6 };      // damage multiplier on objects (SF.destructionOptions.damageScale)
   function loadOptions() { try { const o = JSON.parse(root.localStorage.getItem('idleStarF.options') || '{}'); for (const k in app.opts) if (typeof o[k] === typeof app.opts[k]) app.opts[k] = o[k]; } catch (e) { /* file:// may refuse */ } }
   function saveOptions() { try { root.localStorage.setItem('idleStarF.options', JSON.stringify(app.opts)); } catch (e) { /* ignore */ } }
@@ -974,11 +1264,12 @@
     const k = app.opts.size === 'small' ? SMALL : 1; app.shipMesh.scale.setScalar(k); app.shipMesh.userData.size = k; app.chase.size = k; app.weapons.podScale = k;
     app.mouse.sens = app.opts.sens; app.ctrl.invertPitch = app.opts.invert;
     SF.destructionOptions.damageScale = app.scripted ? 1 : ARMOUR[app.opts.armour] || 1;      // scripted scenes (?scene=) keep the original's hit counts
+    SF.gfx.post.setGrade(app.scripted && !app.gradeQ ? 'classic' : app.gradeQ || app.opts.grade);                 // and the classic grade, unless ?grade= asks
   }
   function setOption(name, value) {
     if (name === 'sens') value = Math.round(SF.clamp(app.opts.sens + value, 0.3, 3) * 10) / 10;
-    app.opts[name] = value; if (name === 'god' && app.ship) app.ship.god = value; applyOptions(); saveOptions();
-    say({ size: 'SHIP SIZE: ' + (value === 'small' ? 'SMALL' : 'ORIGINAL'), sens: 'MOUSE SENSITIVITY ' + value, invert: 'PITCH ' + (value ? 'INVERTED' : 'NORMAL'), god: 'GOD MODE ' + onOff(value), armour: 'ARMOUR OF OBJECTS: ' + ({ original: 'ORIGINAL', weak: 'WEAK (1/3)', veryweak: 'VERY WEAK (1/6)' })[value] }[name]);
+    app.opts[name] = value; if (name === 'god' && app.ship) app.ship.god = value; if (name === 'grade') app.gradeQ = null; applyOptions(); saveOptions();
+    say({ size: 'SHIP SIZE: ' + (value === 'small' ? 'SMALL' : 'ORIGINAL'), sens: 'MOUSE SENSITIVITY ' + value, invert: 'PITCH ' + (value ? 'INVERTED' : 'NORMAL'), god: 'GOD MODE ' + onOff(value), armour: 'ARMOUR OF OBJECTS: ' + ({ original: 'ORIGINAL', weak: 'WEAK (1/3)', veryweak: 'VERY WEAK (1/6)' })[value], grade: 'COLOUR GRADE: ' + String(value).toUpperCase() }[name]);
   }
   // graphics preset: key O, the drawer's buttons, ?quality=; remembered in this browser
   function setQuality(id, quiet) {
@@ -1040,7 +1331,7 @@
     // vertices, then classifies every pixel (sea bed / floor / land) and compares with H_MAP.
     checkTopView() {
       const t = app.terrain, w = app.world, r = app.renderer, C = SF.CELL;
-      const hide = [app.objects, t.water, app.shipMesh, app.topMarker, SF.gfx.sky, app.fx.debrisMesh, ...app.scatter.meshes, app.cockpit.group, app.patch.mesh, app.debris.bitMesh, app.debris.boxMesh, app.crystals.chute,
+      const hide = [app.objects, t.water, app.shipMesh, app.topMarker, SF.gfx.sky, app.fx.debrisMesh, ...app.scatter.meshes, ...app.bigships.meshes, app.cockpit.group, app.patch.mesh, app.debris.bitMesh, app.debris.boxMesh, app.crystals.chute,
         app.weapons.missile, app.weapons.sam, app.weapons.bomb, app.weapons.mine, app.weapons.pod].concat(app.crystals.meshes.slice(1));
       const prev = { pal: t.palette, vis: hide.map(o => o.visible) };
       t.setPalette('preview'); for (const o of hide) o.visible = false;
@@ -1077,6 +1368,9 @@
       c.pitch = -0.2;
     },
     testFx, setMap, setMode, setTop, setPalette, setDebug,
+    // phase 2: start any mission of demo/data/missions.js in mission mode (also the ones the menu does not offer yet)
+    mission(id) { const m = SF.missionById(id); if (!m) return 'no mission ' + id; begin(m, m.map, {}); return m.title; },
+    menu() { if (app.front) { frontHooks().quit(); app.front.show('title'); } },
     frameMs() { return lastFrame; },
     // cost of a rendered frame with the GPU drained after every frame (readPixels), and per pass: { avg, p99, max } ms.
     // passes: true also times the stages one by one (each drained, so they add up to a little more than a frame)

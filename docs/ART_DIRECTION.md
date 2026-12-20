@@ -29,7 +29,9 @@ of the polish run: `docs/screens/polish/before_after.jpg`.
 6. **Everything wraps**: world frequencies are multiples of 1/2048 (`KU`, `KW`, `rotI` with integers).
 7. **The look reads the simulation and never writes it** (CONTRACTS C23, C29).
 
-## Light and sky (`sf_gfx.js`: `SF.ATMOS`, `SF.PLANET_LOOK`)
+## Light and sky (`sf_gfx.js`: `SF.ATMOS`, `SF.SKY_LOOK`, `SF.PLANET_LOOK`)
+
+The table is the **Earth** sky (EARTH and ACADEMY maps); the other skies are under *Planets*.
 
 | | Value (linear) | Note |
 |---|---|---|
@@ -47,14 +49,48 @@ the shadow plane over every point (doubling, ten passes, only when the ground ch
 
 **Exposure** adapts: 1.0 in the open, up to ~1.9 deep in a canyon, down to 0.6 beside fresh lava (`adapt` in `sf_main.js`).
 
-**Grade:** ACES (Hill) × 1.35, shadows × (0.955, 0.965, 1.10), highlights × (1.035, 1.0, 0.955), saturation 1.14,
-vignette 0.42 r², 16 % S-curve, dither. Bloom 0.17 from luminance 0.55–2.6.
+**Grade (classic, the default):** ACES (Hill) × 1.35, shadows × (0.955, 0.965, 1.10), highlights × (1.035, 1.0, 0.955),
+saturation 1.14, vignette 0.42 r², 16 % S-curve, dither. Bloom 0.17 from luminance 0.55–2.6.
+
+**Grades** (look 3, `SF.GRADES` in `sf_post.js`; the H drawer, the menu's options, `?grade=`): the grade is the last step
+only, nothing before it changes. Scripted scenes and the bench always use classic.
+
+| Grade | Curve | Gain | Saturation | Vignette | S-curve | Tints |
+|---|---|---|---|---|---|---|
+| classic | ACES (Hill) | 1.35 | 1.14 | 0.42 | 16 % | violet shadows, warm highlights (above) |
+| natural | ACES (Hill) | 1.28 | 1.00 | 0.24 | 8 % | almost none |
+| cinematic | AgX (Sobotka; Wrensch's fit) with a power of 1.42 for contrast | 2.2 | 1.30 | 0.50 | 14 % | as classic |
 
 ## Planets
 
-`SF.PLANET_LOOK[graphics]` shifts the same scene: EARTH / EARTH2 dusk; ICE snow (ground tinted by luminance, `mono`) under
-blue; CHEMICAL amber smog and green water; WARRIOR red earth, crimson sky; DEATH grey-violet night. `lush` (0..1) controls
-woodland, bushes and grass tufts.
+Phase 1 (T-035, T-012): each planet has **its own ground** and each mission **its own sky**, all our own procedural
+work guided by the original's sheets (`docs/art/original/`, local reference only, `docs/01` → tile classes).
+
+- **Ground** = a material set per planet in `SF.PLANET_MATS` (`sf_matgen.js`, the six layers re-rendered on the GPU when
+  the planet changes, ~0.3 s) and its tints in `SF.PLANET_GROUND` (`sf_gfx.js`: grass / soil / rock tints, water and
+  shallows, hill strata `bed0..3`, dry tint, stone tint for the scatter rocks, `lush`, minimap colours `map`).
+  | Planet | Ground | Liquid | Hills | Scatter |
+  |---|---|---|---|---|
+  | Earth, Earth2 | grass, soil, rock, sand, concrete (look 1) | sea | warm strata | woods, bushes, tufts, rocks |
+  | Warrior | meadow and clover, mud, cobblestone plots | sea | ochre strata | as Earth |
+  | Chemical | slate-grey crust in cracked plates with sulphur along the cracks, rust, verdigris and acid pits, in sulphur and slate fields over the world; maroon sludge on the `h` tiles | green-black pools | ochre, slate and grey strata, maroon seams | rocks only |
+  | Death (Space) | deck plating with a lamp on one plate corner in five (`deckLit`), dark regolith, hull sections; road and pad markings are light strips (`neon`) | none (black) | dark grey strata | rocks only |
+  | Ice | wind-packed snow in long ridges with glazed patches, lying on slopes up to ~0.30 (`rockAt` 0.15); pale layered ice only on cliffs and in cuts; sun sparkle near the camera (`glint` 1); frosted plating | dark blue | blue-grey strata | rocks only |
+  | Plastic | glossy goo in broad cushions, each its own green, red in some seams, in teal to olive fields over the world, a light glitter (`glint` 0.35), a wide sheen far away (`farRough`); grey plating with green light strips | none | dark green and brown strata | rocks only |
+- **Sky** = one of nine looks in `SF.SKY_LOOK`, chosen by the map's first mission (`sky` field, `SF.skyFor`): colours,
+  sun height, second sun on/off, stars (also down to the horizon), clouds amount, haze, a moon or ringed planet.
+  | Sky | Look |
+  |---|---|
+  | Earth, Ice | the look-1 dusk (above); Ice is a cold polar blue with a pale sun (3.3 / 2.95 / 2.6: sunlit snow keeps its relief) and a light shade (ambient 0.47 0.52 0.66 up, 0.40 0.43 0.50 down: snow lights its own shadows) |
+  | Earth2 | magenta dusk, sun 16° |
+  | Earth3 | golden evening, sun 11° |
+  | Chem | yellow-brown smog, thick clouds, short haze; the shade is cool (ambient 0.34 0.385 0.41) against the yellow sun |
+  | Death | black sky, dense stars to the horizon, one sun, a ringed violet planet |
+  | Warrior | bright noon, sun 32° · Warrior2: storm clouds · Warrior3: night with stars and a moon |
+- Bench: `python tools/screens.py --gpu --to <prefix> look-planet-chem look-planet-death …` (nine `look-planet-*` scenes,
+  also part of `--look`). First and final shots of phase 1: `docs/screens/planets/`.
+- Frame time per planet, High, Browser pane 1076 × 1818, `SF.debug.bench(120)` at the start (2026-12-20): ACADEMY1 3.8 ms,
+  EARTH2 3.2, WARRIOR1 3.3, CHEM1 2.8, ICE 2.6, DEATH1 2.5, PLASTIC 2.3. No planet costs more than Earth.
 
 ## Ground (`sf_matgen.js`, `sf_terrain_shader.js`)
 
@@ -78,7 +114,9 @@ white-yellow → orange → red and close as the cell cools; then scorch. It lig
 The shore is the B-spline of the cells plus a little noise, never the cell grid. Sea bed tinted by absorption (red first),
 body 0.0035 0.024 0.046, shallows 0.028 0.205 0.215. Planar reflection of the real scene (half size on High), Fresnel
 F0 = 0.02, smeared downward. Sun glitter is GGX on the ripples. Foam: thin lace at the line, two rolling lines, sparse caps;
-bays and rivers are calm (a third of the waves).
+bays and rivers are calm (a third of the waves). **Swell** (look 3): three long wave trains on the open sea, 33, 48 and 66
+units long (whole numbers of waves per world), fading out in bays and beyond ~950 units. Cloud objects are faint in the
+mirror (42 %). Without the mirror (Low) the water reflects the sky with its baked clouds.
 
 ## Effects (`sf_fx.js`)
 
@@ -95,9 +133,13 @@ One sorted, depth-aware particle layer (premultiplied: fire adds, smoke covers),
 
 ## Models (`sf_models_buildings.js`, `sf_models_ship.js`)
 
-Every `EL_*` model is built on the original's decoded collision boxes (a test guards it). Concrete ribs + recessed windows
-(a third of the rooms lit, per building), plating, lattice steel, glass. The other sets get massing from their own boxes
-(`SF.autoModel`). Ship: the original's length (0.28 cells, 2.24 units); teal-green hull, red bands, yellow roundels; emissive below 0.65 so they read as paint.
+Every model of every set is built on the original's decoded collision boxes of its own set (`tests/art_test.js`, C30).
+Earth land (`EL_*`, `sf_models_buildings.js`): concrete ribs + recessed windows (a third of the rooms lit, per building),
+plating, lattice steel, glass. The other sets (`sf_models_sets.js`, phase 1c): **Earth sea** navy hulls, carrier deck,
+oil rig, lighthouse, pier, palms; **Chemical** pale plating with yellow bands, tanks, toxic green sight glasses, elevated
+yellow pipes on trestles; **Warrior** stone and adobe, red roofs, fire-lit windows, rock mounds under the guns; **Death
+Star / Plastic** dark plating with neon trims (green, cyan, magenta, yellow), floating guns on a beam of light. Ids with
+the boxes of an Earth object reuse its model; the Space set keeps massing from its boxes (`SF.autoModel`) until phase 3. Ship: the original's length (0.28 cells, 2.24 units); teal-green hull, red bands, yellow roundels; emissive below 0.65 so they read as paint.
 
 ## HUD
 
@@ -111,6 +153,28 @@ smooth noise for fire inside, embers on torn edges. Air distortion and motion bl
 Lit rooms and blast holes come from whole-number hashes of a `flat` per-building seed, so they hold still.
 Clouds are lit through, without hard shading. Bushes show leaves and a ragged outline. The cockpit stays dark so the
 screens and the view carry the picture.
+
+## Third look run (look 3, 2026-12-20)
+
+- **The depth buffer is read by whole texels in the half-size AO pass** (`texelPos`). A lookup by uv from a half-size
+  pass lands exactly between two depth rows; on some rows it rounded the wrong way and far flat ground got a dark row
+  every few dozen pixels (the "dark lines" on the sea). Never sample depth by uv from a pass of another size.
+- **Water is a surface for everything that reads depth** (`uWaterPl`): AO, haze and motion blur lift sea-bed depths onto
+  the water plane, so boats and piers darken the water at their foot and the sea bed's shape never shows on the sea.
+- **The coarse terrain and the close-up patch overlap** by a pixel and a half (with MSAA a hard cut let the sky through
+  as a dashed line along the patch's edge).
+- **Cloud shadows follow the sky**: none under a cloudless sky (Death, Plastic), two scales with soft edges elsewhere.
+- **Mirrors show the clouds**: glass, wet and polished surfaces (roughness under 0.3) reflect the gradient plus the cloud
+  panorama; rougher ones a lobe that widens toward the normal.
+- **Lit windows show their room** (interior mapping, High and Ultra, close range): one bay wide, one floor high, 0.9 bay
+  deep, a ceiling lamp, desks along the back wall, blinds half down in some. From afar it is the flat lamp as before.
+- **A dig has the planet's heat** (`hot0..2`, `lava` in `SF.PLANET_GROUND`): lava red to white-yellow on Earth and
+  Warrior, blue-white in the ice, acid yellow-green on Chemical, molten green on Plastic, white-hot metal on the Death
+  Star. The cooled crust is the same dark plate everywhere.
+- **Lamps are allowed to glow** (rule 5): on the Death Star and Plastic the pad markings are light strips, and the Death
+  Star's deck has small lamps. Earth's paint stays paint.
+- Bench: `look-sea-low` (the view the lines showed in), `look-towers`, `look-snow`, `look-chem-low`, `look-death-deck`,
+  `look-death-high`, `look-plastic-low`, `look-plastic-high`; before / after in `docs/screens/look3/`.
 
 ## Presets (key `O`, the `H` drawer, `?quality=`)
 
@@ -128,4 +192,4 @@ Measured with `SF.debug.bench(200)`: the GPU is drained before and after every f
 
 ## Out of reach, or not done
 
-Real-time global illumination, volumetric clouds and smoke, film-grade micro detail. Not done: swell on the sea, a path-traced photo mode (`J` saves an Ultra-quality PNG).
+Real-time global illumination, volumetric clouds and smoke, film-grade micro detail. Not done: a path-traced photo mode (`J` saves an Ultra-quality PNG), the cooled crust and trench rubble per planet (the heat colours are per planet, the crust is not).

@@ -21,7 +21,12 @@
       this.visible = true; this.world = null; this.changed = false; this._px = 0;
       this.hidden = false;
     }
-    setWorld(world) { this.world = world; this.redraw(0, 0, 255, 255); }
+    setWorld(world) {
+      // land colours, low ground -> peaks: the planet's own (SF.PLANET_GROUND[graphics].map, phase 1b), else Earth's
+      const G = SF.PLANET_GROUND && SF.PLANET_GROUND[world.graphics];
+      this.land = (G && G.map) || [[52, 96, 44], [172, 166, 154]];
+      this.world = world; this.redraw(0, 0, 255, 255);
+    }
     toggle() { this.visible = !this.visible; this.el.style.display = this.visible ? '' : 'none'; return this.visible; }
 
     // colour of height cell (x, y) into data at row 255 - y (north up)
@@ -35,7 +40,8 @@
       else if (h === 17 && cls === SF.TILE_PAD) { r = 112; g = 116; b = 118; }
       else {
         const t = Math.min(1, (h - 17) / 150);
-        r = 52 + 120 * t; g = 96 + 70 * t; b = 44 + 110 * t;
+        const L = this.land || [[52, 96, 44], [172, 166, 154]];
+        r = L[0][0] + (L[1][0] - L[0][0]) * t; g = L[0][1] + (L[1][1] - L[0][1]) * t; b = L[0][2] + (L[1][2] - L[0][2]) * t;
         // relief: light from the north-west
         const sl = (H[(y << 8) | ((x - 1) & 255)] - H[(((y + 1) & 255) << 8) | x]) * 2.2;
         r += sl; g += sl; b += sl;

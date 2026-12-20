@@ -73,6 +73,7 @@
       this.collisionHook = null;    // small_ship_collision when what_hit_me != 0 (SF.Game)
       this.fireHook = null;         // the ship_control fire block (SF.Game -> SF.Combat.fireBlock)
       this.deadHook = null;         // Update_Frame.c dead branch (SF.Game -> SF.Combat.deadFrame)
+      this.dockHook = null;         // mission mode: update_docking (SF.Mission.playerDocking); true = docking this frame
       this.deadPlayerCounter = 0;   // Update_Frame.c dead_player_counter (frames since the death, while dead)
       this.events = [];             // { type, ... } for HUD / fx: 'thud', 'downgrade', 'smoke', 'dent', 'destroyed'
       this.god = false;
@@ -138,6 +139,9 @@
       const RL = SF.ROT_LIMIT, sinT = SF.sinT, cosT = SF.cosT, w0 = this.world;
       // Check ship collisions: if (ship->what_hit_me != 0) small_ship_collision(ship) (crystals, parachutes, M5: more)
       if (this.collisionHook) this.collisionHook(this);
+      // Update the docking details for the players ship (Ship_Control.c ~216): while it is in a docking bay or
+      // docked, update_docking moves it and nothing else of ship_control runs
+      if (this.dockHook && this.dockHook()) { this.fire_request = 255; this.last_fire_request = 255; return; }
       if (this.damage !== DAMAGE.NOTHING) this.smallShipDamaged();
 
       // speed based control rate: the faster you go the slower you turn
@@ -245,6 +249,7 @@
     // rng) and fire block, in ship_control's order. tests/flight_test.js covers the flight model on its own.
     turretControl() {
       if (this.collisionHook) this.collisionHook(this);
+      if (this.dockHook && this.dockHook()) { this.fire_request = 255; this.last_fire_request = 255; return; }
       if (this.damage !== DAMAGE.NOTHING) this.smallShipDamaged();
       if (this.fireHook) this.fireHook();
       if (this.god && this.shields < this.maxShields) this.shields = this.maxShields;   // invented debug
