@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Fly the 38 original maps of Star Fighter (3DO, 1995) in your browser: carve mountains with the laser, flatten bases, collect crystals. The game rules are ported from the released source code.">
+<link rel="canonical" href="https://idlebg.com/StarfighterWebGL/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Starfighter WebGL">
+<meta property="og:description" content="Fly the 38 original maps of Star Fighter (3DO, 1995) in your browser: carve mountains with the laser, flatten bases, collect crystals. The game rules are ported from the released source code.">
+<meta property="og:url" content="https://idlebg.com/StarfighterWebGL/">
+<meta property="og:image" content="https://idlebg.com/StarfighterWebGL/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<title>Starfighter WebGL — a browser remake study of Star Fighter (3DO, 1995)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1420; color: #dfe9f3;
+    font: 12px/1.45 ui-monospace, Consolas, "Cascadia Mono", monospace; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel { position: fixed; background: rgba(8, 16, 28, 0.62); border: 1px solid rgba(160, 200, 240, 0.18);
+    border-radius: 4px; padding: 6px 9px; pointer-events: none; white-space: pre; }
+  #hud { top: 10px; left: 10px; }
+  #help { top: 122px; left: 10px; color: #b9cbe0; }
+  #msg { top: 45%; left: 50%; transform: translate(-50%, -50%); font-size: 14px; display: none; }
+  #msg.error { color: #ffb4a8; border-color: #ff6a55; }
+  #mapsel { position: fixed; top: 10px; right: 10px; font: inherit; background: #0e1b2b; color: #dfe9f3;
+    border: 1px solid rgba(160, 200, 240, 0.3); border-radius: 4px; padding: 4px; }
+  #footer { position: fixed; bottom: 8px; right: 10px; color: rgba(220, 233, 243, 0.45); font-size: 11px; }
+  #flight { bottom: 10px; left: 50%; transform: translateX(-50%); min-width: 330px; white-space: normal; }
+  #flight .row { display: flex; align-items: center; gap: 8px; height: 18px; }
+  #flight .lbl { width: 62px; color: #8fb3d6; }
+  #flight .val { min-width: 112px; color: #f2f7fb; font-weight: 600; }
+  #flight .unit { color: #9fb6cc; }
+  #flight .bar { position: relative; width: 112px; height: 9px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden; }
+  #flight .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #5fd38a; }
+  #flight .bar.thr i { background: #ff9a3d; }
+  #flight .state { font-weight: 600; letter-spacing: 0.04em; }
+  #flight .state.warn { color: #ffc04a; }
+  #flight .state.bad { color: #ff6a55; }
+  #message { position: fixed; top: 34%; left: 50%; transform: translateX(-50%); font-size: 16px; font-weight: 700;
+    letter-spacing: 0.08em; color: #fff3c4; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+  #footer a { color: inherit; }
+  #mapsel { top: auto; bottom: 28px; right: 10px; z-index: 6; opacity: 0.8; max-width: 300px; }
+  body.sf-mapopen #mapsel { display: none; }
+  #hud, #help, #flight { z-index: 6; }
+</style>
+<link rel="stylesheet" href="css/sf_ui.css?v=20261220-a0a7fb1">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" class="panel">loading…</div>
+<div id="help" class="panel">F3 DEBUG OVERLAY
+FLY  W/S or ↑/↓ pitch (up = dive)   A/D or ←/→ bank   Q/E rudder   Shift thrust   Ctrl brake
+     Z thrust lock   I invert pitch   C chase / cockpit   Space fire selected weapon   F laser
+     Tab next weapon   B ECM   K minimap
+MOUSE click to fly: aim with the mouse, left button fires, right button looks around, wheel next weapon,
+     W thrust   S brake   A/D roll   Esc frees the mouse      (gamepads work too)
+LOOK O graphics low / high / ultra   J photo (PNG)   G bloom   N shadows   V sound   M tactical map   H controls drawer   R recipe book
+DBG  F4 god mode   T top view   ` free camera (WASD, Q/E, Shift, click: mouse look)   F8 preview palette
+     P objects   X test FX (laser + burn map + explosion, no digging)   [ ] prev / next map
+     1-8 feed a crystal   Y refill weapons and shields
+console: SF.debug.checkTopView()  SF.debug.seamError()  SF.debug.slopeCheck()</div>
+<div id="flight" class="panel"></div>
+<div id="message"></div>
+<div id="msg" class="panel"></div>
+<select id="mapsel" title="map"></select>
+<div id="footer">made with ❤ by <a href="https://idlebg.com" target="_blank" rel="noopener">idlebg.com</a> · <a href="https://github.com/idlebg/StarfighterWebGL" target="_blank" rel="noopener">source</a></div>
+
+<!-- classic scripts only: works from file:// (no modules, no fetch) -->
+<script src="vendor/three.min.js?v=20261220-a0a7fb1"></script>
+<script src="maps/index.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_core.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_tables.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_fixed.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_world.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_weapons.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_ships.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_destruction.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_crystals.js?v=20261220-a0a7fb1"></script>
+<!-- object data decoded from SF_Resources/Graphics (tools/export_graphics.py, M2.5) -->
+<script src="data/graphics_EARTH.js?v=20261220-a0a7fb1"></script>
+<script src="data/graphics_EARTH2.js?v=20261220-a0a7fb1"></script>
+<script src="data/graphics_CHEMICAL.js?v=20261220-a0a7fb1"></script>
+<script src="data/graphics_WARRIOR.js?v=20261220-a0a7fb1"></script>
+<script src="data/graphics_DEATH.js?v=20261220-a0a7fb1"></script>
+<script src="data/graphics_SPACE.js?v=20261220-a0a7fb1"></script>
+<script src="data/missions.js?v=20261220-a0a7fb1"></script>
+<script src="data/recipes.js?v=20261220-a0a7fb1"></script>
+<!-- M1.5 art (look ported from source/antigravity, see docs/ANTIGRAVITY_ANALYSIS.md) -->
+<script src="js/sf_ag.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_textures.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_meshbuilder.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_matgen.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_fields.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_gfx.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_post.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_terrain_shader.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_terrain.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_scatter.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_models_ship.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_models_buildings.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_objects.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_fx.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_debris_view.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_crystal_view.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_weapon_view.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_audio.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_player.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_combat.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_game.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_lockon.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_camera.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_freecam.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_controls.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_cockpit.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_hud.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_ui.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_minimap.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_panels.js?v=20261220-a0a7fb1"></script>
+<script src="js/sf_main.js?v=20261220-a0a7fb1"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+# Map previews
+
+Rendered from the original `H_MAP` + `P_MAP` files (256×256 heights, 128×128 objects), 2× nearest-neighbour.
+
+- Green, lighter = higher land (heights 18–255)
+- Blue = height ≤ 17: sea, or flat base pads/roads at floor level (the texture map decides which)
+- Red = object cells (buildings, guns, trees, walls, pipes…)
+
+**Orientation:** row 0 (y = 0) is at the top. The game world is right-handed (x east, y north), so seen from above with north up the real map is each PNG **flipped top-to-bottom** (see `../01-world-and-maps.md`, Axes). The demo's top view (`T`) shows it north up.
+
+File name = `<map folder>_<variant>.png`; see `../missions.md` for which mission uses which map.
+
+- [ACADEMY1_BLNKBLNK.png](ACADEMY1_BLNKBLNK.png)
+- [ACADEMY1_M_09M_09.png](ACADEMY1_M_09M_09.png)
+- [ACADEMY2_TRNING.png](ACADEMY2_TRNING.png)
+- [BASIC_E_17E_17.png](BASIC_E_17E_17.png)
+- [BASIC_E_18E_18.png](BASIC_E_18E_18.png)
+- [BASIC_E_26E_26.png](BASIC_E_26E_26.png)
+- [BASIC_M_12M_12.png](BASIC_M_12M_12.png)
+- [CHEM1_BLNKBLNK.png](CHEM1_BLNKBLNK.png)
+- [CHEM1_E_29BLNK.png](CHEM1_E_29BLNK.png)
+- [CHEM1_H_01H_01.png](CHEM1_H_01H_01.png)
+- [DEATH1_BLNKBLNK.png](DEATH1_BLNKBLNK.png)
+- [DEATH1_E_12E_12.png](DEATH1_E_12E_12.png)
+- [DEATH1_E_31BLNK.png](DEATH1_E_31BLNK.png)
+- [DEATH1_H_04BLNK.png](DEATH1_H_04BLNK.png)
+- [DEATH1_M_18M_18.png](DEATH1_M_18M_18.png)
+- [EARTH1_BLNKBLNK.png](EARTH1_BLNKBLNK.png)
+- [EARTH1_E_11E_11.png](EARTH1_E_11E_11.png)
+- [EARTH1_E_22BLNK.png](EARTH1_E_22BLNK.png)
+- [EARTH1_E_36BLNK.png](EARTH1_E_36BLNK.png)
+- [EARTH1_H_08H_08.png](EARTH1_H_08H_08.png)
+- [EARTH1_H_31BLNK.png](EARTH1_H_31BLNK.png)
+- [EARTH1_M_07M_07.png](EARTH1_M_07M_07.png)
+- [EARTH1_M_34BLNK.png](EARTH1_M_34BLNK.png)
+- [EARTH2_M_03BLNK.png](EARTH2_M_03BLNK.png)
+- [EARTH2_M_21M_21.png](EARTH2_M_21M_21.png)
+- [EARTH2_M_35BLNK.png](EARTH2_M_35BLNK.png)
+- [EARTH3_BLNKBLNK.png](EARTH3_BLNKBLNK.png)
+- [EARTH3_M_31BLNK.png](EARTH3_M_31BLNK.png)
+- [ICE_FTRTEST.png](ICE_FTRTEST.png)
+- [ICE_MININGST.png](ICE_MININGST.png)
+- [ICE_SRZ2000.png](ICE_SRZ2000.png)
+- [ICE_SUPPLIES.png](ICE_SUPPLIES.png)
+- [PLASTIC_TRNING.png](PLASTIC_TRNING.png)
+- [SEA_E_20E_20.png](SEA_E_20E_20.png)
+- [SEA_H_07H_07.png](SEA_H_07H_07.png)
+- [WARRIOR1_BLNKBLNK.png](WARRIOR1_BLNKBLNK.png)
+- [WARRIOR2_BLNKBLNK.png](WARRIOR2_BLNKBLNK.png)
+- [WARRIOR2_E_32BLNK.png](WARRIOR2_E_32BLNK.png)
