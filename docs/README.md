@@ -27,3 +27,7 @@
 Names like `Explosion.c` or `SF_Resources/...` are files of the original's release,
 [trapexit/3do-star-fighter](https://github.com/trapexit/3do-star-fighter). It is not copied here; `source/final_code/` is what
 `tools/mkfinal.py` makes from it.
+
+---
+
+[The front page](../README.md) · [The player's guide](../guide/README.md) · [The workshop](../workshop/README.md) · [For whoever builds on it](../AGENTS.md)

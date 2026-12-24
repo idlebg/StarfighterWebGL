@@ -1,27 +1,12 @@
 # The picture
 
+[Workshop](../README.md) · [The sounds](../sounds/README.md) · [How exact it is](../exact/README.md) · [Ships and buildings](../models/README.md) · **The picture**
+
 How a picture of the game is made: light, land, sea, clouds, weather, fire, the lines of the display and space. The page draws with [three.js](https://github.com/mrdoob/three.js) in WebGL 2. There is no image file behind it: sky, rock, clouds and smoke are computed on your graphics card.
 
 <img src="bands.jpg" alt="One landscape in five leaning bands: wires, coloured directions, plain colours, light on grey, and the finished picture with rock, a tree and water" width="100%">
 
-- [One picture in fifteen steps](#one-picture-in-fifteen-steps)
-- [The order of the work](#the-order-of-the-work)
-- [Light](#light)
-- [Land](#land)
-- [Fresh rock](#fresh-rock)
-- [Sea](#sea)
-- [Plants](#plants)
-- [Clouds](#clouds)
-- [Weather](#weather)
-- [Fire and smoke](#fire-and-smoke)
-- [The lens](#the-lens)
-- [The lines of the display](#the-lines-of-the-display)
-- [Space](#space)
-- [0.2.0 and now](#020-and-now)
-- [LOW, HIGH and ULTRA](#low-high-and-ultra)
-- [What it costs](#what-it-costs)
-- [Try it, change it](#try-it-change-it)
-- [What is weak](#what-is-weak)
+**On this page:** [One picture in fifteen steps](#one-picture-in-fifteen-steps) · [The order of the work](#the-order-of-the-work) · [Light](#light) · [Land](#land) · [Fresh rock](#fresh-rock) · [Sea](#sea) · [Plants](#plants) · [Clouds](#clouds) · [Weather](#weather) · [Fire and smoke](#fire-and-smoke) · [The lens](#the-lens) · [The lines of the display](#the-lines-of-the-display) · [Space](#space) · [0.2.0 and now](#020-and-now) · [LOW, HIGH and ULTRA](#low-high-and-ultra) · [What it costs](#what-it-costs) · [Try it, change it](#try-it-change-it) · [What is weak](#what-is-weak)
 
 ## One picture in fifteen steps
 
@@ -179,4 +164,4 @@ This is an invitation. The points stand in the [list of tasks](../../docs/dev/TA
 
 ---
 
-[Workshop](../README.md) · [How exact it is](../exact/README.md) · [Ships and buildings](../models/README.md) · [The sounds](../sounds/README.md)
+[Workshop](../README.md) · [The sounds](../sounds/README.md) · [How exact it is](../exact/README.md) · [Ships and buildings](../models/README.md) · **The picture**

@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const SF = root.SF = root.SF || {};
-  SF.VERSION = { number: '1.0.0-rc.1', date: '2026-12-24', stage: 'release candidate', build: '20261224-a59d330' };
+  SF.VERSION = { number: '1.0.0-rc.1', date: '2026-12-24', stage: 'release candidate', build: '20261225-cdb7c6d' };
   const M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], [y, m, d] = SF.VERSION.date.split('-').map(Number);
   SF.VERSION.day = d + ' ' + M[m - 1] + ' ' + y;
   // for the debug panel and a report of a fault: 1.0.0-rc.1 (20261224-abc1234)

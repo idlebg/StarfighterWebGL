@@ -1,5 +1,7 @@
 # How exact it is
 
+[Workshop](../README.md) · [The sounds](../sounds/README.md) · **How exact it is** · [Ships and buildings](../models/README.md) · [The picture](../picture/README.md)
+
 The picture, the sounds and the menus of this remake are new. The rules are not. How fast the ship turns, how deep a laser digs, when a missile hits, what the enemy does next: all of that is taken from the source code of
 the 1995 game, number by number, and checked against it frame by frame.
 
@@ -7,13 +9,7 @@ the 1995 game, number by number, and checked against it frame by frame.
 
 This page shows how that was done and how you can check it yourself. No knowledge of the old game is needed.
 
-- [The way from 1995 into the browser](#the-way-from-1995-into-the-browser)
-- [One function, three times](#one-function-three-times)
-- [Why nearly right is wrong](#why-nearly-right-is-wrong)
-- [What is compared](#what-is-compared)
-- [What is not compared, and what differs on purpose](#what-is-not-compared-and-what-differs-on-purpose)
-- [Finds from the old code](#finds-from-the-old-code)
-- [Run it yourself](#run-it-yourself)
+**On this page:** [The way from 1995 into the browser](#the-way-from-1995-into-the-browser) · [One function, three times](#one-function-three-times) · [Why nearly right is wrong](#why-nearly-right-is-wrong) · [What is compared](#what-is-compared) · [What is not compared, and what differs on purpose](#what-is-not-compared-and-what-differs-on-purpose) · [Finds from the old code](#finds-from-the-old-code) · [Run it yourself](#run-it-yourself)
 
 ## The way from 1995 into the browser
 
@@ -238,4 +234,4 @@ Starfighter WebGL is a remake and a fan project. The lines of the original shown
 
 ---
 
-[Workshop](../README.md) · [Ships and buildings](../models/README.md) · [The picture](../picture/README.md) · [The sounds](../sounds/README.md)
+[Workshop](../README.md) · [The sounds](../sounds/README.md) · **How exact it is** · [Ships and buildings](../models/README.md) · [The picture](../picture/README.md)

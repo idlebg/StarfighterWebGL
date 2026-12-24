@@ -28,7 +28,7 @@ steering that is easy to learn, help when you want it, a ship that you keep.
 
 ### Fighters, friends, cruisers, battles
 
-![A fight above the clouds: the green fighter shoots, an enemy blows up in front of a cruiser, trails of smoke hang in the air](screenshots/loop-fight.webp)
+<img src="screenshots/loop-fight-720.webp" alt="In motion, a fight above the clouds: the green fighter shoots, an enemy blows up in front of a cruiser, trails of smoke hang in the air" width="100%">
 
 - **Enemies in the air:** eleven kinds of fighters that take off from runways, chase you and your friends, and trail smoke when they are hurt; cruisers that
   attack and launch fighters; satellites, tanks and convoys.
@@ -118,7 +118,7 @@ change it: [workshop/sounds](workshop/sounds/README.md).
 Your own ship flies behind it, over the world of your next mission. The first screen asks how you want to fly. Every setting has a text, every key can be changed, on
 keyboard, mouse and gamepad. HELP has nine pages. SAVE / LOAD puts everything you have reached into a line of text that you can take to another computer.
 
-![The main menu in motion: your own ship flies over the world of the next mission, and with another mission the world changes](screenshots/loop-menu.webp)
+<img src="screenshots/loop-menu.webp" alt="The main menu in motion: your own ship flies over the world of the next mission, and with another mission the world changes" width="100%">
 
 | 0.2.0 | 1.0.0-rc.1 |
 |---|---|
@@ -134,7 +134,7 @@ keyboard, mouse and gamepad. HELP has nine pages. SAVE / LOAD puts everything yo
 ### How it is checked
 
 The rules are held to the old game by numbers, not by feeling. Reference programs written from the original's code replay 386 flights, fights and whole missions, and all
-708,744 frames equal what the original's own compiled code computes. The game in the browser has to give the same numbers. All in all 30,181 checks run before a version goes
+708,744 frames equal what the original's own compiled code computes. The game in the browser has to give the same numbers. All in all 30,235 checks run before a version goes
 out. How: [workshop/exact](workshop/exact/README.md).
 
 ### For everybody who wants to build on it
@@ -182,3 +182,7 @@ Early build `20261220-4399d92`: the first one.
 - **The heart of the old game**, ported from its source: flight, digging, chain explosions, the crystal rack with its 21 recipes, every weapon, ground fire, damage.
 - A look of its own, made in the browser; a cockpit, a tactical map; mouse, keyboard and gamepad.
 - The whole game in one file.
+
+---
+
+[Play it](https://idlebg.com/StarfighterWebGL/) · [The front page](README.md) · [The player's guide](guide/README.md) · [How it is made](workshop/README.md)

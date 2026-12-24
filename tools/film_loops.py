@@ -1,6 +1,7 @@
 """The pictures of tools/film.js that Pillow writes: loops as animated WebP, the film's poster, sheets to look at.
 
     python tools/film_loops.py loop DIR OUT FPS MB     DIR/s0000.png ... -> OUT.webp, smaller than MB megabytes (tools/film.js loops calls it)
+    python tools/film_loops.py lighter IN.webp OUT.webp WIDTH MB     a loop that exists, again with fewer pixels (a page that loads fast)
     python tools/film_loops.py poster IN.png OUT.jpg   the still picture for a page or a post
     python tools/film_loops.py sheet DIR OUT.jpg FROM STEP COLS WIDTH      all pictures of a folder with their seconds
 
@@ -69,6 +70,28 @@ def loop(d, out, fps, most):
     print('%s.webp  %.2f MB, %d x %d, %d pictures, %.2f s, quality %d' % (os.path.basename(out), len(best) / 1e6, *im.size, im.n_frames, len(fs) / fps, lo))
 
 
+def lighter(src, out, width, most):
+    # a loop that exists, with fewer pixels: its pictures are read back, made smaller and written anew, as fast as it ran
+    import shutil
+    import tempfile
+    data, i, ms = open(src, 'rb').read(), 12, 50
+    while i + 8 <= len(data):
+        size = struct.unpack('<I', data[i + 4:i + 8])[0]
+        if data[i:i + 4] == b'ANMF':
+            ms = int.from_bytes(data[i + 20:i + 23], 'little') or ms
+            break
+        i += 8 + size + (size & 1)
+    im, d = Image.open(src), tempfile.mkdtemp(prefix='sf_loop_')
+    try:
+        h = round(im.height * width / im.width / 2) * 2
+        for k in range(im.n_frames):
+            im.seek(k)
+            im.convert('RGB').resize((width, h), Image.LANCZOS).save(os.path.join(d, 's%04d.png' % k))
+        loop(d, out[:-5] if out.endswith('.webp') else out, 1000 / ms, most)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def sheet(d, out, t0, step, cols, w):
     fs = pictures(d)
     im0 = Image.open(fs[0])
@@ -92,6 +115,8 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) == 5 and a[0] == 'loop':
         loop(a[1], a[2], float(a[3]), float(a[4]))
+    elif len(a) == 5 and a[0] == 'lighter':
+        lighter(a[1], a[2], int(a[3]), float(a[4]))
     elif len(a) == 3 and a[0] == 'poster':
         Image.open(a[1]).convert('RGB').save(a[2], quality=90, subsampling=0, optimize=True)
         print('%s  %d KB' % (os.path.basename(a[2]), os.path.getsize(a[2]) // 1024))

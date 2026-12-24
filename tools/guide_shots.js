@@ -137,8 +137,7 @@ const INSIDE = [[1, 1400, 470, 1376, 384], [2, 238, 620, 206, 620], [3, 548, 530
 
 // ---- the jobs: pictures: what it brings; run: how. The first number of a name is the page of the guide
 const JOBS = {
-  // the contents: over the Academy in T/2, with the mothership in the sky
-  cover: { pictures: ['00-cover'], run: () => flight('T/2', 500, null, async (t) => { await t.ev('G.bare()'); await t.fly(520); await t.shot('00-cover'); }, { level: 5 }) },
+  // (the head of the contents, 00-cover, and the cards of its pages, card-1 to card-8, are drawn from other pictures and carry words: no flight takes them)
   // page 01: the way of a new visitor with nothing saved, by the keys he presses, into T/1 and home again. HIGH on the first screen, as he finds it; ULTRA from then on
   first: { pictures: ['01-first-screen', '01-title', '01-briefing', '01-start', '01-crystals', '01-to-the-mothership', '01-map', '01-frames', '01-she-has-you', '01-in-the-bay', '01-debrief'], async run() {
     const t = await page('', { storage: null }), D = 'SF.app.dock', near = (n) => `SF.app.game.ships.items.some((e)=>{const s=SF.app.ship;return e.alive&&e.kind==='bonus'&&Math.hypot(SF.wrapDelta(e.x/G.P-s.x),SF.wrapDelta(e.y/G.P-s.y))<${n};})`;

@@ -1,5 +1,7 @@
 # The sound library
 
+[Workshop](../README.md) · **The sounds** · [How exact it is](../exact/README.md) · [Ships and buildings](../models/README.md) · [The picture](../picture/README.md)
+
 ![A wall of 135 small spectrograms, one for every sound of the game: at the top left clicks of a few hundredths of a second, at the bottom right the beds of the planets, twelve seconds long](pictures/wall.jpg)
 
 <!-- made: counts -->
@@ -234,3 +236,7 @@ You have a WAV of your own? Drop it on the listening page, and you hear it in pl
 ## What is open
 
 These sounds were judged by their measurements and by their pictures. Nobody has gone through all of them by ear yet. The ones that came after the remaster never went through it. If a sound annoys you, or if you make a better one, I want to know: [open an issue](https://github.com/idlebg/StarfighterWebGL/issues) or send a pull request.
+
+---
+
+[Workshop](../README.md) · **The sounds** · [How exact it is](../exact/README.md) · [Ships and buildings](../models/README.md) · [The picture](../picture/README.md)

@@ -24,10 +24,13 @@ const G = require('../tools/make_guide.js'), SF = G.SF;
 
 // ---- pictures and links
 const pics = new Set(), LARGEST = 420 * 1024;
+// the head of the contents and the eight cards of its pages are drawn from other pictures and carry words in the letters of the game's menu: they have sizes of their own,
+// and no flight takes them again
+const DRAWN = (f) => (/\/00-cover\.jpg$/.test(f) ? [1676, 560] : /\/card-[1-8]\.jpg$/.test(f) ? [820, 462] : null);
 {
   const OUT = /^https:\/\/(idlebg\.com\/?|idlebg\.com\/StarfighterWebGL\/|idlebg\.github\.io\/StarfighterWebGL\/|x\.com\/idlebg|github\.com\/idlebg|github\.com\/idlebg\/StarfighterWebGL(\/(issues|releases))?|huggingface\.co\/FFusion|civitai\.com\/user\/idle|github\.com\/trapexit\/3do-star-fighter)$/;
   // the one-file version is made by the public build: it lies beside guide/ there, not in a working copy
-  const BUILT = ['../StarfighterWebGL.html'];
+  const BUILT = ['../StarfighterWebGL.html', '../CHANGELOG.md'];
   for (const f of files) {
     const t = text[f];
     for (const m of t.matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)) { ok(m[1].length > 15 && /[a-z]/.test(m[1]), f + ': the picture ' + m[2] + ' says what is on it'); ok(/^pictures\/[\w-]+\.(jpg|png|webp)$/.test(m[2]) && fs.existsSync(path.join(GUIDE, m[2])), f + ': the picture ' + m[2] + ' is there'); pics.add(m[2]); }
@@ -39,13 +42,13 @@ const pics = new Set(), LARGEST = 420 * 1024;
   const have = (d) => fs.readdirSync(path.join(GUIDE, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? have(d + '/' + e.name) : [d + '/' + e.name])), all = have('pictures'); let sum = 0;
   for (const f of all) {
     ok(pics.has(f), 'the picture ' + f + ' stands on a page'); const b = fs.readFileSync(path.join(GUIDE, f)); sum += b.length; if (!/\.jpg$/.test(f)) continue;
-    ok(b.length < LARGEST && b.length > 40 * 1024, f + ' has a good size: ' + Math.round(b.length / 1024) + ' KB'); let at = 2, w = 0, h = 0, more = '';      // the parts of a JPEG: its size, and nothing written into it (EXIF, XMP, comments)
+    const want = DRAWN(f) || [1600, 900]; ok(b.length < LARGEST && b.length > (DRAWN(f) ? 25 : 40) * 1024, f + ' has a good size: ' + Math.round(b.length / 1024) + ' KB'); let at = 2, w = 0, h = 0, more = '';      // the parts of a JPEG: its size, and nothing written into it (EXIF, XMP, comments)
     while (at < b.length - 9 && b[at] === 0xff) { const k = b[at + 1], n = b.readUInt16BE(at + 2); if (k >= 0xc0 && k <= 0xc3) { h = b.readUInt16BE(at + 5); w = b.readUInt16BE(at + 7); } if ((k >= 0xe1 && k <= 0xef) || k === 0xfe) more += ' ' + k.toString(16); if (k === 0xda) break; at += n + 2; }
-    ok(w === 1600 && h === 900, f + ' is 1600 x 900: ' + w + ' x ' + h); ok(!more, f + ' carries nothing but the picture:' + more);
+    ok(w === want[0] && h === want[1], f + ' is ' + want.join(' x ') + ': ' + w + ' x ' + h); ok(!more, f + ' carries nothing but the picture:' + more);
   }
   ok(sum < 18e6, 'all pictures of the guide together: ' + (sum / 1e6).toFixed(1) + ' MB');
   // the tool that takes them knows every one of them
-  const tool = path.join(ROOT, 'tools/guide_shots.js'); if (fs.existsSync(tool)) { const J = require(tool).JOBS, can = Object.keys(J).flatMap((k) => J[k].pictures); for (const f of all.filter((q) => /\.jpg$/.test(q))) ok(can.includes(path.basename(f, '.jpg')), 'tools/guide_shots.js can take ' + f + ' again'); ok(new Set(can).size === can.length, 'no picture is taken by two jobs'); }
+  const tool = path.join(ROOT, 'tools/guide_shots.js'); if (fs.existsSync(tool)) { const J = require(tool).JOBS, can = Object.keys(J).flatMap((k) => J[k].pictures); for (const f of all.filter((q) => /\.jpg$/.test(q) && !DRAWN(q))) ok(can.includes(path.basename(f, '.jpg')), 'tools/guide_shots.js can take ' + f + ' again'); ok(new Set(can).size === can.length, 'no picture is taken by two jobs'); }
 }
 
 // ---- what stands in capitals stands in the game: the names of buttons, pages and options, and what the display says. A name that is put together there is looked for in its parts

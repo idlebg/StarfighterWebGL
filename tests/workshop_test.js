@@ -4,8 +4,8 @@
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), HOME = path.join(ROOT, 'workshop'), PAGES = ['README.md', 'exact/README.md', 'models/README.md', 'picture/README.md'];
 let passes = 0, fails = 0, skips = 0; const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('FAIL ' + msg); } };
-// docs/dev/ of the public repository is docs/dev/ where the game is made; its pages for forks lie elsewhere there
-const there = (file) => fs.existsSync(file) || (/[\\/]docs[\\/]dev[\\/]/.test(file) && !fs.existsSync(path.join(ROOT, 'docs/dev')));
+// docs/dev/ of the public repository is docs/dev/ where the game is made; its pages for forks lie elsewhere there, and its changelog is written by the build
+const there = (file) => fs.existsSync(file) || (/[\\/]docs[\\/]dev[\\/]/.test(file) && !fs.existsSync(path.join(ROOT, 'docs/dev'))) || (path.resolve(file) === path.join(ROOT, 'CHANGELOG.md') && !fs.existsSync(path.join(ROOT, 'docs/dev')));
 const slug = (h) => h.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*_]|<[^>]+>/g, '').trim().toLowerCase().replace(/[^\w\- ]/g, '').replace(/ /g, '-');
 const text = (f) => fs.readFileSync(f, 'utf8').replace(/^```[\s\S]*?^```/gm, ''), heads = (f) => new Set([...text(f).matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1])));
 

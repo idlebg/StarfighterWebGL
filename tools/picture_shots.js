@@ -1,7 +1,7 @@
 // tools/picture_shots.js — the photographs of workshop/picture/README.md: hours, weather, land, sea, clouds, blasts, fresh rock, the display, space, the three qualities. ULTRA, no display.
 //
 //   node tools/picture_shots.js                    every sheet, into workshop/picture (some minutes on a graphics card)
-//   node tools/picture_shots.js hours sea          some of them: steps hours weather land sea clouds blast rock lines space quality doors
+//   node tools/picture_shots.js hours sea          some of them: steps hours weather land sea clouds blast rock lines space quality
 //   --to DIR   --keep DIR (the single pictures stay)   --q high (a quick look)
 //
 // The drawings of that page come from tools/picture_figures.py. The pairs "0.2.0 and now" were taken with both versions side by side (tools/look_pairs.js).
@@ -113,10 +113,7 @@ const SHEETS = {
     const f = []; for (const q of ['low', 'high', 'ultra']) { const dir = path.join(TMP, 'quality_' + q); node('picture_steps.js', [dir, '--only', 'done', '--q', q, '--fire', '--ticks', '170']); f.push(path.join(dir, 'done.png')); }
     sheet('quality.jpg', 3, [...f.map((p, i) => [p, ['LOW', 'HIGH', 'ULTRA'][i]]), ...f.map((p) => [p + '@1010,300,560,340', '']), ...f.map((p) => [p + '@60,520,560,340', ''])]);
   },
-  // the four small pictures of workshop/README.md, cut out of the pages behind them (needs no browser)
-  async doors() {
-    for (const [name, from] of [['sounds', 'sounds/pictures/wall.jpg@436,204,832,462'], ['exact', 'exact/flight.png@22,335,853,474'], ['models', 'models/mother.jpg@0,3,796,442'], ['picture', 'picture/bands.jpg@144,0,1312,729']]) sheet('doors/' + name + '.jpg', 1, [[path.join(ROOT, 'workshop', from), '']], { w: 800 });
-  },
+  // (the four doors of workshop/README.md are cut out of wall.jpg, flight.png, mother.jpg and bands.jpg, and get their titles in the letters of the game's menu)
 };
 async function main() {
   const L = A.length ? A : Object.keys(SHEETS); fs.mkdirSync(TO, { recursive: true }); fs.mkdirSync(TMP, { recursive: true });

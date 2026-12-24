@@ -1,22 +1,12 @@
 # Ships and buildings
 
+[Workshop](../README.md) · [The sounds](../sounds/README.md) · [How exact it is](../exact/README.md) · **Ships and buildings** · [The picture](../picture/README.md)
+
 There is no model file in this game. Every tower, fighter, cruiser and station is made by code while the page loads, and so is every picture on them. All of it together is 29 scripts and 1.2 MB of text. The shapes and colours are my own. What comes from the data of 1995 is where a thing can be hit, and how large it is.
 
 <img src="steps.jpg" alt="Six times the same tower in a row, from three plain orange boxes on the left to the finished tower with windows, floors, roofs and a mast on the right" width="100%">
 
-- [From a box to a tower](#from-a-box-to-a-tower)
-- [The kit](#the-kit)
-- [The surface](#the-surface)
-- [What you see and what is hit](#what-you-see-and-what-is-hit)
-- [Four levels of detail](#four-levels-of-detail)
-- [The player's ship](#the-players-ship)
-- [Fighters](#fighters)
-- [Cruisers](#cruisers)
-- [The mothership](#the-mothership)
-- [Stations](#stations)
-- [The buildings of the worlds](#the-buildings-of-the-worlds)
-- [Make your own](#make-your-own)
-- [What is weak](#what-is-weak)
+**On this page:** [From a box to a tower](#from-a-box-to-a-tower) · [The kit](#the-kit) · [The surface](#the-surface) · [What you see and what is hit](#what-you-see-and-what-is-hit) · [Four levels of detail](#four-levels-of-detail) · [The player's ship](#the-players-ship) · [Fighters](#fighters) · [Cruisers](#cruisers) · [The mothership](#the-mothership) · [Stations](#stations) · [The buildings of the worlds](#the-buildings-of-the-worlds) · [Make your own](#make-your-own) · [What is weak](#what-is-weak)
 
 ## From a box to a tower
 
@@ -237,4 +227,4 @@ The open points have numbers: [T-061 in the list of tasks](../../docs/dev/TASKS.
 
 ---
 
-[Workshop](../README.md) · [How exact it is](../exact/README.md) · [The picture](../picture/README.md) · [The sounds](../sounds/README.md)
+[Workshop](../README.md) · [The sounds](../sounds/README.md) · [How exact it is](../exact/README.md) · **Ships and buildings** · [The picture](../picture/README.md)

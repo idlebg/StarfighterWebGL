@@ -5,6 +5,7 @@
 //   node tools/release_shots.js --only dig,battle     some jobs
 //   ... --size 2560x1440 --out DIR                    larger, for posters and banners
 //   ... --scout                                       a job writes a row of pictures to choose from (NAME_nnnn), instead of its one moment
+//   node tools/release_shots.js --art [key,planet]    the pictures behind the banners and the head of the README, each in its own shape (see ART below) -> docs/screens/release/clean/
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), { page, oldHand, jpegs } = require('./guide_shots.js');
 const a = process.argv.slice(2), arg = (n, d) => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; }, has = (n) => a.includes('--' + n), scout = has('scout');
@@ -44,7 +45,44 @@ const JOBS = {
   // the glass cockpit in the mission with friends
   cockpit: async () => { const t = await page('', { size: SIZE, storage: oldHand({ level: 3, options: { view: 'cockpit', cockpit: 'glass' } }) }); try { await t.mission('T/7', { skill: 2, seed: 1 }); await t.ev('G.quiet()'); await row(t, 'cockpit', 480, 240, 640, 40); } finally { await t.close(); } },
 };
+// ---- the pictures behind the banners and the head of the README: a moment of real play, then the camera of the photo mode beside the ship (t.lens: so far ahead, to the right
+// and above it, looking at a point given the same way; the opening in degrees. Which way the ship moves in the picture when a number grows depends on where
+// the camera stands, before or behind the ship: try it small first). Each has the shape of the place it is for, so nothing has to be cut out of a wide picture and
+// the ship is large. One page per scene and size; several cameras look at the same moment.
+//   node tools/release_shots.js --art                 all of them -> docs/screens/release/clean/ (as large as they are taken)
+//   node tools/release_shots.js --art key,planet      some
+const DIG = `(()=>{const A=SF.app,W=A.world,s=A.ship,H=23,q=H*Math.PI/32,ux=-Math.sin(q),uy=-Math.cos(q);let k=0;s.god=true;s.perf.weapons[0]=7;SF.app.ui.hidden=true;const open=()=>{for(let d=0;d<=2.2;d+=0.25)if(W.findHeight((179.2+ux*(k+d)+256)%256,(164.2+uy*(k+d)+256)%256)/8>0.9)return false;return true;};
+  A._pin=()=>{if(open())k+=0.12;s.x=(179.2+ux*k+256)%256;s.y=(164.2+uy*k+256)%256;s.z=0.95;s.x_rot=H<<14;s.y_rot=s.z_rot=0;s.x_dir=s.x_rot;s.y_dir=0;s.speed=700;s.shields=200;s.savePrev();};FLY.held.add('Space');return 1;})()`;
+const SCENES = {
+  // through the mountain, as the job `dig`: the strongest laser, the trench glows
+  dig: async (size, tick) => { const t = await page('?hud=0', { size, storage: hand({ level: 7, options: full({}) }) }); await t.roam('EARTH1_E_11E_11', { hour: 17.2 }); await t.ev(bare); await t.ev('G.quiet()'); await t.ev(DIG); await t.fly(tick || 56); return t; },
+  dig50: (size) => SCENES.dig(size, 50),      // a moment earlier: no burning rock falls through the picture
+  // the first mission in space, before the fight begins: the planet with its rings in full
+  t8early: async (size) => { const t = await page('?hud=0', { size, storage: hand({ level: 6, options: full({}) }) }); await t.mission('T/8', { skill: 2, seed: 1 }); await t.ev(bare); await t.ev('G.quiet()'); await t.fly(120); return t; },
+  // the coast of Warrior, a little before sunset
+  coast: async (size) => { const t = await page('?hud=0', { size, storage: hand({ level: 6, options: full({}) }) }); await t.roam('WARRIOR1_BLNKBLNK', { hour: 17.6 }); await t.ev(bare); await t.ev('G.quiet()'); await t.ev('G.put(69,61,G.land(69,61)+2.2,20,-3,-12,2400)'); await t.fly(28); return t; },
+};
+// name of the page: [scene, size, [file, ahead, right, up, at: ahead, right, up, opening], ...]
+const ART = {
+  key: ['dig', [2560, 1440], ['key', -0.42, -0.30, 0.17, 2.0, 0.55, -0.02, 46], ['key-right', -0.5, 0.36, 0.12, 2.2, -0.9, 0.05, 42]],
+  // for the card of a shared link: X writes the title of the page over the lowest fifth of the picture and rounds its corners, so the ship flies higher here
+  card: ['dig50', [2560, 1280], ['card', -0.46, -0.32, 0.3, 2.0, 0.55, -0.75, 46]],
+  'key-tall': ['dig', [1440, 2560], ['key-tall', -0.75, 0.0, 0.42, 1.6, 0, -0.42, 52]],
+  'key-port': ['dig', [1728, 2160], ['key-port', -0.8, 0.0, 0.45, 1.6, 0, 0.05, 54]],
+  planet: ['t8early', [2560, 1440], ['planet', -0.6, 0.35, 0.15, 2.0, -0.3, 0.1, 46]],
+  'planet-port': ['t8early', [1728, 2160], ['planet-port', -0.62, 0.2, 0.2, 2.0, -0.62, 0.2, 52]],
+  coast: ['coast', [2560, 1440], ['cloud', 0.36, -0.36, -0.15, 0.0, -0.02, 0.04, 40], ['coast', -0.7, -0.5, 0.2, 2.5, 1.0, 0.0, 50]],
+  'cloud-port': ['coast', [1728, 2160], ['cloud-port', 0.6, -0.5, -0.25, 0, 0, 0.05, 38]],
+  sundown: ['coast', [3000, 1000], ['sundown', -0.5, 0.36, 0.14, 2.5, -1.0, 0.02, 34], ['guide-head', 0.36, -0.36, -0.15, 0.0, -0.16, 0.05, 34]],
+};
+const art = async (names) => {
+  const out = path.resolve(arg('out', path.join(__dirname, '../docs/screens/release/clean'))), bad = [];
+  await Promise.all(names.map(async (n) => { if (!ART[n]) { bad.push('no page called ' + n + ': ' + Object.keys(ART).join(' ')); return; } const [scene, size, ...lenses] = ART[n]; let t; try { t = await SCENES[scene](size); for (const [file, ...l] of lenses) { await t.lens(...l); taken.push(await t.shot(file, TMP)); } } catch (e) { bad.push(n + ': ' + String(e.message).slice(0, 300)); } finally { if (t) await t.close(); } }));
+  if (taken.length) console.log(jpegs(taken.sort(), out, { size: null, quality: 90, most: 1100 })); fs.rmSync(TMP, { recursive: true, force: true });
+  if (bad.length) { console.log('NOT GOOD: ' + bad.join('\n')); process.exitCode = 1; }
+};
 (async () => {
+  if (has('art')) { const v = arg('art', ''); return art(v && !v.startsWith('--') ? v.split(',') : Object.keys(ART)); }
   const names = arg('only', Object.keys(JOBS).join()).split(','), bad = [];
   await Promise.all(names.map((n) => JOBS[n]().catch((e) => bad.push(n + ': ' + String(e.message).slice(0, 300)))));
   if (taken.length) console.log(jpegs(taken.sort(), OUT, { size: SIZE, most: SIZE[0] > 1600 ? 900 : 400 })); fs.rmSync(TMP, { recursive: true, force: true });
