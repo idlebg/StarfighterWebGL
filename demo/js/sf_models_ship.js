@@ -266,19 +266,21 @@
     const group = new THREE.Group();
     group.rotation.order = 'YXZ';
     const hull = SF.gfx.buildModel(buildFighterMesh(), s, { emissive: [1.15, 1.05, 0.85] });
-    SF.gfx.castShadow(hull);
+    SF.gfx.castShadow(hull); if (SF.shipSkin) SF.shipSkin.dress(hull);
     group.add(hull);
     const pa = new THREE.Vector3(), pb = new THREE.Vector3();
     group.userData.hardpoints = HARDPOINTS;
     group.userData.scale = s;
     // engine plumes are one-frame beams of the particle layer (sf_fx.js kind 3): length and width follow the throttle
     group.userData.plumes = function (fx, thr, time) {
-      const z = group.userData.size || 1, boost = thr > 0.85, len = (2.4 + thr * 4.2 + (boost ? 3.6 : 0)) * (0.94 + 0.08 * Math.sin(time * 52.0)), w = boost ? 1.75 : 1.4;
+      // short and hot while cruising, long only at full thrust (it takes a moment to grow): nothing under the ship is hidden from behind
+      const z = group.userData.size || 1, dt = Math.min(0.1, Math.max(0, time - (group.userData.burnT || 0))), B = group.userData.burn = SF.clamp((group.userData.burn || 0) + (thr > 0.85 ? dt / 0.22 : -dt / 0.30), 0, 1), k = B * B * (3 - 2 * B); group.userData.burnT = time;
+      const len = (0.55 + thr * 1.9 + k * 3.6) * (0.93 + 0.09 * Math.sin(time * 52.0) + 0.04 * Math.sin(time * 131.0)), w = 1.15 + 0.45 * k;
       for (const hp of [HARDPOINTS.LEFT_ENGINE, HARDPOINTS.RIGHT_ENGINE]) {
         group.localToWorld(pa.set(hp[0] * s, hp[1] * s, (hp[2] - 0.15) * s)); group.localToWorld(pb.set(hp[0] * s, hp[1] * s, (hp[2] + len) * s));
-        fx.spawnBeam(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z, w * s * z, boost ? 0.55 : 0.42, boost ? 0.45 : 0.22, 1.0, 1e-4, 0.42 + thr * 0.55, 3);
+        fx.spawnBeam(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z, w * s * z, 0.42 + 0.13 * k, 0.22 + 0.20 * k, 1.0, 1e-4, 0.50 + thr * 0.30 + k * 0.15, 3);
       }
-      group.localToWorld(pa.set(0, 0, 4.4 * s)); fx.glow(pa.x, pa.y, pa.z, 7 + thr * 6, 0.55, 0.35, 1.0, 0.5 + thr * 0.8);
+      group.localToWorld(pa.set(0, 0, 4.4 * s)); fx.glow(pa.x, pa.y, pa.z, 7 + thr * 4 + 5 * k, 0.55, 0.35, 1.0, 0.4 + thr * 0.4 + 0.5 * k);
     };
     return group;
   };

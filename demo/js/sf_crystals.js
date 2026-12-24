@@ -15,6 +15,7 @@
 (function (root) {
   'use strict';
   const SF = root.SF;
+  const MIN = Math.min, MAX = Math.max;              // (local names: these run for every shot and ship)
   const RL = (1 << 20) - 1;
 
   // SF_Bonus.h crystal ids (0 = empty slot / "don't care" in a recipe)
@@ -47,7 +48,12 @@
     { seq: [0, M, G, B], name: 'control -1 (trap)', fn: 'performance', p: [-1, 'CONTROL'] },
   ];
   SF.MAX_NICEAWARDS = 18;   // parachutes: arm_randomvalue(17) -> one of the first 18 (no traps; not uniform)
-  SF.crystalOptions = { fixBug: false };   // director's cut (M6): 4-crystal recipes consume all 4
+  // fixBug: director's cut (M6): 4-crystal recipes consume all 4. The other two are T-051 (CLASSIC and MODERN)
+  SF.crystalOptions = Object.assign({ fixBug: false, longCrystals: false, easyCrystals: false }, SF.crystalOptions);
+  // invented (T-051). longCrystals: three times the life; a crystal past its first life counts as extra: at most EXTRA of them, and the
+  // oldest go at once when the ships list needs the place. easyCrystals: taken within REACH cells of the path of the tick, pulled within PULL
+  const LONG = 3, EXTRA = 14, FREE = 10, REACH = 1.7, PULL = 6.5, P24F = 16777216;
+  SF.CRYSTAL_LONG = LONG; SF.CRYSTAL_BLINK = 42;     // sf_crystal_view.js: it blinks while so little of its life counter is left
 
   // ---- bonus_addpickup's matcher. slots: array of 4 crystal ids (slot 3 = newest). Returns the recipe index
   // (0..20) or -1, mutating slots exactly like the C: shift in, first match in table order, consume the matched
@@ -100,6 +106,14 @@
       this.events = [];
       this.ship = null;                         // the player's SF.Ship
       this.lastAward = -1;
+      this.xp = SF.hangar ? SF.hangar.noXp() : null; this.cheat = false; this.home = null;      // invented: the bars of sf_hangar.js
+      if (ships) ships.spare = (e) => (SF.crystalOptions.longCrystals ? this.makeRoom(e) : false);
+    }
+    // invented (longCrystals): the ships list is full: the oldest extra crystal goes. -> true when there is a place now
+    makeRoom() {
+      let old = null; for (const s of this.ships.items) if (s.alive && s.kind === 'bonus' && s.extra && (!old || s.age > old.age)) old = s;
+      if (!old) return false;
+      this.ships.remove(old); this.events.push({ type: 'expire', b: old }); return true;
     }
     // ---- control_startmission keeps the status block (rack, fast crystals, megaship timer, pop-in, clock1 / clock2;
     // clock3 restarts) and the bonus globals (collision-box throttle, toggle, fountain) from the previous mission.
@@ -111,6 +125,7 @@
       this.clock1 = prev.clock1; this.clock2 = prev.clock2; this.clock3 = 0;
       this.collisionThisFrame = prev.collisionThisFrame; this.toggle = prev.toggle;
       this.adder = Object.assign({}, prev.adder);
+      if (prev.xp) { this.xp = Object.assign({}, prev.xp); this.cheat = prev.cheat; }
     }
 
     // ---- Bonus_Control.c add_bonus: a crystal of type 0..7 (rack id type + 1) joins the ships list
@@ -122,6 +137,7 @@
       b.ctype = type & 15;                     // (BONUS << 4) + type
       b.type = (3 << 4) + b.ctype;             // ship_stack type: class BONUS (3)
       b.shields = 128 + (SF.rng.next() & 127); // life counter
+      b.life = b.shields;                      // (invented: what the original gives it, keepExtra)
       b.counter = 0;                           // memset 0 (spin uses it)
       b.collisionSize = 1 << 23; b.owner = 0; b.hitBy = 0;
       b.px = b.x; b.py = b.y; b.pz = b.z; b.pxr = b.xr; b.born = true;
@@ -135,18 +151,48 @@
       b.xr = (b.ctype & 1) === 0 ? (b.xr - spin) & RL : (b.xr + spin) & RL;
       b.x = (b.x + b.xv) >>> 0; b.y = (b.y + b.yv) >>> 0; b.z = (b.z + b.zv) | 0;
       b.xv -= b.xv >> 4; b.yv -= b.yv >> 4; b.zv -= b.zv >> 4;
-      b.shields -= 1;
+      const X = SF.crystalOptions; b.age = (b.age | 0) + 1;
+      if (!X.longCrystals || b.age % LONG === 0) b.shields -= 1;
       if (b.hitBy) this.bonusCollision(b, b.hitBy);
-      b.z = (b.z + (1 << 18)) | 0;              // planets: rise slowly, bounce off the ground
+      if (X.easyCrystals && b.shields > 0 && b.alive) this.easyCrystal(b);
+      if (X.longCrystals && !b.extra && b.age > b.life) this.keepExtra(b);
+      if (this.world.space) return;
+      if (!X.longCrystals || b.age < 160) b.z = (b.z + (1 << 18)) | 0;   // planets: rise slowly, bounce off the ground (a long one stops rising)
       const g = this.world.findHeightFixed(b.x, b.y);
       if (g > b.z) { b.z = g; if (b.zv < 0) b.zv = -b.zv; }
+    }
+    // invented (longCrystals): it has outlived what the original gives. Too many of those, or a list that runs full: the oldest goes
+    keepExtra(b) {
+      b.extra = true; let n = 0; for (const s of this.ships.items) if (s.alive && s.kind === 'bonus' && s.extra) n++;
+      if (n > EXTRA || this.ships.count > SF.MAX_SHIPS - 1 - FREE) this.makeRoom();
+    }
+    // invented (easyCrystals): the pull, then the reach, measured along the paths of the ship and the crystal in this tick, so neither speed
+    // nor what else is near (one what_hit_me a frame) can come between them
+    easyCrystal(b) {
+      const sh = this.ship; if (!sh || sh.shields <= 0 || !sh.p || (sh.game && (sh.game.proxy.suspended || (sh.game.mm && sh.game.mm.dock.status !== 0)))) return;
+      const w = SF.wrapDelta; let dx = w(sh.x - b.x / P24F), dy = w(sh.y - b.y / P24F), dz = sh.z - b.z / P24F; const d = Math.hypot(dx, dy, dz);
+      if (d < PULL) {
+        b.pull = Math.min(1, (b.pull || 0) + 0.12); const v = Math.min(d, b.pull * (0.14 + 0.5 * (1 - d / PULL))) / (d || 1) * P24F;
+        b.x = (b.x + Math.round(dx * v)) >>> 0; b.y = (b.y + Math.round(dy * v)) >>> 0; b.z = (b.z + Math.round(dz * v)) | 0;
+      } else if (b.pull) b.pull = Math.max(0, b.pull - 0.2);
+      dx = w(b.px / P24F - sh.p.x); dy = w(b.py / P24F - sh.p.y); dz = b.pz / P24F - sh.p.z;
+      const ex = w(b.x / P24F - sh.x) - dx, ey = w(b.y / P24F - sh.y) - dy, ez = b.z / P24F - sh.z - dz, l = ex * ex + ey * ey + ez * ez;
+      if (Math.abs(ex) > 20 || Math.abs(ey) > 20) return;                                  // (the ship was put somewhere else)
+      const t = l > 0 ? Math.max(0, Math.min(1, -(dx * ex + dy * ey + dz * ez) / l)) : 0;
+      if (Math.hypot(dx + ex * t, dy + ey * t, dz + ez * t) <= REACH) this.take(b);
+    }
+    // the player has it: the rack, and the bar of its colour
+    take(b) {
+      b.shields = 0; const id = b.ctype + 1;
+      const xp = SF.hangarOptions && SF.hangarOptions.crystalXp && SF.hangar && this.ship ? SF.hangar.gain(this.home || this.ship.normalPerf || this.ship.perf, this.xp, id) : null;
+      this.events.push({ type: 'pickup', id, b, xp });
+      this.addPickup(id);
+      if (xp && xp.up) this.events.push({ type: 'levelUp', xp });
     }
     // ---- Collision_Update.c bonus_collision: only the player's ship collects
     bonusCollision(b, other) {
       if (other && other.isPlayer && b.alive) {
-        b.shields = 0;
-        this.events.push({ type: 'pickup', id: b.ctype + 1, b });
-        this.addPickup(b.ctype + 1);
+        this.take(b);
       }
       if (other.hitBy === b) other.hitBy = 0;
       b.hitBy = 0;
@@ -367,7 +413,7 @@
     // ---- SF_Control.c, the player died: cancel the megaship, clear the rack
     playerDied() {
       if (this.megaShip > 0) { this.megaShip = 0; this.megaCancel(); }
-      this.pickups[0] = this.pickups[1] = this.pickups[2] = this.pickups[3] = 0;
+      if (!(SF.hangarOptions && SF.hangarOptions.keepShip)) this.pickups[0] = this.pickups[1] = this.pickups[2] = this.pickups[3] = 0;      // (keepShip: the rack stays)
     }
   }
   SF.Bonus = Bonus;
@@ -381,17 +427,50 @@
   // (Laser-v-ship: M5.)
   const absd = (d) => { d |= 0; return d < 0 ? (-d) | 0 : d; };
   SF.shipCollisions = function (list) {
+    const swept = !!(SF.combatOptions && SF.combatOptions.sweptHits && SF.segmentBoxT);
+    const fitted = !!(SF.combatOptions && SF.combatOptions.fittedHitbox);
+    const keepCube = (e) => { const c = e.type >> 4; return c === 3 || c === 4 || c === 2; }; // BONUS, PARACHUTE, BIG_SHIP
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (a.alive === false) continue;
       const ca = a.collisionSize;
+      if ((swept || fitted) && ca <= 0) continue;
+      const ea = fitted && typeof a.catchment === 'function' ? a.catchment() : null;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
         if (b.alive === false) continue;
-        const sum = (ca + b.collisionSize) | 0;
-        if (absd(b.x - a.x) > sum) break;
-        if (absd(b.y - a.y) > sum) continue;
-        if (absd(b.z - a.z) > sum) continue;
+        const useExt = fitted && !keepCube(a) && !keepCube(b);
+        const eb = useExt && typeof b.catchment === 'function' ? b.catchment() : null;
+        const hasExt = useExt && !!(ea || eb);
+        if (!swept && !hasExt) {
+          const sum = (ca + b.collisionSize) | 0;
+          if (absd(b.x - a.x) > sum) break;
+          if (absd(b.y - a.y) > sum) continue;
+          if (absd(b.z - a.z) > sum) continue;
+        } else if (!swept) {
+          const cb = b.collisionSize;
+          if (cb <= 0) continue;
+          const sumMax = (ca + cb) | 0;
+          if (absd(b.x - a.x) > sumMax) break;
+          const sx = (((useExt && ea) ? ea[0] : ca) + (eb ? eb[0] : cb)) | 0;
+          const sy = (((useExt && ea) ? ea[1] : ca) + (eb ? eb[1] : cb)) | 0;
+          const sz = (((useExt && ea) ? ea[2] : ca) + (eb ? eb[2] : cb)) | 0;
+          if (absd(b.x - a.x) > sx || absd(b.y - a.y) > sy || absd(b.z - a.z) > sz) continue;
+        } else {
+          const cb = b.collisionSize;
+          if (cb <= 0) continue;
+          const sx = (((useExt && ea) ? ea[0] : ca) + (eb ? eb[0] : cb)) | 0;
+          const sy = (((useExt && ea) ? ea[1] : ca) + (eb ? eb[1] : cb)) | 0;
+          const sz = (((useExt && ea) ? ea[2] : ca) + (eb ? eb[2] : cb)) | 0;
+          const rx0 = (((b.px !== undefined ? b.px : b.x) | 0) - ((a.px !== undefined ? a.px : a.x) | 0)) | 0;
+          const ry0 = (((b.py !== undefined ? b.py : b.y) | 0) - ((a.py !== undefined ? a.py : a.y) | 0)) | 0;
+          const rz0 = (((b.pz !== undefined ? b.pz : b.z) | 0) - ((a.pz !== undefined ? a.pz : a.z) | 0)) | 0;
+          const rx1 = ((b.x | 0) - (a.x | 0)) | 0, ry1 = ((b.y | 0) - (a.y | 0)) | 0, rz1 = ((b.z | 0) - (a.z | 0)) | 0;
+          if (MIN(rx0, rx1) > sx || MAX(rx0, rx1) < -sx) continue;
+          if (MIN(ry0, ry1) > sy || MAX(ry0, ry1) < -sy) continue;
+          if (MIN(rz0, rz1) > sz || MAX(rz0, rz1) < -sz) continue;
+          if (SF.segmentBoxT(rx0, ry0, rz0, (rx1 - rx0) | 0, (ry1 - ry0) | 0, (rz1 - rz0) | 0, -sx, -sy, -sz, sx, sy, sz, true) < 0) continue;
+        }
         const oa = a.owner, ob = b.owner;
         if (oa === ob || ob === a || oa === b) continue;
         b.hitBy = a; a.hitBy = b;

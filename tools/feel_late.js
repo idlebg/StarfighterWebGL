@@ -1,0 +1,9 @@
+// feel_late.js — from the hand to the picture: how many milliseconds after a key or a jerk of the mouse the drawn ship leans, the nose turns and
+// the view turns by 0.25 degrees, and when half of the turn rate of half a second later (mouse: half of the way) is there. Mean over eight moments between two
+// ticks, 60 pictures a second, in node (feel_frames.js). GAME=DIR measures another copy of the game.
+//   node tools/feel_late.js            made with ❤ by idlebg.com
+const V = require('./feel_frames.js'); const SF = V.boot(process.env.GAME), q = V.Q; console.log('ms: ship leans | nose | view | half of the rate');
+for (const view of ['chase', 'cockpit']) for (const mode of ['original', 'classic', 'modern']) { const L = []; for (const what of ['KeyD', 'KeyW', 'mouse 33', 'mouse 4']) { const T = [[], [], [], []]; for (let k = 0; k < 8; k++) { const t0 = 300 + k * 5, m = /mouse (\d+)/.exec(what), f = V.flight(SF, { mode, view, mouse: !!m }); if (m) f.move(t0, +m[1], 0); else f.key(t0, what, true);
+      const r = f.run({ hz: 60, ms: 1500 }), i0 = r.findIndex((x) => x.t >= t0) - 1, a = r[i0], first = (g) => { const x = r.slice(i0 + 1).find(g); return x ? x.t - t0 : NaN; }; T[0].push(first((x) => Math.abs(x.sR - a.sR) > 0.25)); T[1].push(first((x) => V.nose(x.q, a.q) > 0.25)); T[2].push(first((x) => q.angle(x.cq, a.cq) > 0.25));
+      const rate = r.map((x, i) => (i ? V.nose(x.q, r[i - 1].q) / (x.t - r[i - 1].t) * 1000 : 0)); if (m) { const end = V.nose(r[r.length - 1].q, a.q); T[3].push(first((x) => V.nose(x.q, a.q) > end / 2)); } else { const s = rate[r.findIndex((x) => x.t > t0 + 500)]; const j = rate.findIndex((v, i) => i > i0 && v > s / 2); T[3].push(j < 0 ? NaN : r[j].t - t0); } }
+    L.push(what + ' ' + T.map((a) => { const b = a.filter((x) => x === x); return b.length ? (b.reduce((x, y) => x + y, 0) / b.length).toFixed(0) : '-'; }).join('|')); } console.log(view.padEnd(8), mode.padEnd(9), L.join('   ')); }

@@ -5,9 +5,10 @@
 //   uShoreTex 1024² half float: R = smooth ground height (B-spline, scene Y), G = offshore distance 0..1,
 //             B = concrete pad mask, A = smooth shore profile: water is drawn where it
 //             lies under SF.WATER_Y, so the shoreline never follows the cell grid
-//   uLightTex 1024² half float: R / G = height of the shadow plane of sun 1 / sun 2 over the terrain (a point at
-//             height y is shaded when y < R), B = sky visibility (ambient occlusion), A = convexity (ridge / gully)
-//   uGlowTex  128²: burn-map heat blurred (R narrow, G wide): light that fresh lava throws on walls and objects
+//   uLightTex 1024² half float: R = height of the shadow plane of sun 1 over the terrain (a point at height y is shaded
+//             when y < R), G = how far away the ridge is that throws it (units: the width of the shadow's edge),
+//             B = sky visibility (ambient occlusion), A = convexity (ridge / gully)
+//   glow      128²: burn-map heat blurred (R narrow, G wide) and how high that lava lies (B): light that fresh lava throws; shaders read it in uDynTex (sf_gfx.js)
 // The shadow planes use doubling: S = max(S(p), S(p + d) - d tan(elevation)) with d = 1, 2, 4 ... texels, so ten small
 // passes give exact terrain shadows over the whole world, on ground, objects, water and smoke alike.
 // Everything wraps (RepeatWrapping, & 255), so there is no seam. Read-only users of the simulation. invented.
@@ -65,12 +66,12 @@
   const SHADOW0_FS = /* glsl */`
     varying vec2 vUv;
     ${SF.GLSL_CELL}
-    void main() { float y = meshY(vUv * 256.0 - 0.5); gl_FragColor = vec4(y, y, 0.0, 1.0); }`;
+    void main() { gl_FragColor = vec4(meshY(vUv * 256.0 - 0.5), 0.0, 0.0, 1.0); }`;
   const SHADOWN_FS = /* glsl */`
-    varying vec2 vUv; uniform sampler2D uT; uniform vec4 uD; uniform vec2 uDrop;
+    varying vec2 vUv; uniform sampler2D uT; uniform vec2 uD, uDrop;      // uDrop: how much lower the plane is after this step, how long the step is
     void main() {
-      vec2 c = texture(uT, vUv).rg;
-      gl_FragColor = vec4(max(c.r, texture(uT, vUv + uD.xy).r - uDrop.x), max(c.g, texture(uT, vUv + uD.zw).g - uDrop.y), 0.0, 1.0);
+      vec2 c = texture(uT, vUv).rg, b = texture(uT, vUv + uD).rg; b += vec2(-uDrop.x, uDrop.y);
+      gl_FragColor = vec4(b.r > c.r ? b : c, 0.0, 1.0);
     }`;
   const LIGHT_FS = /* glsl */`
     varying vec2 vUv; uniform sampler2D uT;
@@ -88,14 +89,14 @@
       gl_FragColor = vec4(texture(uT, vUv).rg, 1.0 - occ * 0.1, clamp((y - mean / 30.0) * 0.16, -1.0, 1.0));
     }`;
   const GLOW_FS = /* glsl */`
-    varying vec2 vUv; uniform sampler2D uT;
+    varying vec2 vUv; uniform sampler2D uT, uH;
     void main() {
-      float a = 0.0, b = 0.0, wa = 0.0, wb = 0.0;
+      float a = 0.0, b = 0.0, c = 0.0, wa = 0.0, wb = 0.0;
       for (int y = -6; y <= 6; y++) for (int x = -6; x <= 6; x++) {
-        float d = float(x * x + y * y), h = texture(uT, vUv + vec2(float(x), float(y)) / 256.0).r; h *= h;
-        float w1 = exp(-d * 0.55), w2 = exp(-d * 0.085); a += h * w1; wa += w1; b += h * w2; wb += w2;
+        vec2 q = vUv + vec2(float(x), float(y)) / 256.0; float d = float(x * x + y * y), h = texture(uT, q).r; h *= h;
+        float w1 = exp(-d * 0.55), w2 = exp(-d * 0.085); a += h * w1; wa += w1; b += h * w2; wb += w2; if (h > 0.0) c += h * w2 * texture(uH, q).r;
       }
-      gl_FragColor = vec4(a / wa, b / wb, 0.0, 1.0);
+      gl_FragColor = vec4(a / wa, b / wb, b > 1e-6 ? c / b : texture(uH, vUv).r, 1.0);
     }`;
 
   class Fields {
@@ -116,19 +117,20 @@
       const cell = { value: this.cellTex };
       this.mShore = mk(SHORE_FS, { uCellTex: cell, uOff: { value: this.offTex } });
       this.mS0 = mk(SHADOW0_FS, { uCellTex: cell });
-      this.mSN = mk(SHADOWN_FS, { uT: { value: null }, uD: { value: new THREE.Vector4() }, uDrop: { value: new THREE.Vector2() } });
+      this.mSN = mk(SHADOWN_FS, { uT: { value: null }, uD: { value: new THREE.Vector2() }, uDrop: { value: new THREE.Vector2() } });
       this.mLight = mk(LIGHT_FS, { uCellTex: cell, uT: { value: null } });
-      this.mGlow = mk(GLOW_FS, { uT: { value: null } });
+      this.mGlow = mk(GLOW_FS, { uT: { value: null }, uH: { value: this.shore.texture } });
+      this.mFlat = mk('uniform vec4 uC; void main() { gl_FragColor = uC; }', { uC: { value: new THREE.Vector4() } });
       this.scene = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
-      this.dirty = true; this.hasSea = true; this.glowOn = true;
+      this.dirty = true; this.soon = false; this.made = 0; this.hasSea = true; this.glowOn = true;      // dirty: make them now; soon: a hole was dug
     }
     // sea geometry of a freshly loaded map: distance to the shore (chamfer, wrapping), once per map
     setWorld(world) {
       this.world = world;
       const D = this.dist, K = this.kinds, H = world.height, S = world.sprite;
       let sea = 0;
-      for (let i = 0; i < 65536; i++) { K[i] = SF.cellKind(H[i], S[i]); const w = K[i] === KIND.SEA; D[i] = w ? 99 : 0; if (w) sea++; }
+      for (let i = 0; i < 65536; i++) { K[i] = world.space ? KIND.PAD : SF.cellKind(H[i], S[i]); const w = K[i] === KIND.SEA; D[i] = w ? 99 : 0; if (w) sea++; }
       this.hasSea = sea > 0;
       if (sea < 65536) for (let pass = 0; pass < 3; pass++) {
         for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) this._relax(x, y, -1);
@@ -180,13 +182,19 @@
         C[o] = H[k]; C[o + 1] = Math.round(this.dip(k) * 15); C[o + 2] = Math.round(this.kinds[k] / 40 * 255);
         C[o + 3] = this.kinds[k] === KIND.PAD ? this.road[k] : Math.max(0, Math.min(255, O[k] - H[k]));
       }
-      this.cellTex.needsUpdate = true; this.dirty = true;
+      this.cellTex.needsUpdate = true; if (w * h >= 40000) this.dirty = true; else this.soon = true; if (this.onRect) this.onRect(x0, y0, w, h);
     }
     _pass(mat, rt) { this.quad.material = mat; this.renderer.setRenderTarget(rt); this.renderer.render(this.scene, this.cam); }
     // once per rendered frame, before the scene
-    update(sun1, sun2, burn) {
-      const r = this.renderer, prev = r.getRenderTarget();
-      if (this.dirty && this.world) {
+    update(sun1, burn) {
+      const r = this.renderer, prev = r.getRenderTarget(), now = root.performance.now();
+      // thirteen passes over the whole world: while somebody digs, ten times a second are enough (the ground itself changes at once)
+      if (this.soon && now - this.made >= 100) this.dirty = true;
+      if (this.dirty) { this.soon = false; this.made = now; }
+      if (this.dirty && this.world && this.world.space) {              // space: the land is far below everything, nothing of it throws a shadow or hides the sky
+        this.dirty = false; const c = this.mFlat.uniforms.uC.value;
+        c.set(-6e4, 1, 0, 0); this._pass(this.mFlat, this.shore); c.set(-6e4, 0, 1, 0); this._pass(this.mFlat, this.light);
+      } else if (this.dirty && this.world) {
         this.dirty = false;
         this._pass(this.mShore, this.shore);
         this._pass(this.mS0, this.a);
@@ -194,8 +202,8 @@
         // direction to a sun in uv (cell x = -scene X); one texel = 2 units; d tan(elevation) = the drop per step
         const set = (v, s) => { const l = Math.hypot(s.x, s.z), k = v * 2 / 2048; return [-s.x / l * k, s.z / l * k, v * 2 * s.y / l]; };
         for (let k = 0, v = 1; k < 10; k++, v *= 2) {
-          const p = set(v, sun1), q = set(v, sun2), u = this.mSN.uniforms;
-          u.uT.value = A.texture; u.uD.value.set(p[0], p[1], q[0], q[1]); u.uDrop.value.set(p[2], q[2]);
+          const p = set(v, sun1), u = this.mSN.uniforms;
+          u.uT.value = A.texture; u.uD.value.set(p[0], p[1]); u.uDrop.value.set(p[2], v * 2);
           this._pass(this.mSN, B); const t = A; A = B; B = t;
         }
         this.mLight.uniforms.uT.value = A.texture;
@@ -203,7 +211,7 @@
       }
       const hot = burn.active.size > 0;
       if (hot || this.glowOn) { this.mGlow.uniforms.uT.value = burn.tex; this._pass(this.mGlow, this.glow); this.glowOn = hot; }
-      r.setRenderTarget(prev);
+      r.setRenderTarget(prev); if (this.after) this.after();      // the relief stands on these fields (sf_geology.js)
     }
   }
   SF.Fields = Fields;

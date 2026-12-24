@@ -1,0 +1,77 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Templates>
+  <Template version="1" uniqueId="1D466ABE-2536-4ACC-A49D-D46C3F6DFF23">
+    <Name>idleStarF SFX loops and beds v2</Name>
+    <Description><![CDATA[idleStarF game sounds, loops and ambience beds (engines, alarms, planets). No pitch correction, slow detectors, no exciter. Loops arrive tiled 3x; the import keeps the middle copy.]]></Description>
+    <BuiltIn>False</BuiltIn>
+    <Default>False</Default>
+    <AnalysisVolume>-36.0</AnalysisVolume>
+    <ClippedPeaksEnabled>false</ClippedPeaksEnabled>
+    <ClippedPeaksMin>-14.0</ClippedPeaksMin>
+    <ClippedPeaksMax>-14.0</ClippedPeaksMax>
+    <ClippedPeaksPercentage>99.7</ClippedPeaksPercentage>
+    <ClippedPeaksHeadroom>1.5</ClippedPeaksHeadroom>
+    <PitchEnabled>False</PitchEnabled>
+    <PitchCents>0</PitchCents>
+    <PitchType>0</PitchType>
+    <ExciterPreset>0</ExciterPreset>
+    <ExpansionEnabled>True</ExpansionEnabled>
+    <ExpansionMin>-36.0</ExpansionMin>
+    <ExpansionMax>0.0</ExpansionMax>
+    <ExpansionOutput>-20.0</ExpansionOutput>
+    <ExpansionHeadroom>4.5</ExpansionHeadroom>
+    <Expansion1Threshold>-30.0</Expansion1Threshold>
+    <Expansion1Gain>0.0</Expansion1Gain>
+    <Expansion1Ratio>1.10</Expansion1Ratio>
+    <Expansion1Attack>40</Expansion1Attack>
+    <Expansion1Release>300</Expansion1Release>
+    <Expansion2Threshold>-30.0</Expansion2Threshold>
+    <Expansion2Gain>0.0</Expansion2Gain>
+    <Expansion2Ratio>1.12</Expansion2Ratio>
+    <Expansion2Attack>30</Expansion2Attack>
+    <Expansion2Release>260</Expansion2Release>
+    <Expansion3Threshold>-32.0</Expansion3Threshold>
+    <Expansion3Gain>0.0</Expansion3Gain>
+    <Expansion3Ratio>1.10</Expansion3Ratio>
+    <Expansion3Attack>25</Expansion3Attack>
+    <Expansion3Release>220</Expansion3Release>
+    <Expansion4Threshold>-34.0</Expansion4Threshold>
+    <Expansion4Gain>0.0</Expansion4Gain>
+    <Expansion4Ratio>1.15</Expansion4Ratio>
+    <Expansion4Attack>20</Expansion4Attack>
+    <Expansion4Release>200</Expansion4Release>
+    <ExpansionMidpoint1>120</ExpansionMidpoint1>
+    <ExpansionMidpoint2>900</ExpansionMidpoint2>
+    <ExpansionMidpoint3>4000</ExpansionMidpoint3>
+    <CompressionEnabled>True</CompressionEnabled>
+    <CompressionMin>0</CompressionMin>
+    <CompressionMax>-50</CompressionMax>
+    <CompressionOutput>-20</CompressionOutput>
+    <Compression1Threshold>-24</Compression1Threshold>
+    <Compression1Gain>0</Compression1Gain>
+    <Compression1Ratio>1.20</Compression1Ratio>
+    <Compression1Attack>40</Compression1Attack>
+    <Compression1Release>300</Compression1Release>
+    <Compression2Threshold>-24</Compression2Threshold>
+    <Compression2Gain>0</Compression2Gain>
+    <Compression2Ratio>1.20</Compression2Ratio>
+    <Compression2Attack>30</Compression2Attack>
+    <Compression2Release>260</Compression2Release>
+    <Compression3Threshold>-25</Compression3Threshold>
+    <Compression3Gain>0</Compression3Gain>
+    <Compression3Ratio>1.15</Compression3Ratio>
+    <Compression3Attack>25</Compression3Attack>
+    <Compression3Release>220</Compression3Release>
+    <Compression4Threshold>-26</Compression4Threshold>
+    <Compression4Gain>0</Compression4Gain>
+    <Compression4Ratio>1.15</Compression4Ratio>
+    <Compression4Attack>20</Compression4Attack>
+    <Compression4Release>200</Compression4Release>
+    <CompressionMidpoint1>120</CompressionMidpoint1>
+    <CompressionMidpoint2>900</CompressionMidpoint2>
+    <CompressionMidpoint3>4000</CompressionMidpoint3>
+    <OutputVolume>-20.0</OutputVolume>
+    <OutputMargin>-1.0</OutputMargin>
+    <OutputCharacter>3</OutputCharacter>
+  </Template>
+</Templates>

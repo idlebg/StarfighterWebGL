@@ -35,6 +35,7 @@
       // the shaders' view of the world: cell texture, smooth shore, terrain shadows, sky visibility (sf_fields.js)
       this.fields = SF.gfx.fields; this.fields.setWorld(world);
       SF.gfx.setPlanet(world.graphics, SF.skyFor ? SF.skyFor(world.name) : null);   // the planet's ground under its mission's sky
+      const geo = SF.geology(); geo.setWorld(world, SF.gfx.look); this.fields.onRect = (x, y, w, h) => geo.dirty(x, y, w, h); this.fields.after = () => { geo.update(); SF.sea().render(); };      // the relief (sf_geology.js)
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const k = (j * N + i) * 3; this.pos[k] = SF.sx(i); this.pos[k + 2] = SF.sz(j);   // X = -x, Z = y (sf_core.js)
       }
@@ -86,6 +87,7 @@
       this.fillRect(0, 0, 255, 255);
       for (let i = 0; i < N * N; i++) this.orig[i] = this.pos[i * 3 + 1];
       g.setAttribute('aOrig', new THREE.BufferAttribute(this.orig, 1));
+      if (world.space) this.group.visible = this.water.visible = false;      // no ground in space (sf_space.js draws the world there)
     }
 
     // render height in steps for vertex (x, y): the true height, except the sea bed, which is drawn deeper the

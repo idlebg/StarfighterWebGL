@@ -1,5 +1,5 @@
 // sf_matgen.js — terrain materials made on the GPU at boot: tileable 1024² layers (albedo + height, normal + rough +
-// AO) in two texture arrays, a world-sized macro noise map, a wave normal map and a smoke puff atlas. No image files,
+// AO) in one texture array, a world-sized macro noise map, a wave normal map and a smoke puff atlas. No image files,
 // so nothing to load from file://. invented look (polish run, docs/ART_DIRECTION.md "look bible").
 // Every noise uses an integer lattice with a period, so a layer repeats exactly; the terrain shader samples them at
 // multiples of 1/2048, so nothing pops at the wrap seam.
@@ -73,11 +73,11 @@
       col *= 0.82 + 0.3 * vn(uv, 256, 71);` },
     rock: { rough: 0.84, strength: 8.5, body: /* glsl */`
       // v runs up the cliff: warped ledges, upright fissures and loose blocks whose cracks come and go
-      vec2 w = vec2(fbm(uv, 5, 5, 81), fbm(uv, 5, 5, 87)) - 0.5; vec2 q = uv + w * 0.16, o;
-      float led = fract(q.y * 7.0 + fbA(uv, ivec2(3, 8), 4, 89) * 1.6), led2 = fract(q.y * 19.0 + fbA(uv, ivec2(7, 18), 3, 93) * 1.4);
+      vec2 w = vec2(fbm(uv, 5, 5, 81), fbm(uv, 5, 5, 87)) - 0.5; vec2 q = uv + w * 0.060, o;
+      float led = fract(q.y * 7.0 + fbA(uv, ivec2(3, 8), 4, 89) * 0.75), led2 = fract(q.y * 19.0 + fbA(uv, ivec2(7, 18), 3, 93) * 0.80);
       float shelf = smoothstep(0.0, 0.75, led) * (1.0 - smoothstep(0.90, 1.0, led)), sh2 = smoothstep(0.0, 0.7, led2) * (1.0 - smoothstep(0.86, 1.0, led2));
       float fis = 1.0 - abs(2.0 * fbA(q, ivec2(14, 4), 4, 95) - 1.0); fis = smoothstep(0.90, 0.995, fis);
-      vec4 A = voro(q + w * 0.10, 8, 91, o); float fac = clamp(0.5 + dot(o, A.zw * 2.0 - 1.0) * 1.15, 0.0, 1.0); vec2 o5; vec4 A5 = voro(q * 1.0 + w * 0.06, 21, 107, o5); fac = fac * 0.68 + clamp(0.5 + dot(o5, A5.zw * 2.0 - 1.0) * 1.2, 0.0, 1.0) * 0.32; float net = (1.0 - smoothstep(0.0, 0.09, A.y)) * smoothstep(0.48, 0.62, fbm(uv, 9, 4, 97));
+      vec2 qb = vec2(q.x, q.y * 2.0); vec4 A = voro(qb + w * 0.03, 8, 91, o); float fac = clamp(0.5 + dot(o, A.zw * 2.0 - 1.0) * 1.15, 0.0, 1.0); vec2 o5; vec4 A5 = voro(qb + w * 0.02, 21, 107, o5); fac = fac * 0.66 + clamp(0.5 + dot(o5, A5.zw * 2.0 - 1.0) * 1.2, 0.0, 1.0) * 0.34; float net = max((1.0 - smoothstep(0.0, 0.06, A.y)) * step(0.35, A.z), (1.0 - smoothstep(0.0, 0.07, A5.y)) * step(0.70, A5.z) * 0.7); fis *= 0.45;
       float f = fbm(uv, 20, 6, 101), g = fbm(uv, 110, 3, 103);
       h = clamp(shelf * 0.26 + sh2 * 0.10 + fac * 0.50 + f * 0.28 + g * 0.08 - 0.10, 0.0, 1.0) * (1.0 - 0.36 * fis) * (1.0 - 0.30 * net);
       col = mix(vec3(0.36, 0.31, 0.27), vec3(0.66, 0.585, 0.50), clamp(h * 0.95 + f * 0.35 - 0.12, 0.0, 1.0));
@@ -107,14 +107,47 @@
       float pa = smoothstep(0.02, 0.30, A.y), pb = smoothstep(0.0, 0.26, B.y);
       h = clamp(pa * 0.56 + pb * 0.24 + f * 0.20 - (1.0 - pa) * 0.05, 0.0, 1.0);      // 0 in the cracks, 1 on the plates
       col = mix(vec3(0.085, 0.07, 0.065), vec3(0.23, 0.195, 0.18), h * 0.6 + f * 0.45) * (0.75 + 0.4 * A.z);` },
+    // rubble under the cliffs (HIGH and ULTRA, sf_ground.js): stones of three sizes, each a facet with its own tilt, grit between.
+    // Grey on purpose: the ground shader gives it the colour of the beds above
+    scree: { rough: 0.88, strength: 9.0, body: /* glsl */`
+      float a = fbm(uv, 9, 5, 171); vec2 w = vec2(a, fbm(uv, 9, 4, 172)) * 0.02, o1, o2, o3; vec4 s1 = voro(uv + w, 13, 173, o1), s2 = voro(uv + w, 34, 177, o2), s3 = voro(uv, 92, 179, o3);
+      float e1 = smoothstep(0.05, 0.26, s1.y) * step(0.46, s1.z), e2 = smoothstep(0.05, 0.26, s2.y) * step(0.30, s2.z), e3 = smoothstep(0.04, 0.30, s3.y);
+      float h1 = clamp(0.66 + 0.30 * s1.w + dot(o1, vec2(fract(s1.z * 7.0), fract(s1.w * 9.0)) * 2.0 - 1.0) * 0.55, 0.0, 1.0), h2 = clamp(0.40 + 0.28 * s2.w + dot(o2, vec2(fract(s2.z * 7.0), fract(s2.w * 9.0)) * 2.0 - 1.0) * 0.40, 0.0, 1.0);
+      h = 0.08 + 0.20 * a + e3 * (0.10 + 0.12 * s3.w); float t = s3.z * e3 + 0.35 * (1.0 - e3); if (e2 * h2 > h) { h = mix(h, h2, e2); t = mix(t, s2.w, e2); } if (e1 * h1 > h) { h = mix(h, h1, e1); t = mix(t, s1.w, e1); }
+      h = clamp(h + (fbm(uv, 120, 3, 181) - 0.5) * 0.10, 0.0, 1.0);
+      col = vec3(0.52, 0.505, 0.48) * (0.62 + 0.62 * t) * (0.55 + 0.45 * smoothstep(0.05, 0.40, h)) * (0.88 + 0.24 * fbm(uv, 70, 4, 183));` },
+    // woods from above, where they stand too far away to be drawn one by one: crowns of many sizes, dark between them
+    canopy: { rough: 0.92, strength: 10.0, body: /* glsl */`
+      float a = fbm(uv, 7, 5, 191); vec2 w = vec2(a, fbm(uv, 7, 5, 193)) * 0.05, o1, o2; vec4 c1 = voro(uv + w, 15, 195, o1), c2 = voro(uv - w, 33, 197, o2); float leaf = fbm(uv, 90, 4, 199);
+      float d1 = sqrt(max(0.0, 1.0 - dot(o1, o1) * (1.7 + 2.0 * c1.w))), d2 = sqrt(max(0.0, 1.0 - dot(o2, o2) * (1.9 + 2.4 * c2.w))); h = clamp(max(d1 * (0.65 + 0.30 * c1.z), d2 * (0.35 + 0.30 * c2.z)) + (leaf - 0.5) * 0.40, 0.0, 1.0); float id = d1 * (0.65 + 0.30 * c1.z) > d2 * (0.35 + 0.30 * c2.z) ? c1.z : c2.z;
+      col = mix(vec3(0.045, 0.060, 0.028), mix(vec3(0.17, 0.225, 0.085), vec3(0.28, 0.30, 0.12), id), smoothstep(0.15, 0.95, h)) * (0.75 + 0.5 * leaf);` },
   };
+
+  // for Darkworld's deck: a box, a soft edge, the piece of a split square that holds p (corner, size, three chances)
+  const DECK = /* glsl */`
+    float bx(vec2 p, vec2 h) { vec2 d = abs(p) - h; return max(d.x, d.y); }
+    float on(float d, float w) { return smoothstep(w, -w, d); }
+    float edge(vec2 q, vec2 s) { vec2 e = min(q, s - q); return min(e.x, e.y); }
+    void piece(vec2 p, float s0, int lv, float ch, int seed, out vec2 c, out vec2 s, out vec3 id) {
+      float a = s0; c = floor(p / a) * a; for (int k = 0; k < lv; k++) { if (h3(ivec2(c * 4.0 + 0.5), 1024, seed + k).x > ch) break; a *= 0.5; c = floor(p / a) * a; }
+      vec3 h = h3(ivec2(c * 4.0 + 0.5), 1024, seed + 50); s = vec2(a); if (h.x < 0.28) { s.x *= 0.5; c.x += step(c.x + s.x, p.x) * s.x; } else if (h.x < 0.56) { s.y *= 0.5; c.y += step(c.y + s.y, p.y) * s.y; } id = h3(ivec2(c * 4.0 + 0.5), 1024, seed + 60);
+    }`;
 
   // ---- per planet (phase 1b, T-035): the same six roles, the planet's own stuff. Roles: grass = the natural ground,
   // soil = bare and dug floor, rock = cliffs and carved walls, sand = beach or (planets without sea) the second ground,
   // pad = what is built on, crust = lava crust. Missing roles keep the Earth body. Guided by each planet's original
-  // ground tiles and palette (docs/art/original/, local reference): our own procedural materials, invented.
+  // ground tiles and palette (a reference only, never copied): our own procedural materials, invented.
   const PLANET_MATS = {
     WARRIOR: {   // Thorg's world: wet meadow, mud, mossy grey rock, cobbled yards (Warrior.16: grass, cobbles, mud, logs)
+      rock: { rough: 0.86, strength: 9.0, body: /* glsl */`
+        // gneiss: angular blocks of three sizes with straight joints, thin bands bent through every block its own way, rosettes of lichen, moss where it is damp
+        vec2 w = vec2(fbm(uv, 7, 4, 81), fbm(uv, 7, 4, 87)) - 0.5, o1, o2, o3, o4; vec4 A = voro(uv + w * 0.040, 6, 91, o1), B = voro(uv + w * 0.022, 15, 107, o2), C = voro(uv + w * 0.012, 43, 109, o3); float f = fbm(uv, 24, 5, 101), g = fbm(uv, 130, 3, 103);
+        float fa = clamp(0.5 + dot(o1, A.zw * 2.0 - 1.0) * 1.05, 0.0, 1.0), fb = clamp(0.5 + dot(o2, B.zw * 2.0 - 1.0) * 1.15, 0.0, 1.0), fc = clamp(0.5 + dot(o3, C.zw * 2.0 - 1.0) * 1.2, 0.0, 1.0), j1 = 1.0 - smoothstep(0.0, 0.040, A.y), j2 = (1.0 - smoothstep(0.0, 0.055, B.y)) * step(0.30, B.w);
+        float band = 0.5 + 0.5 * sin((uv.y * 17.0 + (A.z * 2.0 - 1.0) * uv.x * 0.0 + dot(o1, vec2(A.w - 0.5, 0.6)) * 1.6 + w.x * 1.6) * 6.2831853);
+        h = clamp(0.08 + fa * 0.36 + fb * 0.25 + fc * 0.10 + f * 0.16 + (g - 0.5) * 0.10 + band * 0.03, 0.0, 1.0) * (1.0 - 0.55 * j1) * (1.0 - 0.35 * j2);
+        col = mix(vec3(0.33, 0.325, 0.30), vec3(0.63, 0.62, 0.57), clamp(fa * 0.30 + fb * 0.28 + f * 0.40 + band * 0.12 - 0.06, 0.0, 1.0)) * (0.78 + 0.42 * g) * (1.0 - 0.45 * j1) * (1.0 - 0.28 * j2);
+        vec4 l = voro(uv + w * 0.03, 21, 113, o4); float li = smoothstep(0.36, 0.27, l.x + (f - 0.5) * 0.35) * step(0.62, l.z) * smoothstep(0.46, 0.58, fbm(uv, 6, 4, 117)) * (0.6 + 0.4 * g); col = mix(col, l.w > 0.45 ? vec3(0.62, 0.62, 0.50) : vec3(0.60, 0.44, 0.15), li * 0.65);
+        col = mix(col, vec3(0.19, 0.25, 0.09), smoothstep(0.52, 0.72, fbm(uv, 9, 5, 119) + (j1 + j2) * 0.10) * 0.60);` },
       grass: { rough: 0.88, strength: 5.5, body: /* glsl */`
         float a = fbm(uv, 6, 5, 11), b = fbm(uv + a * 0.04, 40, 4, 23), c = fbm(uv, 14, 4, 29);
         float blade = fbm(vec2(uv.x + b * 0.015, uv.y * 0.45), 256, 2, 31) * 0.6 + fbm(vec2(uv.x * 0.45, uv.y + b * 0.015), 256, 2, 37) * 0.6;
@@ -180,7 +213,52 @@ grass: { rough: 0.80, strength: 6.5, body: /* glsl */`
         col = mix(vec3(0.33, 0.35, 0.34), vec3(0.50, 0.53, 0.51), a * 0.6 + r.y * 0.4) * (0.55 + 0.45 * bev);
         col = mix(col, vec3(0.40, 0.33, 0.12), stain * 0.35);` },
     },
-    DEATH: {   // the Death Star: steel deck plates, seams and bolts; dark regolith under them (Death.16: grey plating)
+    DEATH: {   // Darkworld: steel deck plates, seams and bolts; dark regolith under them (Death.16: grey plating)
+      // the skin as HIGH and ULTRA see it (sf_ground.js, STYLE 4): three designs of 64 x 64 units, h = 1 the surface .. 0 the bottom of a pit (0.72 units). The metal is
+      // grey without any colour; what has colour is a light: the ground shader takes the two apart again, also in the small levels far away
+      sand: { rough: 0.42, strength: 2.2, pre: DECK, body: /* glsl */`
+        // armour: large plates at three levels, score lines, hatches, a few rows of windows
+        vec2 p = uv * 64.0, c, s; vec3 id; piece(p, 32.0, 3, 0.64, 11, c, s, id); vec2 q = p - c; float e = edge(q, s), m = min(s.x, s.y), w1 = fbm(uv, 24, 5, 17), g = mix(0.40, 0.58, id.x) * (id.z > 0.80 ? 0.50 : 1.0); vec3 lamp = vec3(0.0); float on1 = 0.0;
+        h = 0.98 - 0.13 * floor(id.y * 3.0) - 0.34 * (1.0 - smoothstep(0.07, 0.17, e)) - 0.05 * (1.0 - smoothstep(0.17, 0.34, e));
+        if (m > 7.0) {
+          h -= 0.12 * (1.0 - smoothstep(0.03, 0.08, abs(e - 1.0))); vec2 mid = s * 0.5; float r = length(q - mid), R = m * 0.27;
+          if (id.z < 0.26) { float b = bx(q - mid, vec2(m * 0.24, m * 0.17)); h -= 0.42 * on(b, 0.06); float bar = on(abs(fract((q.x + q.y * 0.0) * 1.25) - 0.5) - 0.24, 0.05); h += 0.30 * bar * on(b + 0.25, 0.05); g = mix(g, 0.26, on(b, 0.06)); on1 = on(b + 0.25, 0.05) * (1.0 - bar) * step(0.5, fract(id.z * 31.0)); lamp = vec3(1.0, 0.34, 0.0) * 0.8; }
+          else if (id.z < 0.44) { h -= 0.30 * on(abs(r - R) - 0.16, 0.05) + 0.16 * on(r - R * 0.62, 0.05); float a = atan(q.y - mid.y, q.x - mid.x) * 0.954930 + 0.5; h += 0.14 * on(abs(fract(a) - 0.5) - 0.12, 0.02) * on(r - R * 0.58, 0.05) * on(R * 0.18 - r, 0.05); on1 = on(abs(r - R) - 0.07, 0.03); lamp = vec3(0.0, 0.80, 1.0); }
+          else if (id.z < 0.62) { vec2 u = q - vec2(1.6); float n = on(-min(e - 1.5, 0.0), 0.02), bar = abs(fract((s.x > s.y ? u.y : u.x) / 1.5) - 0.5); h -= 0.16 * n * (1.0 - smoothstep(0.05, 0.09, bar)); }
+          else { vec2 u = abs(q - mid) - (mid - 1.9); float b = length(u); h -= 0.22 * on(abs(b - 0.42) - 0.10, 0.04); }
+        } else if (m > 3.0) { float b = bx(q - s * 0.5, s * 0.5 - 0.85); h -= 0.14 * on(abs(b) - 0.05, 0.04); if (id.z > 0.55 && id.z < 0.7) { h -= 0.26 * on(b, 0.05); g *= mix(1.0, 0.7, on(b, 0.05)); vec2 t = abs(fract(q * 1.4) - 0.5); h += 0.18 * on(b + 0.1, 0.05) * on(max(t.x, t.y) - 0.34, 0.05); } }
+        vec2 rv = fract(q * 1.6) - 0.5; h += 0.07 * on(length(rv) - 0.13, 0.05) * on(abs(e - 0.45) - 0.30, 0.03) * step(id.x, 0.5);
+        if (id.y > 0.55 && max(s.x, s.y) > 7.0) { vec2 a = s.x >= s.y ? q : q.yx; float len = max(s.x, s.y), i = floor(a.x * 1.6), b = bx(vec2(fract(a.x * 1.6) / 1.6 - 0.3125, a.y - 0.62), vec2(0.17, 0.09)), lit = step(0.30, h3(ivec2(int(i), int(c.x + c.y * 7.0)), 4096, 23).x) * step(0.9, a.x) * step(a.x, len - 0.9); h -= 0.10 * on(b - 0.05, 0.03); on1 = max(on1, on(b, 0.03) * lit); lamp = id.z < 0.5 ? vec3(1.0, 0.62, 0.05) : vec3(0.05, 0.75, 1.0); }
+        g *= (0.86 + 0.26 * w1) * mix(1.0, 0.72, smoothstep(0.50, 0.72, fbm(uv, 9, 5, 19))) * (0.55 + 0.45 * smoothstep(0.04, 0.16, e)); g = mix(g, 0.74, smoothstep(0.10, 0.30, w1 - 0.42) * on(abs(e - 0.20) - 0.06, 0.04) * 0.6);
+        col = mix(vec3(g), lamp, on1);` },
+      scree: { rough: 0.46, strength: 2.2, pre: DECK, body: /* glsl */`
+        // a town of machines: blocks of four sizes close together, light in the streets between them
+        vec2 p = uv * 64.0; float w1 = fbm(uv, 30, 5, 31), g = 0.17 + 0.08 * w1, on1 = 0.0; h = 0.06 + 0.05 * w1; vec3 lamp = vec3(1.0, 0.42, 0.0);
+        vec2 st = abs(fract(p / 8.0 + 0.5) - 0.5) * 8.0; vec3 sr = h3(ivec2(floor(p / 8.0 + 0.5)), 8, 33); on1 = max(on(abs(st.x) - 0.09, 0.03) * step(0.45, sr.x), on(abs(st.y) - 0.09, 0.03) * step(0.60, sr.y));
+        for (int k = 0; k < 4; k++) {
+          float a = k == 0 ? 16.0 : k == 1 ? 8.0 : k == 2 ? 4.0 : 2.0; int n = int(64.0 / a); ivec2 i = ivec2(floor(p / a)); vec3 r = h3(i, n, 40 + k * 7), z = h3(i, n, 43 + k * 7); if (r.x > (k == 0 ? 0.70 : k == 1 ? 0.86 : k == 2 ? 0.66 : 0.50)) continue;
+          vec2 hs = a * vec2(0.27 + 0.19 * z.x, 0.27 + 0.19 * z.y), ct = (vec2(i) + 0.5) * a + (r.yz - 0.5) * (a * 0.94 - 2.0 * hs), q = p - ct; float d = bx(q, hs), ins = on(d, 0.045), top = (k == 0 ? 0.46 : k == 1 ? 0.62 : k == 2 ? 0.80 : 0.97) * (0.82 + 0.18 * z.z); if (ins <= 0.0) continue;
+          float t = top - 0.11 * on(d + a * 0.045 + 0.10, 0.04); if (z.z > 0.66 && k < 3) { float bar = on(abs(fract(q.x * (k == 0 ? 0.75 : 1.5)) - 0.5) - 0.26, 0.05); t -= 0.16 * on(d + a * 0.09, 0.04) * (1.0 - bar); }
+          if (t > h) { h = mix(h, t, ins); g = mix(g, mix(0.26, 0.56, z.x * 0.6 + r.y * 0.4), ins); on1 *= 1.0 - ins; float ln = on(bx(q - hs * vec2(z.x > 0.5 ? 0.55 : -0.55, z.y > 0.5 ? 0.6 : -0.6), vec2(0.16, 0.10)), 0.03) * step(0.62, r.z); if (ln > 0.0) { on1 = max(on1, ln); lamp = r.z > 0.86 ? vec3(1.0, 0.05, 0.25) : vec3(0.0, 0.85, 1.0); } }
+        }
+        g *= (0.84 + 0.30 * w1) * (0.70 + 0.30 * smoothstep(0.0, 0.5, h)); col = mix(vec3(g), lamp, on1);` },
+      canopy: { rough: 0.38, strength: 2.2, pre: DECK, body: /* glsl */`
+        // machinery: bundles of ducts that cross, a great hatch with a ring of light, tanks, grilles over something hot
+        vec2 p = uv * 64.0; float w1 = fbm(uv, 26, 5, 51), g = 0.30, on1 = 0.0; vec3 lamp = vec3(0.0, 0.85, 1.0); vec2 c, s; vec3 id; piece(p, 16.0, 1, 0.45, 53, c, s, id); vec2 q = p - c; float e = edge(q, s); bool ax = id.x > 0.5; vec2 a = ax ? q : q.yx, sa = ax ? s : s.yx;
+        if (id.z < 0.52) {      // ducts
+          float wd = id.y > 0.5 ? 1.0 : 2.0, x = fract(a.y / wd) - 0.5, tube = sqrt(max(0.0, 1.0 - x * x * 5.2)), cl = on(abs(fract(a.x / 5.333) - 0.5) - 0.045, 0.012); h = 0.20 + tube * (0.42 + 0.12 * cl); g = mix(0.24, 0.50, tube) * (0.85 + 0.3 * h3(ivec2(int(floor(a.y / wd)), int(c.x + c.y * 9.0)), 4096, 57).x);
+          float lit = step(0.80, h3(ivec2(int(floor(a.y / wd)), int(c.x + c.y * 9.0)), 4096, 59).x); on1 = lit * cl * on(abs(x) - 0.10, 0.03); lamp = vec3(1.0, 0.55, 0.0);
+        } else if (id.z < 0.76) {      // tanks
+          float rr = min(s.x, s.y) > 12.0 ? 4.0 : 2.0; vec2 t = fract(q / (2.0 * rr)) * 2.0 * rr - rr; float r = length(t) / rr; h = 0.12 + 0.70 * sqrt(max(0.0, 1.0 - r * r * 1.5)); h = r > 0.80 ? 0.12 : max(h, 0.42); g = mix(0.22, 0.56, smoothstep(0.86, 0.74, r)); h -= 0.10 * on(abs(r - 0.42) - 0.03, 0.02);
+        } else {      // grilles
+          float bar = on(abs(fract(a.x * 1.0) - 0.5) - 0.22, 0.05), fr = on(0.8 - e, 0.05); h = mix(0.80, 0.12 + 0.52 * bar, fr); g = mix(0.46, 0.20 + 0.18 * bar, fr); on1 = fr * (1.0 - bar) * 0.75 * smoothstep(0.35, 0.65, fbm(uv, 12, 3, 61)); lamp = vec3(1.0, 0.24, 0.0);
+        }
+        float sm = 1.0 - smoothstep(0.10, 0.22, e); h = mix(h, 0.30, sm); g = mix(g, 0.24, sm);
+        for (int k = 0; k < 2; k++) {      // the hatches stand over all of it
+          vec2 m = k == 0 ? vec2(20.0, 42.0) : vec2(47.0, 15.0); float R = k == 0 ? 11.0 : 7.0, r = length(p - m); if (r > R + 0.4) continue; float an = atan(p.y - m.y, p.x - m.x) * 0.1591549 * (k == 0 ? 24.0 : 16.0), rib = on(abs(fract(an) - 0.5) - 0.10, 0.03), i = on(r - R, 0.06);
+          float t = 0.95 - 0.40 * on(abs(r - R * 0.86) - 0.28, 0.05) - 0.24 * on(r - R * 0.70, 0.05) + 0.16 * rib * on(r - R * 0.66, 0.05) * on(R * 0.30 - r, 0.05) - 0.30 * on(r - R * 0.22, 0.05); h = mix(h, t, i); g = mix(g, 0.44 + 0.08 * rib, i); on1 = mix(on1, on(abs(r - R * 0.86) - 0.12, 0.04), i); if (i > 0.5) lamp = k == 0 ? vec3(0.0, 0.85, 1.0) : vec3(1.0, 0.05, 0.40);
+        }
+        g *= (0.84 + 0.30 * w1) * (0.62 + 0.38 * smoothstep(0.05, 0.55, h)); col = mix(vec3(g), lamp, on1);` },
       grass: { rough: 0.36, strength: 4.0, body: /* glsl */`
         vec2 s = uv * 4.0; ivec2 si = ivec2(floor(s)); vec2 f = fract(s); vec3 r = h3(si, 4, 11);
         float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), seam = smoothstep(0.004, 0.012, e);
@@ -235,8 +313,12 @@ grass: { rough: 0.80, strength: 6.5, body: /* glsl */`
         col = mix(vec3(0.31, 0.46, 0.58), vec3(0.56, 0.69, 0.77), clamp(fac * 0.7 + f * 0.4, 0.0, 1.0)); col = mix(col, vec3(0.70, 0.74, 0.79), snow * 0.9);
         col = mix(col, vec3(0.13, 0.32, 0.50), fis * 0.75);` },
       sand: { rough: 0.10, strength: 2.0, body: /* glsl */`
-        float a = fbm(uv, 6, 5, 111); vec2 o; vec4 v = voro(uv, 7, 113, o); float crack = 1.0 - smoothstep(0.0, 0.02, v.y);
-        h = clamp(0.5 + a * 0.2 - crack * 0.3, 0.0, 1.0); col = mix(vec3(0.55, 0.78, 0.86), vec3(0.78, 0.92, 0.96), a) * (1.0 - crack * 0.2) + crack * 0.15;` },
+        // bare ice from above. h = how white it is: long cracks that branch, fans of small ones, bubbles in clusters, old frost (sf_ground.js looks into it in three depths)
+        vec2 w = vec2(fbm(uv, 6, 5, 111), fbm(uv, 6, 5, 113)) - 0.5, o, o2; float r1 = 1.0 - abs(2.0 * fbm(uv + w * 0.12, 4, 5, 115) - 1.0), r2 = 1.0 - abs(2.0 * fbm(uv - w * 0.10, 11, 4, 117) - 1.0), zone = smoothstep(0.48, 0.62, fbm(uv, 5, 4, 119));
+        vec4 v = voro(uv + w * 0.05, 5, 121, o), b = voro(uv, 90, 123, o2); float line = 1.0 - smoothstep(0.0, 0.010, v.y), veil = (1.0 - smoothstep(0.0, 0.10, v.y)) * 0.22;
+        float bub = smoothstep(0.34, 0.22, b.x) * step(0.62, b.z) * smoothstep(0.52, 0.64, fbm(uv, 8, 4, 125));
+        h = clamp(smoothstep(0.972, 0.998, r1) * 0.85 + smoothstep(0.955, 0.998, r2) * 0.55 * zone + line * 0.95 + veil + bub * 0.65 + 0.16 * smoothstep(0.45, 0.75, fbm(uv, 14, 5, 127)), 0.0, 1.0);
+        col = mix(vec3(0.30, 0.56, 0.68), vec3(0.80, 0.90, 0.95), h);` },
       pad: { rough: 0.55, strength: 4.0, body: /* glsl */`
         vec2 s = uv * 4.0; ivec2 si = ivec2(floor(s)); vec2 f = fract(s); vec3 r = h3(si, 4, 121);
         float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), seam = smoothstep(0.004, 0.014, e), a = fbm(uv, 10, 6, 123);
@@ -271,9 +353,25 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
     },
   };
   PLANET_MATS.EARTH2 = PLANET_MATS.EARTH = {};
-  PLANET_MATS.SPACE = PLANET_MATS.DEATH;
+  // space has no ground: its layers are what the rocks are made of (sf_space_rocks.js). Greys, the mission gives the colour. rock: broken faces, soil:
+  // dust and small pits, sand: ice with cracks, crust: slag
+  PLANET_MATS.SPACE = {
+    rock: { rough: 0.86, strength: 9.0, body: /* glsl */`
+      float a = fbm(uv, 6, 6, 11); vec2 w = vec2(fbm(uv, 5, 5, 81), fbm(uv, 5, 5, 87)) - 0.5, o, o2, o3; vec4 A = voro(uv + w * 0.14, 7, 13, o), B = voro(uv + w * 0.10, 19, 17, o2), C = voro(uv + w * 0.06, 47, 19, o3);
+      float fa = clamp(0.5 + dot(o, A.zw * 2.0 - 1.0) * 1.25, 0.0, 1.0), fb = clamp(0.5 + dot(o2, B.zw * 2.0 - 1.0) * 1.3, 0.0, 1.0), fc = clamp(0.5 + dot(o3, C.zw * 2.0 - 1.0) * 1.3, 0.0, 1.0), g = fbm(uv, 60, 4, 23), cr = smoothstep(0.0, 0.035, A.y + (g - 0.5) * 0.05);
+      h = clamp(fa * 0.46 + fb * 0.26 + fc * 0.10 + a * 0.22 + g * 0.12 - 0.06, 0.0, 1.0) * (0.62 + 0.38 * cr); col = vec3(0.60) * (0.50 + 0.75 * h) * (0.84 + 0.32 * g) * (0.86 + 0.28 * A.w); col = mix(col, vec3(0.42, 0.38, 0.35), smoothstep(0.52, 0.76, fbm(uv, 9, 5, 31)) * 0.5);` },
+    soil: { rough: 0.94, strength: 6.0, body: /* glsl */`
+      float a = fbm(uv, 7, 6, 51), g = fbm(uv, 90, 3, 53); h = 0.50 + (a - 0.5) * 0.42 + (g - 0.5) * 0.12; vec2 o;
+      for (int k = 0; k < 3; k++) { int per = k == 0 ? 6 : k == 1 ? 15 : 37; float m = k == 0 ? 1.0 : k == 1 ? 0.62 : 0.36; vec4 v = voro(uv, per, 57 + k * 5, o); float d = v.x / (0.14 + 0.24 * v.z); if (v.w > 0.35) h += m * (d < 1.0 ? -0.22 * (1.0 - d * d) : 0.0) + m * 0.10 * exp(-pow((d - 1.06) * 4.2, 2.0)); }
+      h = clamp(h, 0.0, 1.0); col = vec3(0.58) * (0.62 + 0.62 * h) * (0.86 + 0.28 * g);` },
+    sand: { rough: 0.46, strength: 5.0, body: /* glsl */`
+      vec2 w = vec2(fbm(uv, 5, 5, 111), fbm(uv, 5, 5, 113)) - 0.5, o; float a = fbm(uv + w * 0.10, 9, 6, 115), l1 = pow(1.0 - abs(2.0 * fbm(uv + w * 0.12, 6, 6, 117) - 1.0), 22.0), l2 = pow(1.0 - abs(2.0 * fbm(uv - w * 0.16, 17, 5, 119) - 1.0), 16.0); vec4 v = voro(uv + w * 0.2, 9, 121, o); float fa = clamp(0.5 + dot(o, v.zw * 2.0 - 1.0) * 1.2, 0.0, 1.0);
+      h = clamp(0.36 + fa * 0.34 + a * 0.30 - l1 * 0.30 - l2 * 0.14, 0.0, 1.0); col = vec3(0.70, 0.76, 0.82) * (0.62 + 0.46 * h) * (1.0 - 0.40 * l1 - 0.22 * l2); col = mix(col, vec3(0.44, 0.42, 0.42), smoothstep(0.55, 0.74, fbm(uv, 12, 5, 123)) * 0.55);` },
+    crust: { rough: 0.70, strength: 8.0, body: /* glsl */`
+      vec2 w2 = vec2(fbm(uv, 8, 4, 141), fbm(uv, 8, 4, 147)) * 0.08, o; vec4 A = voro(uv + w2, 8, 151, o); float f = fbm(uv, 32, 5, 161), pa = smoothstep(0.02, 0.26, A.y); h = clamp(pa * 0.7 + f * 0.3, 0.0, 1.0); col = vec3(0.42) * (0.4 + 0.8 * h) * (0.8 + 0.4 * A.z);` },
+  };
   SF.PLANET_MATS = PLANET_MATS;
-  const ORDER = ['grass', 'soil', 'rock', 'sand', 'pad', 'crust'];
+  const ORDER = ['grass', 'soil', 'rock', 'sand', 'pad', 'crust', 'scree', 'canopy'], NL = ORDER.length;
 
   function pass(renderer, quad, scene, cam, mat, target, layer) {
     quad.material = mat;
@@ -289,24 +387,20 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
   }
 
   SF.matgen = {
-    LAYER: { grass: 0, soil: 1, rock: 2, sand: 3, pad: 4, crust: 5 },
+    LAYER: { grass: 0, soil: 1, rock: 2, sand: 3, pad: 4, crust: 5, scree: 6, canopy: 7, normals: NL, macro: 2 * NL, water: 2 * NL + 1 }, NOISE, MATS,
     build(renderer, size) {
       const t0 = performance.now();
       size = size || 1024;
       const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
-      const prevTarget = renderer.getRenderTarget(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       const mk = (body, uniforms, pre) => new THREE.ShaderMaterial({ vertexShader: VS, uniforms: uniforms || {}, depthTest: false, depthWrite: false,
         fragmentShader: 'precision highp int; varying vec2 vUv;\n' + NOISE + (pre || '') + '\nvoid main() { vec2 uv = vUv;\n' + body + '\n}' });
       const tmp = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
-      const mkArr = () => {
-        const a = new THREE.WebGLArrayRenderTarget(size, size, ORDER.length);
-        const t = a.texture; t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
-        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-        t.anisotropy = aniso; t.generateMipmaps = false; a.depthBuffer = false;
-        return a;
-      };
-      const albedo = mkArr(), normal = mkArr();
+      // one array holds everything a ground needs, so that a shader spends one of its 16 texture units on it: the colours, the normals (+ NL), the
+      // macro map, patterns for water (R, G light nets on the bottom, B foam in lace, A foam in bubbles)
+      const arr = new THREE.WebGLArrayRenderTarget(size, size, 2 * NL + 2), mats = arr.texture; arr.depthBuffer = false;
+      mats.format = THREE.RGBAFormat; mats.type = THREE.UnsignedByteType; mats.wrapS = mats.wrapT = THREE.RepeatWrapping; mats.magFilter = THREE.LinearFilter; mats.minFilter = THREE.LinearMipmapLinearFilter; mats.anisotropy = aniso; mats.generateMipmaps = false;
       const copy = mk('gl_FragColor = texture(uT, uv);', { uT: { value: tmp.texture } }, 'uniform sampler2D uT;');
       const nrm = mk(/* glsl */`
         float e = 1.0 / uSize, c = texture(uT, uv).a;
@@ -317,24 +411,29 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
         gl_FragColor = vec4(n.xy * 0.5 + 0.5, clamp(uRough + (0.5 - c) * 0.22, 0.05, 1.0), clamp(1.0 - occ * 0.30, 0.0, 1.0));`,
         { uT: { value: tmp.texture }, uSize: { value: size }, uStr: { value: 1 }, uRough: { value: 0.8 } },
         'uniform sampler2D uT; uniform float uSize, uStr, uRough;');
-      // the six layers of a planet (PLANET_MATS, Earth's bodies where a planet has none); again on a planet change
-      const layers = (planet) => {
-        const t1 = performance.now(), P = PLANET_MATS[planet] || {}, prev = renderer.getRenderTarget();
-        ORDER.forEach((name, i) => {
-          const M = P[name] || MATS[name], m = mk('vec3 col = vec3(0.5); float h = 0.5;\n' + M.body + '\ngl_FragColor = vec4(col, h);');
+      // In two steps, as sf_textures.js does it: here every shader is handed to the browser (it translates them side by side as long as nobody asks for one),
+      // finish() draws, right before the first picture of the game (sf_gfx.js). Measured with tools/start_line.js: 2.2 s of waiting less
+      const todo = [], hand = (list) => { const all = new THREE.Scene(); for (const m of list) { const q = new THREE.Mesh(quad.geometry, m); q.frustumCulled = false; all.add(q); } const old = renderer.getRenderTarget(); renderer.setRenderTarget(tmp); renderer.compile(all, cam); renderer.setRenderTarget(old); };
+      const later = (m, target, layer) => { todo.push([m, target, layer]); };
+      // the layers of a planet (PLANET_MATS, Earth's bodies where a planet has none); again on a planet change
+      let plan = null;
+      const planned = (planet) => { const P = PLANET_MATS[planet] || {}; return { list: ORDER.map((name) => { const M = P[name] || MATS[name]; return { M, m: mk('vec3 col = vec3(0.5); float h = 0.5;\n' + M.body + '\ngl_FragColor = vec4(col, h);', null, M.pre) }; }) }; };
+      const layers = () => {
+        const t1 = performance.now();
+        plan.list.forEach(({ M, m }, i) => {
           pass(renderer, quad, scene, cam, m, tmp);
-          pass(renderer, quad, scene, cam, copy, albedo, i);
+          pass(renderer, quad, scene, cam, copy, arr, i);
           nrm.uniforms.uStr.value = M.strength * size / 1024; nrm.uniforms.uRough.value = M.rough;
-          pass(renderer, quad, scene, cam, nrm, normal, i);
+          pass(renderer, quad, scene, cam, nrm, arr, i + NL);
           m.dispose();
         });
-        renderer.setRenderTarget(null);
-        arrayMips(renderer, albedo.texture); arrayMips(renderer, normal.texture);
-        renderer.setRenderTarget(prev);
-        SF.matgen.planet = planet; SF.matgen.planetMs = performance.now() - t1;
+        plan = null; SF.matgen.planetMs = performance.now() - t1;
       };
-      layers('EARTH');
-      SF.matgen.setPlanet = (planet) => { if ((PLANET_MATS[planet] || {}) !== (PLANET_MATS[SF.matgen.planet] || {})) layers(planet); };
+      SF.matgen.planet = 'EARTH'; plan = planned('EARTH');
+      SF.matgen.setPlanet = (planet) => {
+        const same = (PLANET_MATS[planet] || {}) === (PLANET_MATS[SF.matgen.planet] || {}); SF.matgen.planet = planet; if (same) return;
+        if (plan) for (const l of plan.list) l.m.dispose(); plan = planned(planet); hand(plan.list.map((l) => l.m));
+      };
 
       const rt2d = (s, type) => new THREE.WebGLRenderTarget(s, s, { type: type || THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: aniso });
@@ -342,7 +441,7 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
       const macro = rt2d(1024);
       const mm = mk(`float w = fbm(uv, 5, 4, 201) * 0.08;
         gl_FragColor = vec4(fbm(uv + w, 9, 7, 211), fbm(uv - w, 14, 6, 223), fbm(uv + w, 26, 6, 227), fbm(uv, 120, 3, 229));`);
-      pass(renderer, quad, scene, cam, mm, macro); mm.dispose();
+      later(mm, macro);
 
       // waves: normal.xy (signed, * 0.5 + 0.5), height, foam streaks. Sum of directional waves with integer frequencies
       const waves = rt2d(1024);
@@ -356,12 +455,12 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
         }
         s = s * 0.19 + fbm(uv, 40, 4, 317) * 0.09;
         gl_FragColor = vec4(s, fbm(uv + s * 0.05, 18, 6, 331), 0.0, 1.0);`);
-      pass(renderer, quad, scene, cam, wm, wtmp); wm.dispose();
+      later(wm, wtmp);
       const wn = mk(/* glsl */`
         const float e = 1.0 / 1024.0; vec2 c = texture(uT, uv).xy;
         float l = texture(uT, uv - vec2(e, 0.0)).r, r = texture(uT, uv + vec2(e, 0.0)).r, d = texture(uT, uv - vec2(0.0, e)).r, u = texture(uT, uv + vec2(0.0, e)).r;
         gl_FragColor = vec4(clamp(vec2(l - r, d - u) * 26.0, -1.0, 1.0) * 0.5 + 0.5, clamp(c.x, 0.0, 1.0), c.y);`, { uT: { value: wtmp.texture } }, 'uniform sampler2D uT;');
-      pass(renderer, quad, scene, cam, wn, waves); wn.dispose();
+      later(wn, waves);
 
       // smoke puffs: 4 x 4 atlas, RG = billow normal, B = density, A = detail (erosion threshold)
       const puffs = rt2d(1024); puffs.texture.wrapS = puffs.texture.wrapT = THREE.ClampToEdgeWrapping;
@@ -376,18 +475,33 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
         float n = fbm(f, 5, 6, seed + 3), n2 = fbm(f, 16, 4, seed + 5); hh += ((n - 0.5) * 0.46 + (n2 - 0.5) * 0.22) * smoothstep(0.0, 0.25, hh);
         float edge = 1.0 - smoothstep(0.30, 0.95, length(p) + (n - 0.5) * 0.75 + (n2 - 0.5) * 0.3);
         gl_FragColor = vec4(hh, smoothstep(0.0, 0.42, hh) * edge, fbm(f, 7, 5, seed + 9), 1.0);`);
-      pass(renderer, quad, scene, cam, pm, pt); pm.dispose();
+      later(pm, pt);
       const pn = mk(/* glsl */`
         const float e = 1.5 / 1024.0; vec4 c = texture(uT, uv);
         float l = texture(uT, uv - vec2(e, 0.0)).r, r = texture(uT, uv + vec2(e, 0.0)).r, d = texture(uT, uv - vec2(0.0, e)).r, u = texture(uT, uv + vec2(0.0, e)).r;
         vec3 n = normalize(vec3((l - r) * 20.0, (d - u) * 20.0, 1.0));
         gl_FragColor = vec4(n.xy * 0.5 + 0.5, c.g, c.b);`, { uT: { value: pt.texture } }, 'uniform sampler2D uT;');
-      pass(renderer, quad, scene, cam, pn, puffs); pn.dispose();
+      later(pn, puffs);
 
-      renderer.setRenderTarget(prevTarget);
-      wtmp.dispose(); pt.dispose();        // tmp, copy, nrm and the quad stay for setPlanet
+      // the last two layers of the array: the macro map once more, and the patterns the water draws with
+      const wp = mk(/* glsl */`
+        vec4 q; for (int k = 0; k < 2; k++) {                              // light nets: soft cells, bent, their borders bright where three of them meet
+          vec2 w = vec2(fbm(uv, 7, 3, 341 + k * 9), fbm(uv, 7, 3, 344 + k * 9)) * 0.075, o; vec4 a = voro(uv + w, 13, 347 + k, o), b = voro(uv + w * 1.6 + 0.37, 21, 351 + k, o); float n = pow(1.0 - clamp(a.y * 1.5, 0.0, 1.0), 5.0) + 0.6 * pow(1.0 - clamp(b.y * 1.4, 0.0, 1.0), 6.0); if (k == 0) q.x = clamp(n, 0.0, 1.0); else q.y = clamp(n, 0.0, 1.0);
+        }
+        vec2 w = vec2(fbm(uv, 9, 5, 361), fbm(uv, 9, 5, 363)) * 0.10, o; vec4 l1 = voro(uv + w, 11, 365, o), l2 = voro(uv + w * 0.8, 29, 367, o), l3 = voro(uv, 90, 369, o);
+        q.z = clamp((1.0 - smoothstep(0.0, 0.30, l1.y)) * 0.75 + (1.0 - smoothstep(0.0, 0.34, l2.y)) * 0.55 + (fbm(uv, 24, 5, 371) - 0.5) * 0.7, 0.0, 1.0); q.w = clamp(smoothstep(0.55, 0.15, l3.x) * (0.5 + 0.5 * l3.z) + smoothstep(0.5, 0.1, l2.x) * 0.4, 0.0, 1.0); gl_FragColor = q;`);
+      later(wp, arr, 2 * NL + 1); hand([copy, nrm, ...todo.map((t) => t[0]), ...plan.list.map((l) => l.m)]);
+      SF.matgen.finish = () => {
+        if (!plan && !todo.length) return; const t1 = performance.now(), prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = true;
+        if (plan) layers();
+        if (todo.length) {
+          for (const [m, target, layer] of todo) { pass(renderer, quad, scene, cam, m, target, layer); m.dispose(); } todo.length = 0;
+          copy.uniforms.uT.value = macro.texture; pass(renderer, quad, scene, cam, copy, arr, 2 * NL); copy.uniforms.uT.value = tmp.texture; wtmp.dispose(); pt.dispose();        // tmp, copy, nrm and the quad stay for setPlanet
+        }
+        renderer.setRenderTarget(null); arrayMips(renderer, mats); renderer.setRenderTarget(prev); renderer.autoClear = ac; SF.matgen.finishMs = performance.now() - t1;
+      };
       SF.matgen.buildMs = performance.now() - t0;
-      return { albedo: albedo.texture, normal: normal.texture, macro: macro.texture, waves: waves.texture, puffs: puffs.texture };
+      return { mats, macro: macro.texture, waves: waves.texture, puffs: puffs.texture };
     },
   };
 })(window);

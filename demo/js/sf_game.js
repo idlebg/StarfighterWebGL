@@ -31,6 +31,9 @@
     set y(v) { this.ship.y = (v >>> 0) / P24; }
     get z() { return Math.round(this.ship.z * P24); }
     set z(v) { this.ship.z = (v | 0) / P24; }
+    get px() { return SF.toFixed24(this.ship.p ? this.ship.p.x : this.ship.x); }
+    get py() { return SF.toFixed24(this.ship.p ? this.ship.p.y : this.ship.y); }
+    get pz() { return Math.round((this.ship.p ? this.ship.p.z : this.ship.z) * P24); }
     get xr() { return this.ship.x_rot; } set xr(v) { this.ship.x_rot = v; }
     get yr() { return this.ship.y_rot; } set yr(v) { this.ship.y_rot = v; }
     get zr() { return this.ship.z_rot; } set zr(v) { this.ship.z_rot = v; }
@@ -48,6 +51,23 @@
     addSpeed(n) { this.ship.speed += n; }
     podBits() { return this.ship.podBits; }
     setPodBits(b) { this.ship.podBits = b; }
+    // invented (gameplay options fittedHitbox): world-space AABB half-extents [hx, hy, hz] of the oriented fighter model
+    // (0.35w x 0.29l x 0.10h cells, scaled by hitboxScale for SMALL ship mode; 5x flatter vertically than 1<<22).
+    catchment() {
+      if (!(SF.combatOptions && SF.combatOptions.fittedHitbox)) return null;
+      const sh = this.ship, k = SF.combatOptions.hitboxScale || 1;
+      const lx = Math.round(0.175 * P24 * k), ly = Math.round(0.145 * P24 * k), lz = Math.round(0.050 * P24 * k);
+      const v = this._cv || (this._cv = [0, 0, 0]), out = this._ce || (this._ce = [0, 0, 0]);
+      SF.rotateNode(lx, 0, 0, sh.x_rot, sh.y_rot, sh.z_rot, v);
+      let hx = Math.abs(v[0]), hy = Math.abs(v[1]), hz = Math.abs(v[2]);
+      SF.rotateNode(0, ly, 0, sh.x_rot, sh.y_rot, sh.z_rot, v);
+      hx += Math.abs(v[0]); hy += Math.abs(v[1]); hz += Math.abs(v[2]);
+      SF.rotateNode(0, 0, lz, sh.x_rot, sh.y_rot, sh.z_rot, v);
+      out[0] = (hx + Math.abs(v[0])) | 0;
+      out[1] = (hy + Math.abs(v[1])) | 0;
+      out[2] = (hz + Math.abs(v[2])) | 0;
+      return out;
+    }
   }
   SF.PlayerRecord = PlayerRecord;
   // explode_ship passes (long) ship as the owner of the bits it lays: any value that is not a grid ref (0..16383)
@@ -55,16 +75,26 @@
 
   class Game {
     // world: SF.World of the loaded map. opts: { perf (performance block to fly with), god, carry (previous Game),
-    // turret (tests: no flight model), mission (a record of demo/data/missions.js: MISSION MODE, sf_mission.js) }
+    // turret (tests: no flight model), mission (a record of demo/data/missions.js: MISSION MODE, sf_mission.js),
+    // battle (SF.battleConfig: BATTLE MODE, sf_battle.js, on top of mission mode) }
     // Without opts.mission it is a free flight: the map's first mission gives the start and the ground fire, and
     // none of the mission's ships, flags or status changes exist (the frame the oracle tests replay).
     constructor(world, opts) {
       opts = opts || {};
+      this.raw = false;                                // battles: references read like the C's pointers (deref)
+      const B = this.battle = opts.battle && SF.Battle ? new SF.Battle(this, world, opts) : null;
+      if (!B) { this.build(world, opts); return; }
+      SF.withOriginalRules(() => this.build(world, Object.assign({}, opts, { mission: B.mission, fighters: true, perf: null, god: false, carry: null, turret: false })));
+      B.start();
+    }
+    build(world, opts) {
+      const B = this.battle;
       this.world = world;
       this.gfx = SF.gfxFor(world);
       // control_startmission: arm_randominit, then setup_tables (score fix, collision map + pointers, clouds, tall
       // trees, star/planet draws) on the live map before anything is drawn from it
       SF.rng.init();
+      if (B) B.begin();
       // war_addmissionships -> add_ship(player): ship->aim_counter = arm_random() & 7 (mission ships would add more
       // draws here; missions are not loaded)
       SF.rng.next();
@@ -75,9 +105,12 @@
       this.mission = opts.mission || SF.missionFor(world.name);
       // mission mode: the mission's ships (war_addmissionships: their add_ship draws come before setup_tables)
       this.mm = opts.mission && SF.Mission ? new SF.Mission(this, opts.mission) : null;
+      // the enemy fighters (sf_fighters.js): always there in a mission; in a free flight SF.combatOptions.fighters
+      const fighters = opts.fighters !== undefined ? !!opts.fighters : !!this.mm || SF.combatOptions.fighters;
+      this.fighters = fighters && SF.Fighters ? new SF.Fighters(this) : null;
       if (this.mm) this.mm.createShips();
       this.destr = new SF.Destruction(world, this.gfx, this.ships);
-      this.destr.hangarCapacity = SF.combatOptions.fighters ? this.mission.hangarCapacity : 0;   // invented 0: no fighters
+      this.destr.hangarCapacity = this.fighters ? this.mission.hangarCapacity : 0;   // invented 0: no fighters
       // mission.groundlist, a copy per game. SF_Status.c status_groundhit (from explode_static_graphic with the
       // object's cell << 1): every entry at that position becomes GROUND_NULL (7). Only that part is ported; the
       // award it then runs (status_awardmissionbonus), the ground count and the track cancel are mission mode.
@@ -90,9 +123,12 @@
       SF.smokeReset();
       // control_startgame: player_performance = player_resetperformance (engine 0, control 0, shields 2, laser 2,
       // ATG 10, ATA 10, ECM 3)
-      // control_startmission: mission.special_setup flies the mission's performances[0] instead
-      const perf = this.mm && opts.mission.specialSetup === 1 ? SF.missionPerformance(opts.mission.performances[0]) : opts.perf;
-      const ship = this.ship = new SF.Ship(world, perf || SF.resetPerformance());
+      // control_startmission: mission.special_setup flies the mission's performances[0] instead. The pilot's own block waits, and what he
+      // wins or what a hit takes away goes to that one (SF_Status.c, SF_Bonus.c: player_performance); no megaship either.
+      // invented, with a ship of his own (keepShip): awards and damage are the lent ship's, the bars of the crystals his own ship's
+      const lent = this.mm && opts.mission.specialSetup === 1, own = opts.perf || SF.resetPerformance();
+      const ship = this.ship = new SF.Ship(world, lent ? SF.missionPerformance(opts.mission.performances[0]) : own);
+      if (lent && !(SF.hangarOptions && SF.hangarOptions.keepShip)) ship.normalPerf = own;
       ship.game = this;
       ship.god = !!opts.god;
       ship.turret = !!opts.turret;                     // invented: oracle-test mode (sf_player.js turretControl)
@@ -121,6 +157,8 @@
       // the player's ship_stack: an entry of the ships list (war_addmissionships -> add_ship)
       const P = this.proxy = new PlayerRecord(ship);
       this.ships.addPlayer(P);
+      if (B) { this.ships.suspend(P); ship.thrust_control = 1024; }      // SF_War.c:146: nobody flies in game_demo; add_ship's thrust
+      if (this.fighters) this.fighters.link();
       if (this.mm) {
         // the mission's ships join the list, the docking details (setup_tables), the mission flags, and the game
         // starts in STATUS_ZOOMIN: status_register(STATUS_ZOOMIN, 256, 8)
@@ -150,13 +188,38 @@
       };
       // Star3000.c ~591: "Update first frame always before loop": one update_frame(0) (no keys) without
       // status_updatestatus, before the mission loop's update_frame + status_updatestatus pairs
-      this.tick(new SF.PlayerControls(), { first: true });
+      if (!B) this.tick(new SF.PlayerControls(), { first: true });       // (game_demo has none: Star3000.c:1236-1276)
       this.ticks = 0;
+    }
+    // what a reference to an entry of the ships list reads. The C keeps raw pointers; in the original's battle that shows
+    // (docs/07 58), everywhere else a ship that is gone stays what it was
+    deref(e) { return this.raw ? this.ships.now(e) : e; }
+
+    // invented (the page's free-roam switch): fighters on or off while a free flight runs. On: every hangar still
+    // standing is filled, with the ship type and the ships' settings of the first mission on this map whose hangars launch
+    // (the map's first mission often has none), 3 a hangar or that mission's number if it is higher, and they launch at
+    // least as eagerly as at difficulty 200 (T/1 has 0: the default map's hangars would never open). Off: the hangars
+    // are empty, fighters in the air fly on until they are shot; on again fills them. Returns how many can launch
+    setFighters(on) {
+      if (this.mm) return 0;                           // a mission has its fighters, always
+      if (on && !this.fighters && SF.Fighters) { this.fighters = new SF.Fighters(this); this.fighters.link(); }
+      if (on && this.fighters) {
+        const D = root.SF_MISSIONS, src = D && D.missions.find((m) => m.map === this.world.name && m.hangarCapacity > 0);
+        this.mission = Object.assign({}, this.mission, { hangarCapacity: Math.max(3, src ? src.hangarCapacity : 0) },
+          src ? { shipLaunchGround: src.shipLaunchGround, performances: src.performances } : null);
+      }
+      this.combat.groundShipRate = Math.max(this.mission.difficulty >> 4, on ? 200 >> 4 : 0);
+      if (this.fighters) this.fighters.patrols = on && this.destr.setId === SF.GRAPHICS_SET.SPACE ? { at: this.ticks + 750, n: 0 } : null;       // (in space: SF.Fighters.patrol)
+      const P = this.world.poly, cap = on && this.fighters ? this.mission.hangarCapacity | 0 : 0; let n = 0;
+      for (let i = 0; i < P.length; i++) if (P[i] === 7 || P[i] === 8) { this.destr.collision[(i & ~127) | ((i + 1) & 127)] = cap; n++; }
+      this.destr.hangarCapacity = cap;
+      return cap > 0 ? n : 0;
     }
 
     // ---- one original frame. ctrl: SF.PlayerControls (already updated from the keys this tick).
     // env: { camera: {x, y, z} cells (comets; the camera of the last drawn frame), canSee, pin () }
-    tick(ctrl, env) {
+    tick(ctrl, env) { if (this.battle) this.battle.tick(ctrl, env); else this.frame(ctrl, env); }
+    frame(ctrl, env) {
       env = env || {};
       const ship = this.ship;
       // can_see is written by the draw pass (lockPass); tests without a draw pass pass it in
@@ -179,24 +242,31 @@
       this.destr.explosionUpdate();                    // explosion_update (chain reactions)
       this.combat.groundUpdate();                      // ground_update: guns and SAM sites fire back (gated inside)
       if (env.pin) env.pin();                          // scripted scene: hold the ship (invented debug)
-      ship.tick(ctrl);
+      if (!this.battle || this.battle.joined || this.battle.ghost) ship.tick(ctrl);
       SF.groundState.podCounter = (SF.groundState.podCounter + 1) & 3;   // pod_counter: one pod fires a frame
       // the ships list (Update_Frame.c switch on type >> 4): PLAYERS_SHIP nothing, weapons, crystals, parachutes,
       // explosion sections
       this.ships.each((s) => {
+        if (this.raw) { s.target = this.ships.now(s.target); s.hitBy = this.ships.now(s.hitBy); }
         switch (s.kind) {
           case 'player': break;
           case 'weapon': case 'pod': this.arsenal.weaponControl(s); break;
+          case 'fighter': this.fighters.shipControl(s); break;   // SMALL_SHIP: ship_control (Update_Frame.c:648-650)
           case 'big': this.mm.bigShipControl(s); break;          // big_ship_control (mission mode)
+          case 'sat': this.mm.satelliteControl(s); break;        // satellite_control (mission mode)
+          case 'car': this.mm.carControl(s); break;              // car_control (mission mode)
           default: this.destr.shipControl(s); this.bonus.shipControl(s);
         }
       });
       if (this.mm) this.mm.dock.thisFrame = 0;         // Update_Frame.c ~686: docked.docked_this_frame = 0
+      if (this.mm && this.mm.wing) this.mm.wing.after();         // invented (ownOrders)
+      if (this.fighters && this.fighters.patrols) this.fighters.patrol();       // invented (fighters in free roam, in space)
       this.collisionUpdate();
       if (SF.destructionOptions && SF.destructionOptions.undermine) this.undermine();
       this.comets(env.camera);
       if (!env.first) {
-        this.bonus.statusUpdate();                     // status_updatestatus (after update_frame)
+        this.combat.statusCount();                     // status_updatestatus (after update_frame)
+        this.bonus.statusUpdate();
         this.combat.statusUpdate();                    //   its STATUS_CONTINUE / STATUS_CRASHED parts
       }
       while (this.feed.length) this.bonus.addPickup(this.feed.shift());   // invented debug keys 1..8
@@ -219,6 +289,7 @@
         let next = null;
         for (let j = i + 1; j < items.length; j++) if (items[j].alive) { next = items[j]; break; }
         s.whoHit = -1; s.hitBy = 0;                     // who_hit_me = -1, what_hit_me = 0
+        if (s.kind === 'player' && this.ship.god && s.shields < this.ship.maxShields) s.shields = this.ship.maxShields;
         let track = null;
         if (s.shields <= 0) {
           if (s.kind === 'player') track = this.podTrack = { D: [], R: [] };
@@ -227,7 +298,10 @@
             case 'pod': s.owner.setPodBits(s.owner.podBits() & ~s.ref);   // the owner loses the pod bit
             // fall through
             case 'weapon': this.combat.explodeWeapon(s); break;
+            case 'fighter': this.fighters.explodeShip(s); break; // explode_ship + control_registerdeath
             case 'big': this.mm.explodeShip(s); break;           // explode_ship + control_registerdeath (mission mode)
+            case 'sat': this.mm.explodeSatellite(s); break;
+            case 'car': this.mm.explodeCar(s); break;
             case 'section': case 'shipSection': this.destr.deadShip(s); break;
             default: this.bonus.deadShip(s);
           }
@@ -249,8 +323,16 @@
       this.lasers.resort();
       this.ships.resort();
       // armcol_collisioncheck: ship v ship (what_hit_me for next frame) and laser v ship, then the laser hits
+      if (this.raw) this.derefOwners();
       const hits = this.combat.armcol(this.ships.live());
       this.combat.laserHits(hits);
+    }
+
+    // armcol_collisioncheck compares addresses: an owner whose item was given away is the one who has it now
+    derefOwners() {
+      const now = (e) => this.ships.now(e);
+      for (const s of this.ships.items) s.owner = now(s.owner);
+      for (const L of this.lasers.items) { const o = L.owner = now(L.owner); if (typeof o === 'object' && !o.alive) o.owner = now(o.owner); }
     }
 
     // pod_counter (a power-on global: SF.groundState); kept readable here for the tests' contract
@@ -259,6 +341,7 @@
     // ---- the draw pass's lock (Draw_Land.c draw_land, sf_lockon.js), after the frame, with the camera it ends with.
     // view: { x, y, z fixed point, cx, cy, cz 10-bit camera rotations, internal (cockpit) }
     lockPass(view) {
+      if (this.battle && !this.battle.joined) return;  // (nobody flies: the director writes can_see)
       if (this.lock) this.lock.drawLand(this, view, { ata: this.ataSelected, atg: this.atgSelected, lastFire: this.ship.last_fire_request });
     }
 
@@ -309,7 +392,7 @@
     countWingPods() { let n = 0; for (const s of this.ships.items) if (s.alive && s.type === SF.WEAPON_TYPE.WING_POD) n++; return n; }
 
     // Update_Frame.c end of frame, random comets: arm_random() & 1023 < comet_rate (always drawn), camera above 64
-    // cells (0 on the Death Star set) -> a falling COMET bit around the camera (it digs like any debris bit)
+    // cells (0 on Darkworld set) -> a falling COMET bit around the camera (it digs like any debris bit)
     comets(cam) {
       const rate = COMET_RATE[this.world.graphics] || 0;
       if ((SF.rng.next() & 1023) >= rate) return;

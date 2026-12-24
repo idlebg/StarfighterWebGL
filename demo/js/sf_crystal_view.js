@@ -1,70 +1,92 @@
-// sf_crystal_view.js — draws the bonus crystals and supply parachutes of sf_crystals.js. Positions, spin and
-// lifetime are the sim's (interpolated between ticks). Sizes come from the original crystal records (ships table
-// entries (BONUS << 4) + n in SF_Resources/Graphics: half extents 0.25 x 0.25 x z cells); the 8 distinct shapes and
-// colours are invented (the original draws its own polygon shapes): red tetrahedron, green cube, yellow
-// octahedron, blue dodecahedron, magenta icosahedron, cyan hexagonal prism, orange pyramid, dark spiky star.
+// sf_crystal_view.js — draws the bonus crystals and supply parachutes of sf_crystals.js. Positions, spin and lifetime are the sim's (interpolated between ticks). Sizes come from
+// the original crystal records (ships table entries (BONUS << 4) + n in SF_Resources/Graphics: half extents 0.25 x 0.25 x z cells); the original draws its own polygon shapes.
+// invented look: cut gems. Eight kinds, told apart from far away by three things at once: colour, outline (the same as on their icons) and the beat of the light inside:
+//   1 red tetrahedron, two quick beats · 2 green cube, a slow breath · 3 yellow octahedron, it twinkles · 4 blue dodecahedron, a long swell · 5 magenta icosahedron, three beats ·
+//   6 cyan six-sided quartz with points, a flash · 7 orange spike, it flickers like an ember · 8 dark star, hardly any light, now and then a green one
+// The eye's ray is broken at the skin and goes on from wall to wall inside (the walls are planes: a handful of divisions); it brings back sky, the glow of the heart and the edges.
 (function (root) {
   'use strict';
   const SF = root.SF;
-  const P24 = 16777216, MAX = 64, RL = (1 << 20) - 1;
-  // invented colours (sRGB) + emissive glow, index = rack id 1..8
+  const P24 = 16777216, MAX = 64, RL = (1 << 20) - 1, WALLS = 20;
+  // colours (sRGB), index = rack id 1..8
   SF.CRYSTAL_COLOURS = [null, '#ff3b3b', '#3bff6a', '#ffe23b', '#3b7bff', '#ff3bf0', '#3bf6ff', '#ff9a2b', '#1f6b3a'];
 
   function star() {
-    // stella octangula: two interpenetrating tetrahedra (non-indexed so flat shading works)
+    // stella octangula: two interpenetrating tetrahedra; aSet says which of the two a corner belongs to
     const t = new THREE.TetrahedronGeometry(1, 0), a = t.index ? t.toNonIndexed() : t, b = a.clone();   // r158 polyhedra are already non-indexed
-    b.rotateY(Math.PI / 2); b.rotateX(Math.PI / 2);
+    b.rotateY(Math.PI / 2);
     const pa = a.getAttribute('position').array, pb = b.getAttribute('position').array;
     const pos = new Float32Array(pa.length + pb.length); pos.set(pa, 0); pos.set(pb, pa.length);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSet', new THREE.BufferAttribute(Float32Array.from({ length: pos.length / 3 }, (_, i) => (i < pa.length / 3 ? 0 : 1)), 1)); g.computeVertexNormals();
     return g;
   }
+  const lathe = (P, n) => new THREE.LatheGeometry(P.map(([r, y]) => new THREE.Vector2(r, y)), n);
+  // flat facets, and the planes they lie in (normal, distance), those of the second body of the star after those of the first
+  function cut(g) {
+    const f = g.index ? g.toNonIndexed() : g; f.deleteAttribute('uv'); f.computeVertexNormals(); const A = f.getAttribute('position'), S = f.getAttribute('aSet'), sets = [[], []], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), keep = [];
+    for (let i = 0; i < A.count; i += 3) { a.fromBufferAttribute(A, i); b.fromBufferAttribute(A, i + 1); c.fromBufferAttribute(A, i + 2); n.copy(b).sub(a).cross(c.clone().sub(a)); if (n.length() < 1e-6) continue; n.normalize(); if (n.dot(a) < 0) n.negate(); const L = sets[S ? S.getX(i) : 0], w = n.dot(a); if (!L.some((q) => q.x * n.x + q.y * n.y + q.z * n.z > 0.9995)) L.push(new THREE.Vector4(n.x, n.y, n.z, w)); keep.push(i); }
+    if (!S) f.setAttribute('aSet', new THREE.BufferAttribute(new Float32Array(A.count), 1)); const all = sets[0].concat(sets[1]), count = sets[0].length; while (all.length < WALLS) all.push(new THREE.Vector4(0, 0, 0, 1)); return { geo: f, walls: all, count };
+  }
 
-  // gem: flat facets that mirror the sky, a bright heart, facets flashing as it turns (polish run, T-025)
-  const GEM_VS = /* glsl */`varying vec3 vWorldPos, vLocal, vN; void main() { mat4 m = modelMatrix * instanceMatrix; vec4 p = m * vec4(position, 1.0); vWorldPos = p.xyz; vN = mat3(m) * normal; vLocal = position; gl_Position = projectionMatrix * viewMatrix * p; }`;
-  const GEM_FS = /* glsl */`
-    varying vec3 vWorldPos, vLocal, vN; uniform vec3 uCol;
+  const GEM_VS = /* glsl */`
+    attribute float aSet; varying vec3 vWorldPos, vL, vN; flat varying vec3 vCam, vAx, vAy, vAz; flat varying float vSet, vSeed;
     void main() {
-      vec3 N = normalize(vN), V = normalize(uCamPos - vWorldPos); if (dot(N, V) < 0.0) N = -N;
-      float nv = dot(N, V), f = 0.06 + 0.94 * pow(1.0 - nv, 4.0); vec3 R = reflect(-V, N); R.y = abs(R.y);
-      float heart = exp(-dot(vLocal, vLocal) * 0.9) * nv, flash = pow(max(dot(R, uSun1Dir), 0.0), 60.0) + 0.5 * pow(abs(sin(dot(N, vec3(7.1, 5.3, 9.7)) * 3.0 + uTime * 2.4)), 24.0);
-      vec3 c = uCol * (0.35 + 1.15 * heart + 0.55 * nv) + mix(uCol, vec3(1.0), 0.45) * skyBase(R) * f * 1.6 + mix(uCol, vec3(1.0), 0.6) * flash * 2.6;
-      gl_FragColor = vec4(applyAtmosphereFog(c, vWorldPos), 1.0);
+      mat4 m = modelMatrix * instanceMatrix; vec4 p = m * vec4(position, 1.0); vWorldPos = p.xyz; vL = position; vN = normal; vSet = aSet; vSeed = fract(dot(floor(m[3].xz * 0.02), vec2(0.37, 0.71)));
+      vCam = (inverse(m) * vec4(cameraPosition, 1.0)).xyz; vAx = m[0].xyz / max(length(m[0].xyz), 1e-5); vAy = m[1].xyz / max(length(m[1].xyz), 1e-5); vAz = m[2].xyz / max(length(m[2].xyz), 1e-5); gl_Position = projectionMatrix * viewMatrix * p;
+    }`;
+  const GEM_FS = /* glsl */`
+    varying vec3 vWorldPos, vL, vN; flat varying vec3 vCam, vAx, vAy, vAz; flat varying float vSet, vSeed; uniform vec4 uWall[${WALLS}]; uniform int uWalls, uKind; uniform vec3 uCol;
+    #if SF_TIER > 1
+      #define WAYS 5
+    #elif SF_TIER > 0
+      #define WAYS 3
+    #else
+      #define WAYS 1
+    #endif
+    float beat(float t) {                                          // the light inside, 0 .. 1
+      if (uKind == 1) { float x = fract(t * 0.75); return exp(-pow((x - 0.12) * 11.0, 2.0)) + exp(-pow((x - 0.36) * 11.0, 2.0)); } if (uKind == 2) return 0.5 + 0.5 * sin(t * 1.5);
+      if (uKind == 3) return pow(0.5 + 0.5 * sin(t * 7.3) * sin(t * 4.1 + 1.0), 2.0); if (uKind == 4) return pow(0.5 + 0.5 * sin(t * 1.05), 2.0); if (uKind == 5) { float x = fract(t * 0.62) * 5.0; return x < 3.0 ? pow(sin(fract(x) * 3.14159), 2.0) : 0.0; }
+      if (uKind == 6) { float x = fract(t * 0.8); return exp(-x * 7.0) * 1.3; } if (uKind == 7) return 0.45 + 0.30 * sin(t * 9.0) * sin(t * 5.3) + 0.25 * sin(t * 17.0 + 2.0); return exp(-fract(t * 0.33) * 9.0);
+    }
+    vec3 sky(vec3 d) { vec3 w = vAx * d.x + vAy * d.y + vAz * d.z; w.y = abs(w.y) + 0.03; return skyRefl(normalize(w)); }
+    void main() {
+      vec3 rd = normalize(vL - vCam), N = normalize(vN), p = vL; if (dot(N, rd) > 0.0) N = -N; int a = vSet > 0.5 ? uWalls : 0, b = a + uWalls; float near_ = 9.0;
+      for (int i = a; i < b; i++) { float d = uWall[i].w - dot(uWall[i].xyz, p); if (d > 0.004 && d < near_) near_ = d; }                                     // how far to the next edge
+      float px = (length(dFdx(vL)) + length(dFdy(vL))) * 0.75, line = 1.0 - smoothstep(0.018, 0.034 + px * 1.6, near_), nv = clamp(-dot(N, rd), 0.0, 1.0), F = 0.05 + 0.95 * pow(1.0 - nv, 5.0), lit = beat(uTime + vSeed * 9.0), dark = uKind == 8 ? 0.30 : 1.0;
+      vec3 pale = mix(uCol, vec3(1.0), 0.55), col = sky(reflect(rd, N)) * F * 1.3, d = refract(rd, N, 0.56), in_ = vec3(0.0), left = vec3(1.0), soak = exp(-(1.0 - uCol) * 1.5); float heart = 0.0, wires = 0.0, k = 1.0;
+      for (int j = 0; j < WAYS; j++) {
+        float t = 9.0, e = 9.0; vec3 n = -d; for (int i = a; i < b; i++) { float c = dot(uWall[i].xyz, d); if (c > 1e-4) { float q = (uWall[i].w - dot(uWall[i].xyz, p)) / c; if (q < t) { t = max(q, 0.0); n = uWall[i].xyz; } } }
+        vec3 m = p + d * clamp(-dot(p, d), 0.0, t); heart += exp(-dot(m, m) * 34.0) * k; p += d * t; left *= pow(soak, vec3(t)); for (int i = a; i < b; i++) { float q = uWall[i].w - dot(uWall[i].xyz, p); if (q > 0.004) e = min(e, q); } wires += (1.0 - smoothstep(0.0, 0.05 + px, e)) * k;
+        vec3 o = refract(d, -n, 1.78); float through = dot(o, o) > 0.0 ? 1.0 - pow(1.0 - clamp(dot(o, n), 0.0, 1.0), 4.0) : 0.0; if (through > 0.0) in_ += sky(o) * left * through * k; d = reflect(d, n); k *= 0.62;
+      }
+      float glint = pow(max(dot(reflect(rd, N), vec3(dot(uSun1Dir, vAx), dot(uSun1Dir, vAy), dot(uSun1Dir, vAz))), 0.0), 90.0);
+      col += (in_ * 0.85 + uCol * (0.16 + 0.20 * nv) + mix(uCol, vec3(1.0), 0.28) * heart * (0.45 + 2.0 * lit) + uCol * wires * 0.42 * (0.6 + lit)) * dark * (1.0 - F) + pale * line * (0.50 + 0.75 * lit) * (0.35 + 0.65 * dark) + pale * glint * 5.0;
+      gl_FragColor = vec4(mix(col, applyAtmosphereFog(col, vWorldPos), 0.55), 1.0);      // (they are seen further than the land)
     }`;
 
   const MATS = [];                                 // shared by every map (no shader recompiles)
   class CrystalView {
     constructor(scene, gfx) {
       this.scene = scene;
-      const geos = [null,
-        new THREE.TetrahedronGeometry(1, 0), new THREE.BoxGeometry(1.3, 1.3, 1.3), new THREE.OctahedronGeometry(1, 0),
-        new THREE.DodecahedronGeometry(1, 0), new THREE.IcosahedronGeometry(1, 0), new THREE.CylinderGeometry(0.75, 0.75, 1.6, 6),
-        new THREE.ConeGeometry(0.95, 1.6, 4), star()].map((g) => { if (!g) return g; const f = g.index ? g.toNonIndexed() : g; f.computeVertexNormals(); return f; });   // flat facets
+      const shapes = [null, new THREE.TetrahedronGeometry(1.08, 0), new THREE.BoxGeometry(1.25, 1.25, 1.25), new THREE.OctahedronGeometry(1.05, 0), new THREE.DodecahedronGeometry(1, 0), new THREE.IcosahedronGeometry(1, 0),
+        lathe([[0, -1.15], [0.60, -0.55], [0.60, 0.55], [0, 1.15]], 6), lathe([[0, -0.70], [0.74, -0.70], [0, 1.25]], 4), star()];
       this.meshes = [null]; this.rgb = [null];
       // per type scale (scene units): x/y half extent 0.25 cell, z half extent from the record, x 8 units a cell
       this.scale = [null];
       for (let t = 1; t <= 8; t++) {
         const rec = gfx && gfx.ships[String(48 + t - 1)];
         const hx = rec ? rec.size[0] / P24 : 0.25, hz = rec ? rec.size[2] / P24 : 0.4;
-        this.scale.push([Math.max(1.2, hx * SF.CELL * 1.1), Math.max(1.2, Math.min(hz, 0.7) * SF.CELL * 1.1)]);
+        this.scale.push([Math.max(1.2, Math.min(hx, 0.7) * SF.CELL * 1.1),      // (the star's record is five times as wide as the others: it stays the largest, but a star)
+          Math.max(1.2, Math.min(hz, 0.7) * SF.CELL * 1.1)]);
         const col = new THREE.Color(SF.CRYSTAL_COLOURS[t]); if (t === 8) col.setRGB(0.10, 0.55, 0.20);   // the dark star still has to read at dusk
         this.rgb.push([col.r, col.g, col.b]);
-        const mat = MATS[t] || (MATS[t] = new THREE.ShaderMaterial({ uniforms: SF.gfx.sharedUniforms({ uCol: { value: new THREE.Vector3(col.r, col.g, col.b) } }), vertexShader: GEM_VS, fragmentShader: SF.gfx.GLSL_COMMON + GEM_FS }));
-        const m = new THREE.InstancedMesh(geos[t], mat, MAX);
+        const { geo, walls, count } = cut(shapes[t]);
+        const mat = MATS[t] || (MATS[t] = new THREE.ShaderMaterial({ uniforms: SF.gfx.sharedUniforms({ uCol: { value: new THREE.Vector3(col.r, col.g, col.b) }, uWall: { value: walls }, uWalls: { value: count }, uKind: { value: t } }), vertexShader: GEM_VS, fragmentShader: SF.gfx.GLSL_COMMON + GEM_FS }));
+        const m = new THREE.InstancedMesh(geo, mat, MAX);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false;
         scene.add(m); this.meshes.push(m);
       }
-      // parachute: canopy + crate (invented)
-      const mb = new SF.MeshBuilder();
-      mb.setMaterial(0.95, 0.55, 0.2, 1, 0.25, 0.7, 0, 0);
-      mb.push().translate(0, 9, 0).scale(1, 0.55, 1).addSphere(5, 5, 10).pop();
-      mb.setMaterial(0.85, 0.85, 0.8, 1, 0, 0.6, 0, 0);
-      for (const [x, z] of [[-3.5, -3.5], [3.5, -3.5], [3.5, 3.5], [-3.5, 3.5]]) mb.push().translate(x * 0.5, 5.5, z * 0.5).addBox(0.15, 6, 0.15).pop();
-      mb.setMaterial(0.45, 0.36, 0.22, 1, 0.1, 0.8, 0, 0);
-      mb.push().translate(0, 1.6, 0).addBox(3.2, 3.2, 3.2).pop();
-      mb.setMaterial(1.0, 0.85, 0.2, 1, 2.0, 0.3, 0, 0);
-      mb.push().translate(0, 3.35, 0).addBox(1.0, 0.25, 1.0).pop();
-      this.chute = new THREE.InstancedMesh(mb.toGeometry(1).opaque, MATS[0] || (MATS[0] = SF.gfx.modelMaterial()), 8);
+      this.chute = new THREE.InstancedMesh(SF.supplyChute().toGeometry(1).opaque, MATS[0] || (MATS[0] = SF.gfx.modelMaterial({ emissive: [1.1, 1.0, 0.9] })), 8);
       this.chute.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.chute.count = 0; this.chute.frustumCulled = false;
       SF.gfx.castShadow(this.chute);
       scene.add(this.chute);
@@ -79,6 +101,8 @@
     update(ships, alpha, refX, refY, time, fx) {
       const n = this._n; n.fill(0);
       let nc = 0;
+      // T-051 (CLASSIC and MODERN): half as big again, bigger still from far away, and it blinks before it goes
+      const X = SF.crystalOptions || {}, easy = !!X.easyCrystals, long = !!X.longCrystals;
       for (const o of ships.items) {
         if (!o.alive) continue;
         const a = o.born ? 0 : alpha;
@@ -89,20 +113,23 @@
           // spin: x_rot around the vertical axis (even types one way, odd the other), plus a slow invented tumble
           const yaw = SF.rotToRad((o.pxr + SF.rotDelta((o.xr - o.pxr) & RL) * a) & RL);
           this._q.setFromEuler(this._e.set(0.35 * Math.sin(time * 1.7 + t), yaw, 0));
-          const sc = this.scale[t], fade = o.shields < 16 ? Math.max(0.15, o.shields / 16) : 1;   // invented fade-out
+          const dist = Math.hypot(this._p.x - SF.sx(refX), this._p.z - SF.sz(refY)), sc = this.scale[t], far = easy ? 1.5 * Math.min(2.2, Math.max(1, dist / (26 * SF.CELL))) : 1;
+          let fade = o.shields < 16 && !long ? Math.max(0.15, o.shields / 16) : 1;                 // invented fade-out
+          if (long && o.shields < SF.CRYSTAL_BLINK) { const left = o.shields / SF.CRYSTAL_BLINK; fade = Math.sin(time * (26 - 14 * left)) > -0.1 ? 1 : 0.3; if (o.shields < 4) fade *= o.shields / 4; }
+          fade *= far;
           this._p.y += sc[1] * 0.5;
           this._m.compose(this._p, this._q, this._s.set(sc[0] * fade, sc[1] * fade, sc[0] * fade));
           mesh.setMatrixAt(n[t]++, this._m);
-          if (fx) {                                    // halo, a light on the ground, a few sparkles
-            const c = this.rgb[t], p = this._p, k = fade * (0.85 + 0.15 * Math.sin(time * 5 + p.x));
-            fx.add(p.x, p.y, p.z, { s0: sc[0] * 6.5, life: 1e-4, c: [c[0] * 1.5 * k, c[1] * 1.5 * k, c[2] * 1.5 * k], type: 2, seed: 0 }); fx.glow(p.x, p.y, p.z, 20, c[0] + 0.05, c[1] + 0.05, c[2] + 0.05, 0.9 * k);
+          if (fx) {                                    // halo, a light on the ground, a few sparkles. Close by the halo makes way for the stone itself
+            const c = this.rgb[t], p = this._p, k = fade / far * (0.85 + 0.15 * Math.sin(time * 5 + p.x)) * (easy ? 1.25 : 1), n1 = Math.min(1, dist / 150), h = 0.22 + 0.98 * n1;
+            fx.add(p.x, p.y, p.z, { s0: sc[0] * (2.6 + 3.4 * n1) * far, life: 1e-4, c: [c[0] * 1.35 * k * h, c[1] * 1.35 * k * h, c[2] * 1.35 * k * h], type: 2, seed: 0 }); fx.glow(p.x, p.y, p.z, 20, c[0] + 0.05, c[1] + 0.05, c[2] + 0.05, 0.9 * k);
             if (Math.random() < 0.10) fx.add(p.x + (Math.random() - 0.5) * 3, p.y + (Math.random() - 0.5) * 3, p.z + (Math.random() - 0.5) * 3, { v: [0, 1.2, 0], s0: 0.9, s1: 0.2, life: 0.6, c: [c[0] * 4 + 0.6, c[1] * 4 + 0.6, c[2] * 4 + 0.6], type: 3 });
           }
         } else if (o.kind === 'parachute' && nc < 8) {
           this._pos(o, a, refX, refY, this._p);
-          this._q.setFromEuler(this._e.set(0, SF.rotToRad(o.xr), 0));
+          this._q.setFromEuler(this._e.set(0.06 * Math.sin(time * 1.3 + nc), SF.rotToRad(o.xr), 0.07 * Math.sin(time * 1.1 + nc * 2)));      // (it swings a little)
           this._m.compose(this._p, this._q, this._s.set(1, 1, 1));
-          this.chute.setMatrixAt(nc++, this._m);
+          this.chute.setMatrixAt(nc++, this._m); if (fx) { const b = Math.pow(0.5 + 0.5 * Math.sin(time * 5.2), 6); fx.add(this._p.x, this._p.y + 3.7, this._p.z, { s0: 2.5 + 3 * b, life: 1e-4, c: [2.4 * b, 1.6 * b, 0.4 * b], type: 2, seed: 0 }); fx.glow(this._p.x, this._p.y + 4, this._p.z, 16, 1.0, 0.75, 0.3, 0.3 + 1.0 * b); }
         }
       }
       for (let t = 1; t <= 8; t++) { const m = this.meshes[t]; m.count = n[t]; m.instanceMatrix.needsUpdate = true; }
@@ -115,4 +142,14 @@
     }
   }
   SF.CrystalView = CrystalView;
+
+  // the supplies on their parachute (invented): twelve gores, orange and white, a hole on top, lines, a chest in its straps with a lamp. Units: scene units, the chest stands on 0
+  SF.supplyChute = function () {
+    const mb = new SF.MeshBuilder(), k = SF.kit(mb, { look: { base: 'friend' }, seed: 9, age: 0.3 }), N = 12, R = [[0.7, 12.4], [2.4, 12.1], [3.9, 11.2], [4.9, 9.8], [5.1, 8.8]], ORANGE = [0.93, 0.42, 0.07], WHITE = [0.86, 0.85, 0.80];
+    const at = (i, j, d) => { const a = i / N * 2 * Math.PI, puff = i % 1 ? 1.055 : 1, r = R[j][0] * puff - (d || 0); return [Math.cos(a) * r, R[j][1] - (d || 0) - (j === R.length - 1 && i % 1 ? 0.35 : 0), Math.sin(a) * r]; };
+    for (let i = 0; i < N; i++) for (const [u, v] of [[i, i + 0.5], [i + 0.5, i + 1]]) for (let j = 0; j + 1 < R.length; j++) { k.mat(i & 1 ? WHITE : ORANGE, j === 3 ? 0.94 : 1); k._q(at(v, j + 1), at(u, j + 1), at(u, j), at(v, j)); k.mat(i & 1 ? WHITE : ORANGE, 0.42); k._q(at(u, j + 1, 0.05), at(v, j + 1, 0.05), at(v, j, 0.05), at(u, j, 0.05)); }
+    for (let i = 0; i < N; i += k.lod ? 2 : 1) { const p = at(i, R.length - 1), s = Math.sign; k.tube(p, [s(p[0]) * 0.55, 4.6, s(p[2]) * 0.55], 0.030, 0.030, 4, [0.75, 0.74, 0.70], false); } k.tube([0, 4.7, 0], [0, 4.45, 0], 0.85, 0.85, 8, 'iron'); for (const [x, z] of [[-1.4, -1.4], [1.4, -1.4], [1.4, 1.4], [-1.4, 1.4]]) k.tube([x * 0.5, 4.5, z * 0.5], [x, 3.25, z], 0.05, 0.05, 5, 'rubber');
+    k.block(-1.6, 0.15, -1.6, 1.6, 3.2, 1.6, { size: 1.6, trim: 0.22, mat: 'hull2', trimMat: 'dark' }); for (const s of [-0.75, 0.75]) { k.slab(s - 0.14, 0.05, -1.72, s + 0.14, 3.32, 1.72, 0.03, 'line'); } k.slab(-1.72, 1.45, -1.72, 1.72, 1.75, 1.72, 0.03, 'dark'); for (const [f, p] of [['+z', [0, 0, 1.72]], ['-z', [0, 0, -1.72]], ['+x', [1.72, 0, 0]], ['-x', [-1.72, 0, 0]]]) k.on(p, f, () => { k.mat([0.90, 0.88, 0.80]); k._q([-0.55, 1.95, 0.02], [0.55, 1.95, 0.02], [0.55, 2.95, 0.02], [-0.55, 2.95, 0.02]); k.mat(ORANGE); k._q([-0.12, 2.05, 0.04], [0.12, 2.05, 0.04], [0.12, 2.85, 0.04], [-0.12, 2.85, 0.04]); k._q([-0.42, 2.33, 0.04], [0.42, 2.33, 0.04], [0.42, 2.57, 0.04], [-0.42, 2.57, 0.04]); });
+    k.beacon(0, 3.3, 0, 'amber'); return mb;
+  };
 })(window);

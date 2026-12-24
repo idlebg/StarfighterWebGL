@@ -1,0 +1,136 @@
+{
+ "format": {
+  "purpose": "Whole missions, from the start to their end, as the original flies them (tools/space_sim.py --make-fixtures). Written from the C/asm and the original data, checked against the original's machine code (tools/arm_referee.py missions), not against any JS. Replayed by tests/space_test.js.",
+  "how to replay": "1. a new game of the mission, every option off, with the player's performance block `perf` (engine, control, shields, 13 weapons); a mission with a special setup brings its own. References to dead entries of the ships list read whoever has the place now (game.raw). 2. row 0 = after control_startmission and the update_frame before the loop. 3. per frame: the inputs of the frame, update_frame, status_updatestatus, draw_frame (the camera sets can_see), compare. The last frame is the one that ends the main loop.",
+  "inputs": "zlib + base64 of JSON: rows [frame, op, ...], applied in order before that frame. [\"pose\", x_pos, y_pos, z_pos, x_rot, y_rot, z_rot, x_dir, y_dir, speed]; [\"stick\", x, y, z, thrust] = these control values, persists; [\"keys\", mask] = the digital pad (1 right, 2 left, 4 up, 8 down, 16 thrust), persists; [\"fire\", weapon id or null], persists; [\"shields\", n]; [\"ammo\", i, n] = weapons[i] of the block flown; [\"pods\", n]; [\"target\", i or null] = the lock on entry i of the ships list; [\"lock\", grid ref] = the lock on a ground object; [\"view\", \"chase\" or \"cockpit\"]; [\"hit\", i, n] = the shields of entry i become n; [\"move\", i, x, y, z] = entry i is there; [\"order\", \"normal\", \"aggressive\", \"defensive\", \"regroup\" or \"attack\"] = the menu's order.",
+  "checks": "base64 of u16 (little endian): for every frame 0..frames the low half of a CRC-32 for each of `groups`. The CRC runs over the group's int32 words, little endian: state = [s1, s2, draws, status, status_count, status_decrement, score, lives, defence_timer, mission_timer, destroyed, enemy_aircount, enemy_groundcount, flags allgrounddead, allshipdead, defendland, waitingtodock, friendly_fire, formation_mode, formation[1..7] (keys), docked.status, docked.counter, status.docked (key), scanner_bust, hits_allowed, laser_counter, missile_counter, pod_counter, then bonus_fnv's 16 words of combat_*.json]; ships = ships_fnv's rows of combat_*.json (all entries), then the rows of the mission's fighters_*.json files (`fighter_words`: one per small ship, big ship, satellite, vehicle; the words that nothing reads for the last three are 0, as in its sparse files); shots = [beam_on, beam_xb, beam_yb], the rows of lasers, smokes, pieces, explosions; player = player_fnv's words of combat_*.json, flight_*.json's words, the keys of target, target2, target3, can_see, the camera's x, y, z, viewed (in the battle D/1: flight_*.json's words, the camera's x, y, z, type 0 chase, 1 cockpit, 2 tracking, 3 flyby, the key of its ship, side, instance); maps = CRC-32 over the height, poly and collision map. Keys: 0 none, a grid ref below 16384, 1048576 the player, 1048577 + i entry i of the ships list, 1048831 a place that is free.",
+  "status": "0 zoom-in, 1 continue, 2 mission completed, 3 crashed, 4 game over wait, 5 game over, 6 mission completed wait (SF_Status.h)."
+ },
+ "mission": "T/3",
+ "map": "ACADEMY2_TRNING",
+ "groups": [
+  "state",
+  "ships",
+  "shots",
+  "player",
+  "maps"
+ ],
+ "flights": {
+  "base": {
+   "doc": "everything that has to die dies, then home",
+   "perf": [
+    5,
+    5,
+    7,
+    7,
+    50,
+    50,
+    5,
+    200,
+    20,
+    20,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "inputs": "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",
+   "story": [
+    [
+     33,
+     1,
+     3,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     649,
+     1,
+     3,
+     0,
+     1,
+     0,
+     0
+    ],
+    [
+     715,
+     1,
+     3,
+     0,
+     1,
+     1,
+     0
+    ],
+    [
+     716,
+     6,
+     3,
+     0,
+     1,
+     1,
+     0
+    ],
+    [
+     732,
+     6,
+     3,
+     0,
+     1,
+     3,
+     0
+    ],
+    [
+     781,
+     2,
+     3,
+     0,
+     1,
+     3,
+     0
+    ]
+   ],
+   "frames": 781,
+   "checks": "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",
+   "ending": {
+    "status": 2,
+    "score": 14025,
+    "lives": 3,
+    "enemies_shot": 1,
+    "ground_objects": 30
+   },
+   "most_ships": 23,
+   "coverage": {
+    "all_done_now_dock": 1,
+    "atg_launched": 27,
+    "big_ship_shots": 5,
+    "camera_docked": 67,
+    "camera_turn_limited": 119,
+    "completed_by_docking": 1,
+    "crystals_adder": 1,
+    "crystals_ship": 3,
+    "crystals_static": 25,
+    "docking_no_ram": 67,
+    "docking_state_1": 17,
+    "docking_state_3": 49,
+    "fighter_deaths": 1,
+    "flight_path_ends": 1,
+    "ground_award_0": 11,
+    "ground_award_5": 1,
+    "gun_laser_static_hits": 2,
+    "gun_lasers": 62,
+    "in_the_bay_of_type_33": 67,
+    "max_ships": 23,
+    "mega_blasts": 22,
+    "missile_static_hits": 22,
+    "player_laser_static_hits": 61,
+    "ram_static": 1,
+    "sam_launches": 1,
+    "ship_sections": 4
+   }
+  }
+ }
+}

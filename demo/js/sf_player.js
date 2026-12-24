@@ -14,6 +14,20 @@
   const DAMAGE_HILL_BOUNCE_BIT = 1 << 8;
   SF.DAMAGE = DAMAGE;
   SF.DAMAGE_NAMES = ['none', 'slight', 'medium', 'bad', 'very bad'];
+  // invented (gameplay options flight feel): each defaults to false (exact 1995 integer ship_control)
+  SF.flightOptions = SF.flightOptions || {
+    fineControl: false,   // continuous double-precision aim rotation + sub-unit angle accumulators (eliminates 0.8 deg snap & <26 stick deadzone)
+    agileTurn: false,     // higher high-speed turn floor (608 vs 320), gentler speed-turn falloff, smoothed low-control turn floor (speed & drag unchanged)
+    highGrip: false,      // travel vector closes 7/8 of nose delta per tick (7x less sideslip; speed & climb gravity unchanged)
+    softBounce: false,    // fixes quirk #8 rebound steering lock-out counter (7-22 frames vs 29-240; ground-hit damage stays original)
+    steadyNose: false,    // quirk #10: no nose drop when a damage wobble reads in front of the cosine table (sf_fixed.js); in no
+                          // preset: the page has it on in every preset, as it always flew (docs/07 quirk 10)
+  };
+  // invented (agileTurn): the control level the turn rates use. The original multiplies by 1 + level / 8, so a new game
+  // (level 0) turns slowest; agileTurn starts at the original's level 2 and spreads the 7 awards evenly up to its level
+  // 7. (gameplay options had max(2, level): the first two awards then changed nothing.) ship_control and the mouse both use it
+  SF.controlLevel = function (level, agile) { return agile ? 2 + level * 5 / 7 : level; };
+  const ROT_RAD = (Math.PI * 2) / (1 << 20), RAD_ROT = (1 << 20) / (Math.PI * 2);
 
   // ---------------------------------------------------------------------------------------------
   // Update_Frame.c, digital joypad path (configuration.control_method == 0). Keys are read once per tick.
@@ -25,31 +39,43 @@
     }
     reset() { this.x = 0; this.y = 0; this.thrust = 0; }       // shields <= 0: x, y, thrust cleared (z is not)
     update(input) {
-      const k = (a, b) => input.isDown(a) || (b && input.isDown(b));
+      const k = (action) => SF.keyDown(action, input);          // which keys: SF.FLIGHT_KEYS, sf_keys.js
       // engine key: +256 a frame up to 1024, else decays (x - x/4 - 128)
-      if (k('ShiftLeft', 'ShiftRight') || this.thrustLock) {
+      if (k('thrust') || this.thrustLock) {
         this.thrust += 256; if (this.thrust > 1024) this.thrust = 1024;
       } else {
         this.thrust -= this.thrust >> 2; this.thrust -= 128; if (this.thrust < 0) this.thrust = 0;
       }
+      if (SF.controlOptions && SF.controlOptions.proStickPad) {
+        // Update_Frame.c:405-425 proportional pro_stick slew (+-160/frame stick, clean zero snap; engine thrust uses classic ramp above)
+        const wantX = (k('rollLeft') ? 1024 : 0) + (k('rollRight') ? -1024 : 0);
+        const wantY = (k('pitchUp') ? 1024 : 0) + (k('pitchDown') ? -1024 : 0);
+        const wantZ = (k('rudderLeft') ? 1024 : 0) + (k('rudderRight') ? -1024 : 0);
+        this.x = SF.clamp(this.x + SF.clamp(wantX - this.x, -160, 160), -1024, 1024);
+        this.y = SF.clamp(this.y + SF.clamp(wantY - this.y, -160, 160), -1024, 1024);
+        this.z = SF.clamp(this.z + SF.clamp(wantZ - this.z, -160, 160), -1024, 1024);
+        this.brake = k('brake');
+        this.fire = k('ecm') ? 7 : k('fire') ? this.weapon : k('laser') ? 0 : null;
+        return;
+      }
       // ControlRight lowers x_control (right = negative); pushing against the current roll recentres faster
-      if (k('ArrowRight', 'KeyD')) { if (this.x > 0) { this.x -= 64; this.x -= this.x >> 1; } else { this.x -= 64; this.x += this.x >> 2; } }
-      if (k('ArrowLeft', 'KeyA')) { if (this.x < 0) { this.x += 64; this.x -= this.x >> 1; } else { this.x += 64; this.x += this.x >> 2; } }
+      if (k('rollRight')) { if (this.x > 0) { this.x -= 64; this.x -= this.x >> 1; } else { this.x -= 64; this.x += this.x >> 2; } }
+      if (k('rollLeft')) { if (this.x < 0) { this.x += 64; this.x -= this.x >> 1; } else { this.x += 64; this.x += this.x >> 2; } }
       // ControlUp lowers y_control = nose down (FLIGHT_FLIP off)
-      if (k('ArrowUp', 'KeyW')) { if (this.y > 0) { this.y -= 64; this.y -= this.y >> 1; } else { this.y -= 64; this.y += this.y >> 2; } }
-      if (k('ArrowDown', 'KeyS')) { if (this.y < 0) { this.y += 64; this.y -= this.y >> 1; } else { this.y += 64; this.y += this.y >> 2; } }
+      if (k('pitchDown')) { if (this.y > 0) { this.y -= 64; this.y -= this.y >> 1; } else { this.y -= 64; this.y += this.y >> 2; } }
+      if (k('pitchUp')) { if (this.y < 0) { this.y += 64; this.y -= this.y >> 1; } else { this.y += 64; this.y += this.y >> 2; } }
       // invented: rudder on Q/E. The joypad never sets players_z_control (only the auto-centre touches it);
       // same ramp as the roll axis. Positive z_control = nose to the left.
-      if (k('KeyE')) { if (this.z > 0) { this.z -= 64; this.z -= this.z >> 1; } else { this.z -= 64; this.z += this.z >> 2; } }
-      if (k('KeyQ')) { if (this.z < 0) { this.z += 64; this.z -= this.z >> 1; } else { this.z += 64; this.z += this.z >> 2; } }
+      if (k('rudderRight')) { if (this.z > 0) { this.z -= 64; this.z -= this.z >> 1; } else { this.z -= 64; this.z += this.z >> 2; } }
+      if (k('rudderLeft')) { if (this.z < 0) { this.z += 64; this.z -= this.z >> 1; } else { this.z += 64; this.z += this.z >> 2; } }
       // auto centre, then limit to +-1024
       this.x -= this.x >> 3; this.y -= this.y >> 3; this.z -= this.z >> 3;
       this.x = SF.clamp(this.x, -1024, 1024); this.y = SF.clamp(this.y, -1024, 1024); this.z = SF.clamp(this.z, -1024, 1024);
-      this.brake = k('ControlLeft', 'ControlRight');            // invented
+      this.brake = k('brake');                                  // invented
       // fire: Space = selected weapon (status.weapon), F = laser always (invented key). Held = fire every frame
       // the delay allows, like the pad's fire button.
       // invented key B = the original's separate ECM button (FLIGHT_FIRE_ECM: fire_request = WEAPON_ECM, checked last)
-      this.fire = k('KeyB') ? 7 : k('Space') ? this.weapon : k('KeyF') ? 0 : null;
+      this.fire = k('ecm') ? 7 : k('fire') ? this.weapon : k('laser') ? 0 : null;
     }
   }
   SF.PlayerControls = PlayerControls;
@@ -96,6 +122,7 @@
       this.counter = 0;                                  // fire delay (ship->counter)
       this.fire_request = SF.WEAPON ? SF.WEAPON.NOTHING : 255;
       this.last_fire_request = 255;                      // copied from fire_request by war_updatemissionships
+      this._fxr = 0; this._fyr = 0; this._fzr = 0;       // invented: sub-unit 20-bit angle residuals for fineControl
       this.savePrev();
     }
     get maxShields() { return this.perf.shields << 5; }
@@ -114,6 +141,8 @@
     tick(ctrl) {
       this.savePrev();
       // Update_Frame.c copies the pad state into the ship each frame (FLIGHT_FLIP inverts y)
+      const inList = !this.game || !this.game.proxy.suspended;
+      if (this.god && inList && this.shields < this.maxShields) this.shields = this.maxShields;
       if (this.shields > 0) {
         this.x_control = ctrl.x; this.y_control = ctrl.invertPitch ? -ctrl.y : ctrl.y;
         this.z_control = ctrl.z; this.thrust_control = ctrl.thrust;
@@ -134,7 +163,7 @@
       }
     }
 
-    // ---- ship_control (Ship_Control.c ~183-480), player path, planet maps ----
+    // ---- ship_control (Ship_Control.c ~183-480), player path; in space (world.space) no gravity, no ground, no ceiling ----
     shipControl(ctrl) {
       const RL = SF.ROT_LIMIT, sinT = SF.sinT, cosT = SF.cosT, w0 = this.world;
       // Check ship collisions: if (ship->what_hit_me != 0) small_ship_collision(ship) (crystals, parachutes, M5: more)
@@ -143,11 +172,16 @@
       // docked, update_docking moves it and nothing else of ship_control runs
       if (this.dockHook && this.dockHook()) { this.fire_request = 255; this.last_fire_request = 255; return; }
       if (this.damage !== DAMAGE.NOTHING) this.smallShipDamaged();
+      const FO = SF.flightOptions;
+      const agile = !!(FO && FO.agileTurn), fine = !!(FO && FO.fineControl);
+      const grip = !!(FO && FO.highGrip), softB = !!(FO && FO.softBounce);
 
       // speed based control rate: the faster you go the slower you turn
-      let t = 1024 - (this.speed >> 2);
-      if (t < 320) t = 320;
-      const c = this.perf.control;
+      let t = agile ? (1024 - (this.speed >> 3)) : (1024 - (this.speed >> 2));
+      const minTurn = agile ? 608 : 320;
+      if (t < minTurn) t = minTurn;
+      const c = SF.controlLevel(this.perf.control, agile);
+      const turnScale = t;
       const xc = ((this.x_control + ((this.x_control * c) >> 3)) * t) >> 11;
       const yc = ((this.y_control + ((this.y_control * c) >> 3)) * t) >> 11;
       const zc = ((this.z_control + ((this.z_control * c) >> 3)) * t) >> 11;
@@ -156,7 +190,7 @@
       t = Math.abs(this.x_control) + Math.abs(this.y_control) + Math.abs(this.z_control);
       this.speed -= (this.speed >> 7) + ((this.speed * t) >> 16);
       // gravity on speed (not in space)
-      this.speed -= sinT(this.y_dir >> 10) >> 8;
+      if (!w0.space) this.speed -= sinT(this.y_dir >> 10) >> 8;
       // minimum speed: settles back to 256
       if (this.speed < 256) {
         this.speed -= this.speed >> 3; this.speed += 64;
@@ -165,24 +199,67 @@
       // invented: air brake (Ctrl) — drag towards the minimum speed
       if (ctrl && ctrl.brake && this.speed > 256) this.speed -= Math.max(16, this.speed >> 4);
 
-      // rotate the aim node (x = rudder, y = ahead, z = pitch) by the ship, then point the nose at it
-      const node = SF.rotateNode(zc << 10, 1 << 22, yc << 10, this.x_rot, this.y_rot, this.z_rot, this._n || (this._n = [0, 0, 0]));
-      const tgt = SF.targetFinder(node[0], node[1], node[2], this._t || (this._t = [0, 0]));
-      // when the heading flips over the top/bottom the roll must follow: roll += dHeading * sin(pitch)
-      t = SF.rotDelta(this.x_rot - tgt[0]) >> 2;
-      this.z_rot = (this.z_rot + ((sinT(this.y_rot >> 10) * t) >> 10)) & RL;
-      this.x_rot = tgt[0];
-      this.y_rot = tgt[1];
-      // bank-to-turn: heading -= sin(roll) * cos(pitch)
-      this.x_rot = (this.x_rot - ((sinT(this.z_rot >> 10) * cosT(this.y_rot >> 10)) >> 12)) & RL;
-      // roll from the stick plus the hit jolt (z_roller), which decays by 1/4 a frame
-      this.z_rot = (this.z_roller + this.z_rot + (xc << 6)) & RL;
-      this.z_roller -= this.z_roller >> 2;
+      if (fine) {
+        // Continuous double-precision equivalent of rotateNode + targetFinder + bank-to-turn with fractional accumulators
+        const mult = (1 + c * 0.125) * (turnScale / 2048);
+        const xcf = this.x_control * mult, ycf = this.y_control * mult, zcf = this.z_control * mult;
+        let xrC = this.x_rot + (this._fxr || 0), yrC = this.y_rot + (this._fyr || 0), zrC = this.z_rot + (this._fzr || 0);
+        const hr = xrC * ROT_RAD, pr = yrC * ROT_RAD, rr = zrC * ROT_RAD;
+        const ch = Math.cos(hr), sh = Math.sin(hr), cp = Math.cos(pr), sp = Math.sin(pr), cr = Math.cos(rr), sr = Math.sin(rr);
+        const vx = zcf * 0.25, vy = 1024.0, vz = ycf * 0.25;
+        const vx1 = vx * cr + vz * sr, vz1 = -vx * sr + vz * cr;
+        const vy2 = vy * cp - vz1 * sp, vz2 = vy * sp + vz1 * cp;
+        const nx = vx1 * ch - vy2 * sh, ny = -(vx1 * sh + vy2 * ch), nz = vz2;
+        let tgtX = Math.atan2(-nx, -ny) * RAD_ROT;
+        if (tgtX < 0) tgtX += SF.ROT;
+        let tgtY = Math.atan2(nz, Math.hypot(nx, ny)) * RAD_ROT;
+        if (tgtY < 0) tgtY += SF.ROT;
+        let dh = xrC - tgtX;
+        if (dh > 512 * 1024) dh -= SF.ROT; else if (dh < -512 * 1024) dh += SF.ROT;
+        zrC += sp * (dh * 0.25) * 4.0;
+        const prNew = tgtY * ROT_RAD, zrMid = zrC * ROT_RAD;
+        xrC = tgtX - Math.sin(zrMid) * Math.cos(prNew) * 4096.0;
+        yrC = tgtY;
+        zrC = zrC + this.z_roller + xcf * 64.0;
+        this.z_roller -= this.z_roller >> 2;
+        const wrapRot = (v) => ((v % SF.ROT) + SF.ROT) % SF.ROT;
+        xrC = wrapRot(xrC); yrC = wrapRot(yrC); zrC = wrapRot(zrC);
+        const xi = Math.round(xrC), yi = Math.round(yrC), zi = Math.round(zrC);
+        this.x_rot = xi & RL; this.y_rot = yi & RL; this.z_rot = zi & RL;
+        this._fxr = xrC - xi; this._fyr = yrC - yi; this._fzr = zrC - zi;
+      } else {
+        // rotate the aim node (x = rudder, y = ahead, z = pitch) by the ship, then point the nose at it
+        const node = SF.rotateNode(zc << 10, 1 << 22, yc << 10, this.x_rot, this.y_rot, this.z_rot, this._n || (this._n = [0, 0, 0]));
+        const tgt = SF.targetFinder(node[0], node[1], node[2], this._t || (this._t = [0, 0]));
+        // when the heading flips over the top/bottom the roll must follow: roll += dHeading * sin(pitch)
+        t = SF.rotDelta(this.x_rot - tgt[0]) >> 2;
+        this.z_rot = (this.z_rot + ((sinT(this.y_rot >> 10) * t) >> 10)) & RL;
+        this.x_rot = tgt[0];
+        this.y_rot = tgt[1];
+        // bank-to-turn: heading -= sin(roll) * cos(pitch)
+        this.x_rot = (this.x_rot - ((sinT(this.z_rot >> 10) * cosT(this.y_rot >> 10)) >> 12)) & RL;
+        // roll from the stick plus the hit jolt (z_roller), which decays by 1/4 a frame
+        this.z_rot = (this.z_roller + this.z_rot + (xc << 6)) & RL;
+        this.z_roller -= this.z_roller >> 2;
+      }
 
       if ((this.damage & DAMAGE_HILL_BOUNCE_BIT) !== DAMAGE_HILL_BOUNCE_BIT) {
-        // direction of travel follows the nose by half the difference a frame
-        t = SF.rotDelta(this.x_dir - this.x_rot); this.x_dir = (this.x_dir - (t >> 1)) & RL;
-        t = SF.rotDelta(this.y_dir - this.y_rot); this.y_dir = (this.y_dir - (t >> 1)) & RL;
+        // direction of travel follows the nose by half (or 7/8 with highGrip) the difference a frame
+        if (grip) {
+          t = SF.rotDelta(this.x_dir - this.x_rot); this.x_dir = (this.x_dir - (t - (t >> 3))) & RL;
+          t = SF.rotDelta(this.y_dir - this.y_rot); this.y_dir = (this.y_dir - (t - (t >> 3))) & RL;
+        } else {
+          t = SF.rotDelta(this.x_dir - this.x_rot); this.x_dir = (this.x_dir - (t >> 1)) & RL;
+          t = SF.rotDelta(this.y_dir - this.y_rot); this.y_dir = (this.y_dir - (t >> 1)) & RL;
+        }
+      } else if (softB) {
+        // softBounce: in the short rebound window the nose swings out along the bounce by a quarter a tick (the original: a
+        // sixteenth) and the direction follows the nose by an eighth, so the stick already steers. (gameplay options let the
+        // direction follow a nose that still pointed into the hill: twice the original's hits in one crash)
+        t = SF.rotDelta(this.x_dir - this.x_rot);
+        this.x_dir = (this.x_dir - (t >> 3)) & RL; this.x_rot = (this.x_rot + (t >> 2)) & RL;
+        t = SF.rotDelta(this.y_dir - this.y_rot);
+        this.y_dir = (this.y_dir - (t >> 3)) & RL; this.y_rot = (this.y_rot + (t >> 2)) & RL;
       } else {
         // just bounced off a hill: direction barely follows the nose, the nose drifts towards the direction
         t = SF.rotDelta(this.x_dir - this.x_rot);
@@ -196,27 +273,48 @@
       this.y = SF.wrap(this.y + this.y_vel / P24);
       this.z += this.z_vel / P24;
 
-      this.checkShippyCollision();
+      if (!w0.space) this.checkShippyCollision(); else if (this.z >= 128 || this.z < -128) this.z -= 256 * Math.floor((this.z + 128) / 256);      // (z_pos is an int32)
       // check_collision against ground objects n' ground (Ship_Control.c ~410): ramming. Damage |speed| >> 3 to
       // both the object's hit counter and the shields, speed and velocity reversed, the ship taken back 2 steps.
-      // (The hills branch cannot fire for the player: check_shippy_collision already lifted it.)
+      // (The hills branch is rare for the player: check_shippy_collision has just lifted it 1/64 cell, but the dent it
+      // then makes can raise the sampled ground above that: docs/07 quirk 6. 4 times in the 600,000 oracle frames.)
       if (w0.objectHit) {
-        const cc = w0.checkCollision(SF.toFixed24(this.x), SF.toFixed24(this.y), Math.round(this.z * P24));
+        const sxp = SF.toFixed24(this.x), syp = SF.toFixed24(this.y), szp = Math.round(this.z * P24);
+        let cc = w0.checkCollision(sxp, syp, szp);
+        // invented (gameplay options fittedHitbox): probe nose and left/right wingtips against static object boxes so wings clip buildings
+        if (cc === 0 && SF.combatOptions && SF.combatOptions.fittedHitbox) {
+          const k = SF.combatOptions.hitboxScale || 1;
+          const noseY = Math.round(0.187 * P24 * k), wingX = Math.round(0.166 * P24 * k), wingY = Math.round(-0.047 * P24 * k);
+          const probes = [[0, noseY, 0], [wingX, wingY, 0], [-wingX, wingY, 0]];
+          const pn = this._pn || (this._pn = [0, 0, 0]);
+          for (let pi = 0; pi < 3; pi++) {
+            const pr = probes[pi];
+            SF.rotateNode(pr[0], pr[1], pr[2], this.x_rot, this.y_rot, this.z_rot, pn);
+            const pcc = w0.checkCollision((sxp + pn[0]) >>> 0, (syp + pn[1]) >>> 0, (szp + pn[2]) | 0);
+            if (pcc > 0 && pcc !== this.who_owns_me) { cc = pcc; break; }
+          }
+        }
         if (cc !== 0 && cc !== this.who_owns_me) {
           let t = this.speed >> 3; if (t < 0) t = -t;
           if (cc > 0) { if (w0.staticExplode) w0.staticExplode(cc, t); }
-          else w0.dentGround(this.x, this.y, t);
-          this.shields -= t;
-          if (t > 16 && (SF.rng.next() & 3) === 0) SF.downgradeShip(this, (t - 16) >> 4);
+          else w0.dig(this.x, this.y, t);
+          let pDmg = t;
+          if (cc > 0 && SF.playerDamage) pDmg = SF.playerDamage(this, pDmg, true);
+          if (this.god) {
+            if (this.shields < this.maxShields) this.shields = this.maxShields;
+          } else {
+            this.shields -= pDmg;
+            if (pDmg > 16 && (SF.rng.next() & 3) === 0) SF.downgradeShip(this, (pDmg - 16) >> 4);
+          }
           this.speed = -this.speed;
           this.x_vel = -this.x_vel; this.y_vel = -this.y_vel; this.z_vel = -this.z_vel;
           this.x = SF.wrap(this.x + 2 * this.x_vel / P24); this.y = SF.wrap(this.y + 2 * this.y_vel / P24); this.z += 2 * this.z_vel / P24;
-          this.events.push({ type: 'thud' }); this.events.push({ type: 'ram', damage: t, grid: cc });
+          this.events.push({ type: 'thud' }); this.events.push({ type: 'ram', damage: this.god ? 0 : pDmg, impact: t, grid: cc });
         }
       }
 
       // max height limit: above 100 cells the nose is pushed down, hard clamp at 124
-      if (this.z > 100) {
+      if (this.z > 100 && !w0.space) {
         if (this.z > 124) this.z = 124;
         this.y_rot = (this.y_rot - 8192) & RL;
       }
@@ -256,6 +354,13 @@
     }
 
     calcVelocity() {
+      if (SF.flightOptions && SF.flightOptions.fineControl) {
+        const hr = this.x_dir * ROT_RAD, pr = this.y_dir * ROT_RAD, cp = Math.cos(pr);
+        this.x_vel = -Math.round(Math.sin(hr) * cp * 4096 * this.speed);
+        this.y_vel = -Math.round(Math.cos(hr) * cp * 4096 * this.speed);
+        this.z_vel = Math.round(Math.sin(pr) * 4096 * this.speed);
+        return;
+      }
       const s = SF.sinT, c = SF.cosT, xd = this.x_dir >> 10, yd = this.y_dir >> 10;
       // 4096 speed = 1 cell per frame
       this.x_vel = -(((s(xd) * c(yd)) >> 12) * this.speed);
@@ -276,16 +381,22 @@
       let ht = w.findHeight(hx, hy) * P21;
       ht = Math.floor((ht - ground) / 1024);                          // >> 10
       // reflect the climb angle off the slope angle
-      const newRot = ((SF.findRotation(-ht, 1 << 13) << 1) - this.y_dir) & RL;
+      const slopeRot = SF.findRotation(-ht, 1 << 13);
+      const newRot = ((slopeRot << 1) - this.y_dir) & RL;
       const rotTemp = (newRot - this.y_dir) & RL;
       this.y_dir = newRot;
       let damage = (-(SF.cosT(rotTemp >> 10) - 4096) * this.speed) >> 14;
       if (damage < 0) damage = -damage;
-      this.shields -= damage;
-      if (damage > 16 && (SF.rng.next() & 3) === 0) SF.downgradeShip(this, (damage - 16) >> 4);
+      if (this.god) {
+        if (this.shields < this.maxShields) this.shields = this.maxShields;
+      } else {
+        this.shields -= damage;
+        if (damage > 16 && (SF.rng.next() & 3) === 0) SF.downgradeShip(this, (damage - 16) >> 4);
+      }
       const depth = 1 + (damage >> 6);
-      if (w.dentGround) w.dentGround(this.x, this.y, depth);           // M2 ports dent_ground
-      this.events.push({ type: 'dent', depth, damage });
+      if (w.dig) w.dig(this.x, this.y, depth);
+      // damage: what the shields lost (0 in god mode); impact: how hard the hit was, for the picture and the sound
+      this.events.push({ type: 'dent', depth, damage: this.god ? 0 : damage, impact: damage });
       const level = 1 + (damage >> 7);
       const st = level >= DAMAGE.VERY_BAD ? DAMAGE.VERY_BAD : level;
       this.damage = DAMAGE_HILL_BOUNCE_BIT + st;
@@ -301,8 +412,11 @@
     smallShipDamaged() {
       const rng = SF.rng;
       this.damage_counter -= 1;
-      const half = (c) => (this.damage_counter >> 1) === (c >> 1);   // original "half value" test: only true at the
-      switch (this.damage & 127) {                                   // very start, so the rebound bit stays (docs/07)
+      const softB = !!(SF.flightOptions && SF.flightOptions.softBounce);
+      // original "half value" test: only true at the very start, so the rebound bit stays (docs/07 #8);
+      // softBounce clears the rebound bit after the first quarter of the counter (~7..22 frames instead of 29..240)
+      const half = (c) => softB ? (this.damage_counter <= ((c * 3) >> 2)) : ((this.damage_counter >> 1) === (c >> 1));
+      switch (this.damage & 127) {
         case DAMAGE.SLIGHT:
           this.wobble(1 + (rng.next() & 1));
           if (this.damage_counter <= 0) { this.damage = DAMAGE.NOTHING; this.damage_counter = 0; }
@@ -381,6 +495,7 @@
   const DG_TEXT = ['LASER', 'ATG', 'ATA', 'MEGABOMB', 'BEAM LASER', 'MULTI MISSILE', 'MINES', 'SHIELDS', 'ENGINE', 'CONTROL', 'ECM'];
   const DG_WEAPON = [0, 1, 2, 3, 4, 5, 6, 0];         // damage_variables[i][0] for i <= 7 (WEAPON_* ids)
   SF.downgradeShip = function (ship, rating) {
+    if (ship && ship.god) return;                      // invented: god mode blocks all stat and weapon downgrades
     const rng = SF.rng, P = ship.normalPerf || ship.perf, idx = rng.value(10);   // player_performance, also during the megaship
     const get = () => idx <= 7 ? P.weapons[DG_WEAPON[idx]] : idx === 8 ? P.shields : idx === 9 ? P.engine : P.control;
     const set = (v) => { if (idx <= 7) P.weapons[DG_WEAPON[idx]] = v; else if (idx === 8) P.shields = v; else if (idx === 9) P.engine = v; else P.control = v; };

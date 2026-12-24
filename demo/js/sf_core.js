@@ -16,7 +16,7 @@
   SF.TICK_MS = 1000 / SF.TICK_HZ;
 
   // ---- Scene scale ----
-  SF.CELL = 8;           // invented: three.js units per height cell. 8 = 1 unit per height step = Antigravity units (docs/ANTIGRAVITY_ANALYSIS.md)
+  SF.CELL = 8;           // invented: three.js units per height cell. 8 = 1 unit per height step = Antigravity units (demo/assets/CREDITS.md)
 
   // ---- Wrap helpers (positions are float height-cell units, 0..256) ----
   SF.wrap = function (v) { return ((v % 256) + 256) % 256; };
@@ -37,6 +37,75 @@
   SF.PLAYER_REF = 1 << 20;
   // true until the first game of the page is built: zeroed globals that only power-on sets (sf_crystals.js)
   SF.powerOn = true;
+  SF.uiOptions = Object.assign({ showMe: false, hitDirection: false, pullUpWarn: false, firingMarkers: false, targetInfo: false, impactPipper: false, newHud: false, killCam: false }, SF.uiOptions);
+  SF.assistOptions = Object.assign({ autoLevel: false }, SF.assistOptions);
+  SF.controlOptions = Object.assign({ predictiveMouse: false, proStickPad: false }, SF.controlOptions);
+  SF.lockOptions = Object.assign({ stickyLock: false }, SF.lockOptions);
+  SF.steerOptions = Object.assign({ smoothSteer: false, easyTurn: false, softMouse: false, steerSoft: 50 }, SF.steerOptions);
+  SF.hangarOptions = Object.assign({ keepShip: false, crystalXp: false }, SF.hangarOptions);
+  SF.aimOptions = Object.assign({ leadMark: false, softAim: false, autoLaser: false }, SF.aimOptions);                    // sf_aim.js
+  SF.aidOptions = Object.assign({ failHelp: false, dockHelp: false }, SF.aidOptions);                    // sf_aid.js, sf_docking.js
+  SF.wingOptions = Object.assign({ ownOrders: false, wingSense: false, wingSpeed: false, wingCare: false }, SF.wingOptions);      // sf_orders.js
+  SF.spaceOptions = Object.assign({ spaceLevel: false, holdFormation: false }, SF.spaceOptions);         // sf_space.js, sf_steer.js
+  SF.groundOptions = Object.assign({ seenGround: false }, SF.groundOptions);                             // sf_world.js
+  // Three ways to play. ORIGINAL is everything off: the 3DO game, frame by frame (the oracle tests fly it). CLASSIC is the same
+  // game with calmer steering and crystals that can be caught, and a ship that grows. MODERN adds the help and the fairer hits.
+  SF.GAMEPLAY_PRESETS = {
+    original: {
+      sweptHits: false, fittedHitbox: false, playerDamageScale: 1, shieldRegenScale: 1, fixSurvivalBug: false, missileGuidance: false,
+      seenHits: false, softRams: false, safeStart: false, weakShields: false,
+      fineControl: false, agileTurn: false, highGrip: false, softBounce: false, seaTakeoff: false,
+      autoLevel: false,
+      predictiveMouse: false, proStickPad: false, stickyLock: false,
+      hitDirection: false, pullUpWarn: false, firingMarkers: false, targetInfo: false, impactPipper: false,
+      smoothSteer: false, easyTurn: false, softMouse: false, longCrystals: false, easyCrystals: false, crystalXp: false, keepShip: false,
+      leadMark: false, softAim: false, autoLaser: false, failHelp: false, dockHelp: false, ownOrders: false, wingSense: false, wingSpeed: false, wingCare: false,
+      spaceLevel: false, holdFormation: false, newHud: false, killCam: false, seenGround: false,
+    },
+  };
+  const all = SF.GAMEPLAY_PRESETS.original;
+  SF.GAMEPLAY_PRESETS.classic = Object.assign({}, all, { fineControl: true, smoothSteer: true, softMouse: true, longCrystals: true, easyCrystals: true, crystalXp: true, keepShip: true,
+    ownOrders: true, spaceLevel: true, holdFormation: true, newHud: true, killCam: true, seenGround: true });
+  SF.GAMEPLAY_PRESETS.modern = Object.assign({}, SF.GAMEPLAY_PRESETS.classic, {
+    sweptHits: true, fittedHitbox: true, playerDamageScale: 0.5, shieldRegenScale: 2, fixSurvivalBug: true, missileGuidance: true,
+    seenHits: true, softRams: true, safeStart: true, weakShields: true,
+    agileTurn: true, highGrip: true, softBounce: true, seaTakeoff: true,
+    autoLevel: true,
+    predictiveMouse: true, proStickPad: true, stickyLock: true,
+    hitDirection: true, pullUpWarn: true, firingMarkers: true, targetInfo: true, impactPipper: true,
+    easyTurn: true,
+    leadMark: true, softAim: true, autoLaser: true, failHelp: true, dockHelp: true, wingSense: true, wingSpeed: true, wingCare: true,
+  });
+  // which object of the simulation reads a switch
+  SF.SWITCH_HOME = {
+    combatOptions: ['sweptHits', 'fittedHitbox', 'playerDamageScale', 'shieldRegenScale', 'fixSurvivalBug', 'missileGuidance', 'seaTakeoff', 'seenHits', 'softRams', 'safeStart', 'weakShields'],
+    flightOptions: ['fineControl', 'agileTurn', 'highGrip', 'softBounce'], assistOptions: ['autoLevel'], controlOptions: ['predictiveMouse', 'proStickPad'], lockOptions: ['stickyLock'],
+    uiOptions: ['hitDirection', 'pullUpWarn', 'firingMarkers', 'targetInfo', 'impactPipper', 'newHud', 'killCam'],
+    aimOptions: ['leadMark', 'softAim', 'autoLaser'], aidOptions: ['failHelp', 'dockHelp'], wingOptions: ['ownOrders', 'wingSense', 'wingSpeed', 'wingCare'], spaceOptions: ['spaceLevel', 'holdFormation'], groundOptions: ['seenGround'],
+    steerOptions: ['smoothSteer', 'easyTurn', 'softMouse'], crystalOptions: ['longCrystals', 'easyCrystals'], hangarOptions: ['crystalXp', 'keepShip'],
+  };
+  // a set of switches -> the simulation. FINE STEERING is part of the smooth steering: without it the ship turns in steps
+  SF.applySwitches = function (o) {
+    for (const home in SF.SWITCH_HOME) if (SF[home]) for (const k of SF.SWITCH_HOME[home]) if (o[k] !== undefined) SF[home][k] = o[k];
+    if (SF.flightOptions && (o.smoothSteer || o.softMouse)) SF.flightOptions.fineControl = true;
+  };
+  SF.applyGameplayPreset = function (mode) {
+    const P = SF.GAMEPLAY_PRESETS[Object.prototype.hasOwnProperty.call(SF.GAMEPLAY_PRESETS, mode) ? mode : 'original'];
+    SF.applySwitches(P); return P;
+  };
+
+  // the preset a set of page options amounts to: a name only while every switch agrees with it
+  SF.detectGameplayPreset = function (opts) {
+    for (const m of ['modern', 'classic', 'original']) { const P = SF.GAMEPLAY_PRESETS[m]; if (Object.keys(P).every((k) => opts[k] === P[k])) return m; }
+    return 'custom';
+  };
+  // options read back from the browser: a preset saved by an older version gets today's switches, a hand-made mix keeps
+  // its own and is named by them
+  SF.syncGameplayPreset = function (opts) {
+    const P = Object.prototype.hasOwnProperty.call(SF.GAMEPLAY_PRESETS, opts.gameplay) ? SF.GAMEPLAY_PRESETS[opts.gameplay] : null;
+    if (P) Object.assign(opts, P); else opts.gameplay = SF.detectGameplayPreset(opts);
+    return opts;
+  };
 
   // ---- Map -> three.js axes ----
   // The original world is right-handed: x east, y north, z up (Ship_Control.c: heading 0 flies to -y;
@@ -150,6 +219,29 @@
     return new Uint8Array(Buffer.from(s, 'base64'));
   };
 
+  // ---- parts of the page (invented): a module that takes part in the page's work puts itself here, and sf_main.js calls its hooks at fixed
+  // places, so a new thing needs no new lines there. Every hook is optional. An error is printed once and the game goes on.
+  //   boot(app)                      the page is built, there is no map yet
+  //   map(app, game, o)              a map was built with a new game (also the menu's backdrop: o.quiet); shaders are compiled right after it
+  //   start(app) / stop(app)         a flight begins (app.session) / it ended or was left
+  //   end(app, res)                  a mission is won or lost, the debrief comes next: res may get more fields
+  //   steer(app, ctrl)               25 Hz, after the devices and the steering, before the simulation's step
+  //   tick(app)                      25 Hz, after the step and the lock pass, before this tick's events are drawn and heard
+  //   view(app, camera, dt, real)    (seconds; real = by the wall clock) the rendered camera is set; a part may move it (returns { x, y }: map cells next to which all is drawn)
+  //   frame(app, camera, dt)         right before the picture is drawn
+  //   data(app, d, camera, dt)       adds to what the HUD gets (uiData)
+  //   keys: { id(app, e) }           what a key of sf_keys.js does           pad(app, id)   a gamepad button of SF.PAD_BUTTONS went down
+  SF.parts = [];
+  SF.addPart = (p) => { SF.parts.push(p); return p; };
+  SF.callParts = function (hook, a, b, c, d) {
+    let out;
+    for (const p of SF.parts) if (p[hook]) {
+      try { const r = p[hook](a, b, c, d); if (r !== undefined) out = r; } catch (e) { const k = p.id + ' ' + hook; if (!SF.partErrors[k]) { SF.partErrors[k] = String(e && e.stack || e); console.error('part ' + k + ': ' + SF.partErrors[k]); } }
+    }
+    return out;
+  };
+  SF.partErrors = Object.create(null);
+
   // ---- Fixed-tick loop with render interpolation ----
   // tick(): advances game logic by one 25 Hz frame.  render(alpha, frameMs): alpha in [0,1) between
   // the previous and current tick states.
@@ -159,6 +251,7 @@
       this.acc = 0; this.last = 0; this.running = false; this.ticks = 0;
       this.maxCatchUp = 8;     // invented: drop time instead of spiralling after a stall
       this.fps = 0; this._fpsT = 0; this._fpsN = 0;
+      this.rate = 1;           // invented: how fast the page's clock runs (the kill camera). A step stays a step: only the time between them grows
       this._frame = this._frame.bind(this);
     }
     start() {
@@ -172,15 +265,16 @@
       requestAnimationFrame(this._frame);        // schedule first: an exception below must not stop the loop
       let dt = now - this.last; this.last = now;
       if (dt > 250) dt = 250;
+      const real = dt; dt *= this.rate;
       this.acc += dt;
       let n = 0;
       while (this.acc >= SF.TICK_MS && n < this.maxCatchUp) {
         this.tick(); this.ticks++; this.acc -= SF.TICK_MS; n++;
       }
       if (n === this.maxCatchUp) this.acc = 0;
-      this._fpsN++; this._fpsT += dt;
+      this._fpsN++; this._fpsT += real;
       if (this._fpsT >= 500) { this.fps = this._fpsN * 1000 / this._fpsT; this._fpsN = 0; this._fpsT = 0; }
-      this.render(this.acc / SF.TICK_MS, dt);
+      this.render(this.acc / SF.TICK_MS, dt, real);
     }
   }
   SF.Loop = Loop;
@@ -209,4 +303,21 @@
     takeMouse() { const d = [this.mouseDX, this.mouseDY]; this.mouseDX = 0; this.mouseDY = 0; return d; }
   }
   SF.Input = Input;
+
+  // ---- the keys of flight and the buttons of a gamepad, by action (invented: the original has the 3DO pad). sf_keys.js
+  // (SF.keymap) builds on them, prints them and lets the player change them; without that file (node tests) they are used as
+  // they stand. Brake was Ctrl, but dive is W and Ctrl + W closes the browser tab: X on the page, Ctrl only without a page
+  SF.FLIGHT_KEYS = {
+    pitchDown: ['KeyW', 'ArrowUp'], pitchUp: ['KeyS', 'ArrowDown'], rollLeft: ['KeyA', 'ArrowLeft'], rollRight: ['KeyD', 'ArrowRight'],
+    rudderLeft: ['KeyQ'], rudderRight: ['KeyE'], thrust: ['ShiftLeft', 'ShiftRight'], brake: ['KeyX', 'ControlLeft', 'ControlRight'],
+    fire: ['Space'], laser: ['KeyF'], ecm: ['KeyB'],
+  };
+  SF.PAD_BUTTONS = { thrust: [7], brake: [6], fire: [0, 5], laser: [2], ecm: [1], nextWeapon: [3], camera: [4], map: [8], pause: [9], cycleTarget: [10], eyes: [11],
+    orderMine: [12], orderRegroup: [13], orderMe: [14], orderAttack: [15] };   // standard mapping
+  SF.keysOf = function (id) { return SF.keymap ? SF.keymap.keys(id) : SF.FLIGHT_KEYS[id] || []; };
+  SF.keyDown = function (id, input) {
+    if (SF.keymap) return SF.keymap.down(id, input);
+    for (const c of SF.FLIGHT_KEYS[id]) if (input.isDown(c)) return true;
+    return false;
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -266,3 +266,33 @@ window.SF_MAP_INDEX = [
   "folderGraphics": "WARRIOR"
  }
 ];
+window.SF_SPACE_MAPS = [
+ {
+  "name": "BLANK_BLNKBLNK",
+  "planet": "BLANK",
+  "variant": "BLNKBLNK",
+  "graphics": "SPACE",
+  "folderGraphics": "SPACE"
+ },
+ {
+  "name": "BLANK_H_09BLNK",
+  "planet": "BLANK",
+  "variant": "H_09BLNK",
+  "graphics": "SPACE",
+  "folderGraphics": "SPACE"
+ },
+ {
+  "name": "BLANK_M_04BLNK",
+  "planet": "BLANK",
+  "variant": "M_04BLNK",
+  "graphics": "SPACE",
+  "folderGraphics": "SPACE"
+ },
+ {
+  "name": "SPACE_BLANK",
+  "planet": "SPACE",
+  "variant": "BLANK",
+  "graphics": "SPACE",
+  "folderGraphics": "SPACE"
+ }
+];

@@ -1,96 +1,53 @@
-// sf_weapon_view.js — draws the M5 weapon entries of the ships list (sf_weapons.js Arsenal): ATG / ATA missiles,
-// SAMs, mega bombs, mines and wing pods. Positions and orientations are the sim's (interpolated between ticks); the
-// looks are invented (the original plots its own models from the ships records 96..101): the Antigravity missile
-// for missiles (white: the player's, red-tipped dark: SAMs), a finned black bomb, a spiked mine, and a small copy of
-// the fighter for the pods. Sizes follow the records (missile 0.47 cells long, pod like a small fighter).
+// sf_weapon_view.js — draws the weapons that fly (sf_weapons.js Arsenal): ATG and ATA missiles, the missiles of the sites, mega bombs, mines and wing pods. Places and
+// attitudes are the simulation's, between two ticks; the models are those that hang under the player's wings (sf_ship_parts.js; the original plots models of its own from the
+// ships records 96 .. 101). What the player lets go starts where it hung (SF.shipView.left), slides off its rail and takes the simulation's way in the first half second;
+// then its motor lights. It has the size it had on the wing while it is near and grows with the distance up to the size of the original's record (0.47 cells for a missile,
+// longer than the ship itself), so that it covers the same piece of the picture and can still be seen far away.
+// Whose it is one sees from any side: ours burn blue-white and leave a pale thread, theirs burn orange and drag dark smoke. invented look.
 (function (root) {
   'use strict';
-  const SF = root.SF;
-  const P24 = 16777216, MAX = 64;
-
-  function instanced(geo, mat, n, scene) {
-    const m = new THREE.InstancedMesh(geo, mat, n);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false;
-    SF.gfx.castShadow(m);
-    scene.add(m);
-    return m;
-  }
+  const SF = root.SF, P24 = 16777216, MAX = 64, PT = SF.shipParts, SLIDE = 12, LIGHT = 3;      // ticks until a missile is on its way; until its motor burns
+  // key, how many, how much larger than on the wing (scene units of the record / of the model), length of the tail behind its middle (model units)
+  const KINDS = { missile: ['atg', MAX, 7.5, 1.06], ata: ['ata', MAX, 7.5, 1.02], sam: ['sam', MAX, 8.4, 1.06], foe: ['foe', MAX, 7.0, 1.06], bomb: ['bomb', 16, 9.0, 0.80], mine: ['mine', 32, 15.0, 0], pod: ['pod', 4, 1, 2.62] };
 
   class WeaponView {
     constructor(scene) {
-      this.scene = scene;
-      const missile = SF.shipModels.buildMissileMesh().toGeometry(1).opaque;
-      this.missile = instanced(missile, SF.gfx.modelMaterial(), MAX, scene);
-      // SAM: same body, a fatter olive body with a red nose and two sets of fins (invented)
-      const ms = new SF.MeshBuilder();
-      ms.setMaterial(0.24, 0.26, 0.20, 1, 0, 0.5, 0, 3); ms.push().addCylinder(0.36, 0.36, 3.0, 12, 'Z').pop();
-      ms.setMaterial(0.62, 0.10, 0.08, 1, 0, 0.45, 0, 0); ms.push().translate(0, 0, -1.95).addCylinder(0.02, 0.36, 0.9, 12, 'Z').pop(); ms.push().translate(0, 0, -0.6).addCylinder(0.37, 0.37, 0.16, 12, 'Z').pop();
-      ms.setMaterial(0.30, 0.31, 0.30, 1, 0, 0.5, 0, 3); for (const z of [-0.2, 1.2]) { const w = z > 0 ? 1.9 : 1.3; ms.push().translate(0, 0, z).addBox(w, 0.07, 0.55).pop(); ms.push().translate(0, 0, z).addBox(0.07, w, 0.55).pop(); }
-      this.sam = instanced(ms.toGeometry(1).opaque, SF.gfx.modelMaterial(), MAX, scene);
-      this._a = new THREE.Vector3();
-      // mega bomb: fat finned body (invented)
-      const mb = new SF.MeshBuilder();
-      mb.setMaterial(0.12, 0.12, 0.13, 1, 0, 0.45, 0.4, 0);
-      mb.push().addCylinder(0.62, 0.62, 2.4, 12, 'Z').pop();
-      mb.push().translate(0, 0, -1.2).addSphere(0.62, 8, 10).pop();
-      mb.setMaterial(0.95, 0.75, 0.15, 1, 0.4, 0.4, 0, 0);
-      mb.push().translate(0, 0, 0.2).addCylinder(0.64, 0.64, 0.18, 12, 'Z').pop();
-      mb.setMaterial(0.2, 0.2, 0.22, 1, 0, 0.5, 0.3, 0);
-      mb.push().translate(0, 0, 1.35).addBox(1.7, 0.08, 0.6).pop();
-      mb.push().translate(0, 0, 1.35).addBox(0.08, 1.7, 0.6).pop();
-      this.bomb = instanced(mb.toGeometry(1).opaque, SF.gfx.modelMaterial(), 16, scene);
-      // mine: a ball with spikes, glowing core (invented)
-      const mm = new SF.MeshBuilder();
-      mm.setMaterial(0.25, 0.22, 0.2, 1, 0, 0.6, 0.5, 0);
-      mm.push().addSphere(0.7, 8, 10).pop();
-      mm.setMaterial(1.0, 0.25, 0.1, 1, 2.2, 0.3, 0, 0);
-      for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-        mm.push().translate(x * 0.85, y * 0.85, z * 0.85).addBox(0.22, 0.22, 0.22).pop();
-      }
-      this.mine = instanced(mm.toGeometry(1).opaque, SF.gfx.modelMaterial(), 32, scene);
-      // wing pod: the fighter at half size (invented)
-      const pod = SF.shipModels.buildFighterMesh().toGeometry(SF.SHIP_MODEL_SCALE() * 0.55);
-      this.pod = instanced(pod.opaque, SF.gfx.modelMaterial(), 4, scene);
-      this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ');
-      this._p = new THREE.Vector3(); this._s = new THREE.Vector3();
+      this.scene = scene; this.mat = SF.gfx.modelMaterial({ emissive: [1.15, 1.05, 0.95] }); if (SF.shipSkin) SF.shipSkin.material(this.mat, true); this.lod = -1;
+      for (const k in KINDS) { const m = this[k] = new THREE.InstancedMesh(new THREE.BufferGeometry(), this.mat, KINDS[k][1]); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.name = 'weapon:' + k; SF.gfx.castShadow(m); scene.add(m); }
+      this.level(); this._a = new THREE.Vector3(); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._r = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(); this._v = new THREE.Vector3(); this.seed = new WeakMap(); this._n = { missile: 0, ata: 0, sam: 0, foe: 0, bomb: 0, mine: 0, pod: 0 }; this.fire = null; if (SF.CraftFire && SF.gfx.fxScene) { this.fire = new SF.CraftFire(); SF.gfx.fxScene.add(this.fire.mesh); }
+    }
+    level() { const lod = SF.gfx.quality && SF.gfx.quality.models > 1 ? 0 : 1, gilt = !!(SF.shipMega && SF.shipMega.gilt); if (gilt !== this.gilt) { this.gilt = gilt; this.pod.geometry = PT.geometry(gilt ? 'podGilt' : 'pod', lod); } if (lod === this.lod) return; this.lod = lod; for (const k in KINDS) this[k].geometry = PT.geometry(k === 'pod' && gilt ? 'podGilt' : KINDS[k][0], lod); }      // (the pods wear the colours of the ship they follow)
+    // from the wing to its own way: k 0 .. 1, or -1: not one of those that hung there
+    slide(e, alpha, p, q) {
+      const L = SF.shipView && SF.shipView.left.get(e), app = SF.app, g = app && app.game; if (!L || !g) return -1; const t = Math.max(0, g.ticks - L.tick + alpha); if (t >= SLIDE) return -1; const sm = app.shipMesh, s = sm.userData.scale; let k = t / SLIDE; k = k * k * (3 - 2 * k);
+      const v = this._v.set(L.at[0] * s, (L.at[1] - 0.05 * t) * s, L.at[2] * s); v.multiplyScalar(sm.scale.x || 1).applyQuaternion(sm.quaternion).add(sm.position); v.x += p.x - v.x > 1024 ? 2048 : p.x - v.x < -1024 ? -2048 : 0; v.z += p.z - v.z > 1024 ? 2048 : p.z - v.z < -1024 ? -2048 : 0;
+      p.lerp(v, 1 - k); this._r.copy(sm.quaternion); q.slerp(this._r, 1 - k); return t;
     }
     update(ships, alpha, refX, refY, time, fx) {
-      const n = { missile: 0, sam: 0, bomb: 0, mine: 0, pod: 0 }, m = this._m, p = this._p, WT = SF.WEAPON_TYPE;
+      this.level(); const n = this._n, m = this._m, p = this._p, q = this._q, WT = SF.WEAPON_TYPE, G = SF.SHIP_MODEL_SCALE(), cx = fx ? fx.cx : 0, cy = fx ? fx.cy : 0, cz = fx ? fx.cz : 0; for (const k in n) n[k] = 0; const Q = SF.gfx.quality || {}, fire = fx && this.fire && Q.models ? this.fire : null; if (fire) { const A = SF.gfx.U.uAmbUp.value; fire.begin(fx.tex, 1 - Math.min(1, (0.30 * A.x + 0.59 * A.y + 0.11 * A.z) / 0.20)); } else if (this.fire) this.fire.n = 0;      // close by the motor burns as the fighters' do
       for (const e of ships.items) {
         if (!e.alive || (e.kind !== 'weapon' && e.kind !== 'pod')) continue;
-        const a = e.born ? 0 : alpha;
-        const ix = (e.px + ((e.x - e.px) | 0) * a) / P24, iy = (e.py + ((e.y - e.py) | 0) * a) / P24, iz = (e.pz + (e.z - e.pz) * a) / P24;
+        const a = e.born ? 0 : alpha, ix = (e.px + ((e.x - e.px) | 0) * a) / P24, iy = (e.py + ((e.y - e.py) | 0) * a) / P24, iz = (e.pz + (e.z - e.pz) * a) / P24;
         p.set(SF.sx(SF.unwrapNear(ix, refX)), SF.sy(iz), SF.sz(SF.unwrapNear(iy, refY)));
-        // heading h -> yaw -h, pitch -> x, roll -> z (as SF.applyPose)
-        this._q.setFromEuler(this._e.set(SF.rotToRad(e.yr), -SF.rotToRad(e.xr), SF.rotToRad(e.zr)));
-        let mesh, k, s = 1.15;
-        switch (e.type) {
-          case WT.SAM_TO_AIR: mesh = this.sam; k = 'sam'; break;
-          case WT.MEGA_BOMB: mesh = this.bomb; k = 'bomb'; s = 1.1; break;
-          case WT.MINE: mesh = this.mine; k = 'mine'; s = 1.0 + 0.08 * Math.sin(time * 9); break;
-          case WT.WING_POD: mesh = this.pod; k = 'pod'; s = this.podScale || 1; break;
-          default: mesh = this.missile; k = 'missile';
-        }
-        if (n[k] >= mesh.instanceMatrix.count) continue;
-        m.compose(p, this._q, this._s.set(s, s, s));
-        mesh.setMatrixAt(n[k]++, m);
-        if (!fx) continue;
-        const b = (d) => this._a.set(0, 0, d * s).applyMatrix4(m);           // point on the long axis, tail = +Z
-        if (k === 'missile' || k === 'sam') {
-          const q = b(1.4), x = q.x, y = q.y, z = q.z, r = b(k === 'sam' ? 5.2 : 4.2); fx.spawnBeam(x, y, z, r.x, r.y, r.z, k === 'sam' ? 1.25 : 0.95, 1.0, 0.42, 0.10, 1e-4, 1.1, 3);
-          fx.glow(x, y, z, 24, 1.0, 0.5, 0.18, 1.5); if (Math.random() < 0.8) fx.spawnTrail(r.x, r.y, r.z, k === 'sam' ? 1.25 : 0.9);
-        } else if (k === 'mine') { const g = Math.pow(0.5 + 0.5 * Math.sin(time * 9 + e.x), 4); fx.add(p.x, p.y, p.z, { s0: 4 + 3 * g, life: 1e-4, c: [2.2 * g + 0.3, 0.18 * g, 0.06 * g], type: 2, seed: 0 }); fx.glow(p.x, p.y, p.z, 22, 1, 0.12, 0.05, 1.4 * g); }
-        else if (k === 'bomb') { const g = Math.sin(time * 22) > 0.3 ? 1 : 0.15; fx.add(p.x, p.y, p.z, { s0: 4.5, life: 1e-4, c: [1.5 * g, 0.7 * g, 0.1], type: 2, seed: 0 }); if (Math.random() < 0.5) fx.spawnTrail(p.x, p.y, p.z, 0.8); }
-        else if (k === 'pod') { const h = SF.SHIP_MODEL_SCALE() * 0.55; for (const i of [-1.18, 1.18]) { const q = this._a.set(i * h, 0.06 * h, 2.9 * h).applyMatrix4(m), x = q.x, y = q.y, z = q.z, r = this._a.set(i * h, 0.06 * h, 7.5 * h).applyMatrix4(m); fx.spawnBeam(x, y, z, r.x, r.y, r.z, 1.35 * h * s, 0.35, 0.65, 1.0, 1e-4, 1.0, 3); } }
+        q.setFromEuler(this._e.set(SF.rotToRad(e.yr), -SF.rotToRad(e.xr), SF.rotToRad(e.zr)));      // heading h -> yaw -h, pitch -> x, roll -> z (as SF.applyPose)
+        const own = e.owner, mine = !!(own && typeof own === 'object' && own.isPlayer), friend = mine || !!(own && typeof own === 'object' && own.sdb && own.sdb.side === 1);
+        const k = e.type === WT.SAM_TO_AIR ? 'sam' : !friend && (e.type === WT.AIR_TO_AIR || e.type === WT.AIR_TO_GROUND) ? 'foe' : e.type === WT.MEGA_BOMB ? 'bomb' : e.type === WT.MINE ? 'mine' : e.type === WT.WING_POD ? 'pod' : e.type === WT.AIR_TO_AIR ? 'ata' : 'missile', K = KINDS[k], mesh = this[k]; if (n[k] >= K[1]) continue;
+        const t = mine && k !== 'pod' ? this.slide(e, a, p, q) : -1; let s = K[2]; if (k === 'pod') s = this.podScale || 1; else if (mine && fx) { let d = (Math.hypot(p.x - cx, p.y - cy, p.z - cz) - 5) / 58; d = Math.max(0, Math.min(1, d)); s = 1 + (s - 1) * d * d * (3 - 2 * d); }
+        if (k === 'mine') { let u = this.seed.get(e); if (u === undefined) this.seed.set(e, u = Math.random() * 6); q.multiply(this._r.setFromEuler(this._e.set(time * 0.9 + u, time * 1.3 + u * 3, 0))); s *= 1 + 0.05 * Math.sin(time * 9); }
+        m.compose(p, q, this._s.set(s, s, s)); mesh.setMatrixAt(n[k]++, m); if (!fx) continue; const g = G * s, tail = (d) => this._a.set(0, 0, (K[3] + d) * G).applyMatrix4(m);      // a point on the long axis, d behind the tail
+        if (k === 'missile' || k === 'ata' || k === 'sam' || k === 'foe') {
+          if (t >= 0 && t < LIGHT) continue; const ours = friend, F = ours ? [0.42, 0.62, 1.0] : [1.0, 0.36, 0.06], big = k === 'sam' ? 1.3 : 1, w = s / K[2], kick = t >= 0 ? 1.6 : 1, o = tail(0), x = o.x, y = o.y, z = o.z, r = tail((ours ? 1.5 : 2.0) * kick * (0.9 + 0.2 * Math.random())), d = Math.hypot(x - cx, y - cy, z - cz);
+          if (!(fire && d < 150 && fire.put(m, 0, 0, (K[3] - 0.03) * G, (k === 'ata' ? 0.055 : 0.085) * G, (ours ? 15 : 17) * kick * (0.94 + 0.12 * Math.random()), 0.8, ours ? 0.75 : 0.95, ours ? 1 : 0))) fx.spawnBeam(x, y, z, r.x, r.y, r.z, (ours ? 0.36 : 0.50) * g, F[0], F[1], F[2], 1e-4, ours ? 0.9 : 1.15, 3); fx.glow(x, y, z, 8 + 18 * big * w, F[0], F[1], F[2], 0.7 + 0.9 * w);
+          fx.add(x, y, z, { s0: Math.max((ours ? 0.9 : 1.6) * g * (fire && d < 150 ? 0.45 : 1), d * (ours ? 0.017 : 0.028)), life: 1e-4, c: ours ? [0.8, 1.2, 2.2] : [2.8, 0.75, 0.12], type: 2, seed: 0 });      // a lamp of a few pixels at any distance
+          fx.trail(e, x, y, z, ours ? { w0: 0.16, w1: 1.15, life: 2.2, c: [0.62, 0.66, 0.78], a: 0.72, hot: 0.55, cool: 0.10, step: 2.2, must: 1 } : { w0: 0.24 * big, w1: 1.75 * big, life: 3.0, c: [0.20, 0.165, 0.155], a: 0.88, hot: 1.0, cool: 0.22, step: 2.2, must: 1 });
+        } else if (k === 'mine') { const b = Math.pow(0.5 + 0.5 * Math.sin(time * 9 + e.x), 4); fx.add(p.x, p.y, p.z, { s0: (1.05 + 0.8 * b) * g, life: 1e-4, c: [2.2 * b + 0.3, 0.18 * b, 0.06 * b], type: 2, seed: 0 }); fx.glow(p.x, p.y, p.z, 6 + 16 * s / K[2], 1, 0.12, 0.05, 1.4 * b); }
+        else if (k === 'bomb') { const b = Math.sin(time * 22) > 0.3 ? 1 : 0.15, o = tail(0.02); fx.add(o.x, o.y, o.z, { s0: 1.5 * g, life: 1e-4, c: [1.9 * b, 0.42 * b, 0.10], type: 2, seed: 0 }); if (t < 0 && Math.random() < 0.5) fx.spawnTrail(o.x, o.y, o.z, 0.8 * s / K[2]); }
+        else { const o = tail(0), x = o.x, y = o.y, z = o.z, r = tail(2.4 + 0.3 * Math.random()); fx.spawnBeam(x, y, z, r.x, r.y, r.z, 1.05 * g, 0.42, 0.55, 1.0, 1e-4, 0.75, 3); }
       }
-      for (const k of Object.keys(n)) { const mesh = this[k]; mesh.count = n[k]; mesh.instanceMatrix.needsUpdate = true; }
+      if (this.fire) this.fire.end(); for (const k in n) { const mesh = this[k]; mesh.count = n[k]; mesh.instanceMatrix.needsUpdate = n[k] > 0; }
     }
-    set visible(v) { for (const k of ['missile', 'sam', 'bomb', 'mine', 'pod']) this[k].visible = v; }
-    dispose() {
-      for (const k of ['missile', 'sam', 'bomb', 'mine', 'pod']) {
-        const mesh = this[k]; this.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose();
-      }
-    }
+    set visible(v) { for (const k in KINDS) this[k].visible = v; }
+    dispose() { if (this.fire) SF.gfx.fxScene.remove(this.fire.mesh); for (const k in KINDS) { this.scene.remove(this[k]); this[k].dispose(); } this.mat.dispose(); }
   }
   SF.WeaponView = WeaponView;
 })(window);

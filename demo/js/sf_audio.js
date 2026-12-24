@@ -1,10 +1,19 @@
-// sf_audio.js — procedural Web Audio synthesizer (engine drone, laser, missile, explosion, scrape, chime).
-// from antigravity/src/audio.js, copied verbatim except SF.math.clamp -> SF.ag.clamp. Unlocks on the first
-// key/mouse gesture. Wired to our ship events in sf_main.js. All of it is invented (the original uses AIFC samples).
+// sf_audio.js — the game's sound: SF.AudioEngine, the object sf_main.js calls (unlock, toggleMute, updateEngine,
+// playLaser, playMissileLaunch, playExplosion, playScrape, playChime: names and signatures unchanged).
+// Two engines behind it (phase 4):
+//   studio   the remastered sample set (docs/audio/SOUND_CATALOG.json): SF.SoundBank + SF.Mixer + SF.AudioDirector,
+//            fed by sf_main's tick hook (app.audio.tick(app), every game event with its place) and updateEngine.
+//   classic  the procedural Web Audio synth from Antigravity, kept verbatim below (ClassicSynth).
+// Choose on the page SOUND of the options (STUDIO, SYNTH), with ?sound=studio|classic|off, or SF.sound.setMode('classic')
+// in the console (remembered in localStorage). Volumes: setVolumes({ all, effects, warnings, engine, ambience, menu }) in
+// percent; the synth has one output and knows `all` only.
+// All of it is invented: the original plays 14 AIFC samples (SF_Sound.c). Cosmetic: Math.random, never SF.rng.
 (function (SF) {
   'use strict';
 
-  class AudioEngine {
+  // ---------------------------------------------------------------------------------------------- classic synth
+  // from antigravity/src/audio.js, copied verbatim except SF.math.clamp -> SF.ag.clamp (unchanged since M1.5)
+  class ClassicSynth {
     constructor() {
       this.ctx = null;
       this.master = null;
@@ -228,5 +237,136 @@
     }
   }
 
+
+  // ---------------------------------------------------------------------------------------------- the switch
+  const MODES = ['studio', 'classic', 'off'];
+  function storedMode() {
+    let m = '';
+    try { m = new URLSearchParams(window.location.search).get('sound') || ''; } catch (e) { /* no URL */ }
+    if (!m) { try { m = window.localStorage.getItem('sf.sound') || ''; } catch (e) { /* file:// without storage */ } }
+    return MODES.indexOf(m) >= 0 ? m : 'studio';
+  }
+
+  class AudioEngine {
+    constructor() {
+      this.mode = storedMode();
+      this.muted = false;
+      this.unlocked = false;
+      this.ctx = null; this.master = null;
+      this.classic = new ClassicSynth();
+      this.mixer = null; this.bank = null; this.director = null;
+      this.studioFailed = false;
+      this.volumeDb = -5; this.volumes = { all: 1, effects: 1, warnings: 1, engine: 1, ambience: 1, menu: 1 };      // gains
+      SF.sound = this.api();
+    }
+    get studio() { return this.mode === 'studio' && !this.studioFailed; }
+    unlock() {
+      if (this.mode === 'off') return;
+      if (!this.studio) { this.classic.unlock(); this.synthVolume(); this.unlocked = this.classic.unlocked; this.ctx = this.classic.ctx; this.master = this.classic.master; return; }
+      if (this.unlocked) { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC || !SF.SoundBank || !SF.Mixer || !SF.AudioDirector || !window.SF_SFX) { this.fallback('no Web Audio or no sound set'); return; }
+      try {
+        try { this.ctx = new AC({ latencyHint: 'interactive', sampleRate: 48000 }); } catch (e) { this.ctx = new AC(); }
+        this.bank = new SF.SoundBank(this.ctx, window.SF_SFX);
+        this.mixer = new SF.Mixer(this.ctx, this.bank, { masterDb: this.masterDb(), volumes: this.volumes });
+        this.master = this.mixer.master;
+        this.director = new SF.AudioDirector(this.mixer);
+        this.mixer.setMuted(this.muted);
+        this.unlocked = true;
+        // a set the browser cannot decode (an old Safari without Ogg Opus) falls back to the classic synth. On a slow line the sounds may still be on their way (they come
+        // last, see the end of this file): what is there plays, the rest is asked for once more when the page has everything
+        const first = () => { if (this.bank) this.bank.load('ui.move').catch(() => this.fallback('Ogg Opus decoding failed')); }; first();
+        if (document.readyState !== 'complete') window.addEventListener('load', () => { first(); if (this.director) this.director.preload(); }, { once: true });
+      } catch (e) { this.fallback(String(e && e.message || e)); }
+    }
+    fallback(why) {
+      if (this.studioFailed) return;
+      this.studioFailed = true; this.failReason = why;
+      if (this.director) this.director.stopLoops();
+      if (this.ctx && this.ctx.close && this.ctx !== this.classic.ctx) this.ctx.close().catch(() => {});
+      this.ctx = null; this.mixer = null; this.director = null; this.unlocked = false;
+      if (window.console) console.warn('[sf_audio] studio sound off (' + why + '): classic synth');
+    }
+    toggleMute() {
+      this.muted = !this.muted;
+      this.classic.muted = !this.muted; this.classic.toggleMute();          // keeps the synth's own flag in step
+      if (this.mixer) this.mixer.setMuted(this.muted);
+      return this.muted;
+    }
+    setMuted(m) { if (this.muted !== !!m) this.toggleMute(); return this.muted; }
+    masterDb() { return this.volumeDb + 20 * Math.log10(Math.max(1e-4, this.volumes.all)); }
+    // percent -> gain with a square curve, so that the steps sound even; 100 = the mix as it was made
+    setVolumes(v) {
+      for (const k in this.volumes) if (Number.isFinite(v[k])) this.volumes[k] = Math.pow(Math.max(0, Math.min(100, v[k])) / 100, 2);
+      if (this.mixer) { this.mixer.setVolume(this.masterDb()); for (const k in this.volumes) if (k !== 'all') this.mixer.setGroup(k, this.volumes[k]); }
+      this.synthVolume();
+    }
+    // the synth's output goes through one more gain of ours (its own code stays as it was)
+    synthVolume() {
+      const c = this.classic; if (!c.master || !c.ctx) return;
+      if (!c.out) { c.out = c.ctx.createGain(); c.master.disconnect(); c.master.connect(c.out); c.out.connect(c.ctx.destination); }
+      c.out.gain.value = this.volumes.all;
+    }
+    // the game tick, before sf_main drains its event lists (studio only)
+    tick(app) { if (this.studio && this.director) this.director.tick(app); }
+    // for the parts of the page: a sound by its id, once or as a loop with a name (want false = off). o as SF.Mixer.play, and cell: { x, y, z }
+    // = a place in the world (cells, height as drawn) instead of pos. Silent, and null, when muted, before the first gesture, with ?sound=classic or off
+    play(id, o) { const d = this.studio && !this.muted && this.director; return d ? d.play(id, this.placed(o)) : null; }
+    loop(name, id, want, o) { const d = this.studio && this.director; return d ? d.loop(name, id, want && !this.muted, this.placed(o || {})) : null; }
+    placed(o) {
+      if (!o || !o.cell) return o;
+      const c = o.cell, a = SF.app; return Object.assign({}, o, { pos: { x: SF.sx(SF.unwrapNear(c.x, a.refX || 128)), y: SF.sy(c.z), z: SF.sz(SF.unwrapNear(c.y, a.refY || 128)) } });
+    }
+    // a key's own answer (studio only: the classic synth had none): 'target', 'same', 'none' for U
+    cue(name) { if (this.studio && this.director && !this.muted) this.director.cue(name, SF.app); }
+    updateEngine(throttleNorm, boosting, paused) {
+      if (this.mode === 'off') return;
+      if (!this.studio) { this.classic.updateEngine(throttleNorm, boosting, paused); return; }
+      if (this.director && SF.app) this.director.frame(SF.app, throttleNorm || 0, !!boosting, !!paused);
+    }
+    playLaser(tier = 1) { if (this.studio) this.legacy('laser', tier); else if (this.mode !== 'off') this.classic.playLaser(tier); }
+    playMissileLaunch() { if (this.studio) this.legacy('missile'); else if (this.mode !== 'off') this.classic.playMissileLaunch(); }
+    playExplosion(distance, power = 1.0) { if (this.studio) this.legacy('explosion', distance, power); else if (this.mode !== 'off') this.classic.playExplosion(distance, power); }
+    playScrape() { if (this.studio) this.legacy('scrape'); else if (this.mode !== 'off') this.classic.playScrape(); }
+    playChime(high = false) { if (this.studio) this.legacy('chime', high); else if (this.mode !== 'off') this.classic.playChime(high); }
+    legacy(name, a, b) { if (this.director && !this.muted) this.director.legacy(name, a, b); }
+    // live switch (the console, the audition page)
+    setMode(m) {
+      if (MODES.indexOf(m) < 0) return this.mode;
+      try { window.localStorage.setItem('sf.sound', m); } catch (e) { /* ignore */ }
+      if (m === this.mode) return m;
+      if (this.director) this.director.stopLoops();
+      if (this.mixer) this.mixer.setMuted(true);
+      if (this.classic.unlocked && this.classic.engineGain) this.classic.engineGain.gain.setTargetAtTime(0, this.classic.ctx.currentTime, 0.05);
+      this.mode = m; this.unlocked = false;
+      if (m === 'studio' && this.mixer) { this.mixer.setMuted(this.muted); this.unlocked = true; }
+      else this.unlock();
+      return m;
+    }
+    api() {
+      const self = this;
+      return {
+        get mode() { return self.studio ? 'studio' : self.mode; },
+        setMode: (m) => self.setMode(m),
+        volume: (db) => { self.volumeDb = db; if (self.mixer) self.mixer.setVolume(self.masterDb()); return db; },
+        play: (id, o) => (self.mixer ? self.mixer.play(id, o) : null),
+        voices: () => (self.mixer ? self.mixer.count() : 0),
+        stats: () => (self.bank ? Object.assign({ mode: self.mode, failed: self.failReason || null, voices: self.mixer.count(), ready: self.bank.ids().filter((i) => self.bank.ready(i)).length, ids: self.bank.ids().length }, self.bank.stats) : { mode: self.mode, failed: self.failReason || null }),
+        engine: self,
+      };
+    }
+  }
+
+  // the first gesture in a menu never reaches sf_main's unlock (sf_frontend stops menu keys in its capture
+  // handler); this one runs first, because this file loads first
+  const early = () => { if (SF.app && SF.app.audio && SF.app.audio.unlock) SF.app.audio.unlock(); };
+  window.addEventListener('keydown', early, true);
+  window.addEventListener('pointerdown', early, true);
+
+  // the sounds are asked for last: everything else of the page is there and has begun. They write themselves into window.SF_SFX. (The one-file version has them in place, without the template.)
+  window.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('sf-late'); if (t && t.content) document.body.appendChild(t.content.cloneNode(true)); });
+
   SF.AudioEngine = AudioEngine;
+  SF.ClassicSynth = ClassicSynth;
 })(window.SF = window.SF || {});

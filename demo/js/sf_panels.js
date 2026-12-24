@@ -1,13 +1,28 @@
-// sf_panels.js — M6 panels (DOM only; the whole UI here is invented): the H drawer gets tabs (CONTROLS, DIRECTOR'S
-// CUT, HOW IT WORKS), R opens the recipe book, Y refills (debug), and the map selector lists the maps with the
-// mission that uses them (demo/data/missions.js), Earth maps first. The director's-cut switches are the options the
-// simulation reads: SF.crystalOptions.fixBug, SF.destructionOptions.{jackpot, terraform, undermine},
-// SF.uiOptions.showMe. Defaults = the original game.
+// sf_panels.js — small panels over the flight (DOM only, invented): the recipe book (R), the debug refill (Y), and the map
+// selector, which lists the maps with the mission that uses them (demo/data/missions.js), Earth maps first. The settings and
+// the help texts that were in the H drawer are in sf_options.js and sf_help.js now. What stays here too: the option objects
+// the simulation reads, with the original's behaviour as their default, for a page that loads no other file of ours.
 (function (root) {
   'use strict';
   const SF = root.SF;
-  SF.uiOptions = SF.uiOptions || { showMe: false };
+  SF.uiOptions = SF.uiOptions || {};
+  for (const k of ['showMe', 'hitDirection', 'pullUpWarn', 'firingMarkers', 'targetInfo', 'impactPipper']) {
+    if (SF.uiOptions[k] === undefined) SF.uiOptions[k] = false;
+  }
   SF.destructionOptions = SF.destructionOptions || {};
+  SF.combatOptions = SF.combatOptions || { fighters: false, sweptHits: false, fittedHitbox: false, hitboxScale: 1, playerDamageScale: 1, shieldRegenScale: 1, fixSurvivalBug: false, missileGuidance: false, hangarRefill: 0, seaTakeoff: false };
+  for (const k of ['sweptHits', 'fittedHitbox', 'fixSurvivalBug', 'missileGuidance']) if (SF.combatOptions[k] === undefined) SF.combatOptions[k] = false;
+  if (SF.combatOptions.hitboxScale === undefined) SF.combatOptions.hitboxScale = 1;
+  if (SF.combatOptions.playerDamageScale === undefined) SF.combatOptions.playerDamageScale = 1;
+  if (SF.combatOptions.shieldRegenScale === undefined) SF.combatOptions.shieldRegenScale = 1;
+  SF.flightOptions = SF.flightOptions || {};
+  for (const k of ['fineControl', 'agileTurn', 'highGrip', 'softBounce']) if (SF.flightOptions[k] === undefined) SF.flightOptions[k] = false;
+  SF.assistOptions = SF.assistOptions || {};
+  if (SF.assistOptions.autoLevel === undefined) SF.assistOptions.autoLevel = false;
+  SF.controlOptions = SF.controlOptions || {};
+  for (const k of ['predictiveMouse', 'proStickPad']) if (SF.controlOptions[k] === undefined) SF.controlOptions[k] = false;
+  SF.lockOptions = SF.lockOptions || {};
+  if (SF.lockOptions.stickyLock === undefined) SF.lockOptions.stickyLock = false;
   for (const k of ['jackpot', 'terraform', 'undermine']) if (SF.destructionOptions[k] === undefined) SF.destructionOptions[k] = false;
 
   // SF_Mission.h GROUND_* tags (what each object of a mission's ground list does when it is destroyed)
@@ -19,126 +34,51 @@
     return m ? m.ground : null;
   };
 
-  const SWITCHES = [
-    { obj: () => SF.crystalOptions, key: 'fixBug', label: 'Fix the 4-crystal bug',
-      note: 'Original: after a 4-crystal recipe the first crystal of it stays in the rack (bonus_addpickup), so repeating it costs 3. On: all four are used.' },
-    { obj: () => SF.destructionOptions, key: 'jackpot', label: 'Hidden destroy-order jackpot',
-      note: 'Inert in the final build (check_bonus_earth_land_graphics is only wired into the gun, arch tower and tree cases, so it can never complete): destroy a gun, a SAM base 3, an office block, then a tower office, in this order with no tree, arch tower or other tracked object destroyed in between (debris counts), for 4 parachute awards and a crystal fountain. Earth land maps.' },
-    { obj: () => SF.destructionOptions, key: 'terraform', label: 'Terraform mode',
-      note: 'Your lasers raise the ground instead of digging it (undent_ground: in the code, never called).' },
-    { obj: () => SF.uiOptions, key: 'showMe', label: 'Show all bonuses (SHOW ME)',
-      note: 'The pilot-name cheat: the tactical map (M) always marks the mission\'s targets; with this on it marks every other object of its ground list too (destroyed ones included, as the original does). In a mission their effects run (weapons, timers, chains); in free roam they do nothing.' },
-    { obj: () => SF.destructionOptions, key: 'undermine', label: 'Foundation undermining',
-      note: 'Antigravity\'s idea, not in the original: a building collapses when the ground around it sinks 6 or more steps.' },
-  ];
-
-  const HOW = [
-    ['The world', 'The original maps byte for byte (H_MAP heights, P_MAP objects, S_MAP ground texture tiles), wrapping every 256 cells. Heights come from find_height (Collision.s), which counts the cross term twice, as the game did. The sim runs at the original 25 frames a second; drawing interpolates.'],
-    ['Flight', 'ship_control (Ship_Control.c): the joypad ramp, bank-to-turn, drag, gravity that slows a climb and speeds a dive, the 256 minimum speed and the 124-cell ceiling. check_shippy_collision reflects you off hills and digs the ground; a steep hit at speed kills.'],
-    ['Carving', 'dent_ground (Explosion.c): a dig lowers the cell, then every neighbour more than 16 steps higher collapses by the excess, depth first, down to the floor at 17. Anything standing on a dug cell above the floor blows up (objects on floor-level cells can\'t be dug out). One random draw per call.'],
-    ['Destruction', 'static_explode with the hit counters, boxes and nodes of the graphics files and the recipes of Graphics_Set.c: explosion styles, rubble, sections that fly off towers, debris bits that dig and knock (Bit_Control.c), and chain reactions along links and pipes 2 to 9 frames apart (explosion_update).'],
-    ['Crystals', 'Dropped from the explosion nodes of a model (guaranteed or 1 in 8) and from section debris. bonus_addpickup shifts each crystal into the 4-slot rack and fires the first of the 21 recipes that matches, right-aligned (R shows the book). Fast crystals (set by a recipe) are fed in, the megaship timer runs and parachutes drop (1 in 2048 a frame, not in space) in status_updatestatus; the megaship itself comes from a recipe or a parachute.'],
-    ['Weapons', 'Weapons.c: ATG / ATA missiles steer with target_finder, the mega bomb falls and its blast is 9 passes of bits, mines home on an enemy ship, wing pods fly in formation and fire one at a time, the beam laser is 32 linked laser segments that corkscrew onto the lock. ECM destroys every missile and mine in the air, yours too.'],
-    ['Enemy fire', 'ground_update (Ground_Control.c): every gun, SAM site and hangar within 16 object cells rolls each frame against the mission\'s difficulty. Guns fire on alternate frames with aim_laser (it leads you), one SAM per 8 frames, hangars launch fighters (not ported: their hangars are empty here).'],
-    ['Hits', 'armcol_collisioncheck (SF_ARMLink.s) pairs lasers and ships along the x-sorted lists. A laser costs type + 1 + type shields; lethal hits get a 1-in-4 survival roll whose test reads the damage state instead of its counter (a bug kept). Missiles do 30, with a 1-in-4 near miss. Downgrades use a table that is one entry off. Shields regenerate 1 every 8 frames (war_updatemissionships).'],
-    ['Lock-on', 'Decided while the frame is drawn (draw_land, Plot_Graphic.s): the object nearest the vertical centre line inside a cone in front of the camera, from what the previous frame drew. ATG locks ground objects (even clouds and trees), ATA ships and parachutes, BEAM both. The brackets show the target the game decided; the original drew its outline only on a target drawn as a model that frame, so clouds, the fountain and far ships have brackets here that it never showed.'],
-    ['Death', 'explode_ship: up to 5 sections fly off and 5 passes of debris; the wreck keeps bursting for 32 frames (Update_Frame.c). 64 frames later STATUS_CRASHED puts a new ship 2 cells above the crash point. 3 lives, one more every 250,000 points.'],
-    ['Randomness', 'arm_random is ported exactly and every function draws it in the original order, so the same inputs give the same game. Looks, sounds and particles use their own random numbers.'],
-    ['Invented', 'Everything you see and hear: models, textures, sky, effects, sound, HUD, the key letters (the controls are the original\'s, B for the ECM button included; F, Q/E, Ctrl, Z, 1-8 and Y are extras); the menus, briefings and the mothership\'s look; the game-over restart of free roam; the director\'s cut. Enemy fighters, wingmen, vehicles, satellites and space are later runs.'],
-    ['Missions', 'From the menu a mission runs as the original\'s: control_startmission counts what must be destroyed or defended, the camera zooms in (STATUS_ZOOMIN), every object of the mission\'s ground list carries a tag (target, weapon bonus, timer, chain, defences), and status_updatestatus decides when it is completed or failed. The mothership flies her route with big_ship_control at a fixed speed; her collision boxes include a docking bay that is open to the rear. Fly in and update_docking pulls the fighter onto its spot in 16 frames; FIRE launches. Shooting her 16 times and more risks a mutiny. The first two missions are built; free roam flies any map without objectives.'],
-  ];
-
-  const NOTES = {
-    wingpod: 'refused with 4 pods', weapon: '', performance: 'refused at 7', fastcrystal: 'sets the count (traps can fire)',
-    megasetup: 'ignored while the megaship flies',
-  };
+  // what a recipe brings, in words a player knows
+  const BRINGS = [[/^wingpod \+1$/, 'ONE WING POD'], [/^wingpod \+2$/, 'TWO WING PODS'], [/^laser.*/, 'LASER +1'], [/^ATG \+(\d+)$/, '$1 ATG MISSILES'], [/^ATA \+(\d+)$/, '$1 ATA MISSILES'], [/^mega bomb \+(\d+)$/, '$1 MEGA BOMBS'],
+    [/^beam laser \+(\d+)$/, 'BEAM LASER +$1'], [/^multi-missile \+(\d+)$/, '$1 MULTI MISSILES'], [/^mines \+(\d+)$/, '$1 MINES'], [/^ECM \+(\d+)$/, '$1 ECM'], [/^(shields|engine|control) \+1$/, (t) => t.toUpperCase()], [/^fast crystals x(\d+)$/, '$1 QUICK CRYSTALS'],
+    [/^MEGASHIP.*/, 'THE MEGASHIP, 51 SECONDS'], [/^(shields|engine|control) -1.*$/, (t, w) => w.toUpperCase() + ' -1']];
+  const brings = (a) => { for (const [re, by] of BRINGS) if (re.test(a.name)) return a.name.replace(re, by); return a.name.toUpperCase(); };
+  SF.recipeWords = brings;
+  const NOTES = { wingpod: 'four at the most', performance: '7 is the most', megasetup: 'not while you are the megaship', fastcrystal: 'they come one after the other' };
 
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 
-  function installDrawer() {
-    const drawer = document.getElementById('ui-drawer');
-    if (!drawer || drawer._tabs) return;
-    drawer._tabs = true;
-    const controls = el('div', 'sf-pane sf-on');
-    while (drawer.firstChild) controls.appendChild(drawer.firstChild);
-    const bar = el('div', 'sf-tabs');
-    const panes = { controls };
-    const dc = el('div', 'sf-pane');
-    for (const s of SWITCHES) {
-      const row = el('label', 'sf-switch');
-      const cb = el('input'); cb.type = 'checkbox'; cb.tabIndex = -1;
-      cb.checked = !!s.obj()[s.key];
-      cb.addEventListener('change', () => { s.obj()[s.key] = cb.checked; cb.blur(); say(s.label.toUpperCase() + ' ' + (cb.checked ? 'ON' : 'OFF')); });
-      cb._sync = () => { cb.checked = !!s.obj()[s.key]; };
-      row.appendChild(cb);
-      row.appendChild(el('span', 'sf-switch-label', s.label));
-      row.appendChild(el('div', 'sf-switch-note', s.note));
-      dc.appendChild(row);
-    }
-    dc.appendChild(el('div', 'ui-drawer-title', 'DEBUG'));
-    dc.appendChild(el('div', '', '<b>1-8</b> feed a crystal &middot; <b>Y</b> refill shields and ammo &middot; <b>F4</b> god mode &middot; <b>R</b> recipe book'));
-    panes.cut = dc;
-    const how = el('div', 'sf-pane sf-how');
-    for (const [t, p] of HOW) { how.appendChild(el('div', 'ui-drawer-title', t.toUpperCase())); how.appendChild(el('p', '', p)); }
-    panes.how = how;
-    for (const [k, label] of [['controls', 'CONTROLS'], ['cut', 'DIRECTOR\'S CUT'], ['how', 'HOW IT WORKS']]) {
-      const b = el('button', 'sf-tab' + (k === 'controls' ? ' sf-on' : ''), label);
-      b.type = 'button'; b.tabIndex = -1;
-      b.addEventListener('click', () => {
-        for (const x of bar.children) x.classList.toggle('sf-on', x === b);
-        for (const pk in panes) panes[pk].classList.toggle('sf-on', pk === k);
-        if (k === 'cut') for (const cb of dc.querySelectorAll('input')) cb._sync();
-        b.blur();
-      });
-      bar.appendChild(b);
-    }
-    drawer.appendChild(bar);
-    for (const pk in panes) drawer.appendChild(panes[pk]);
-    const st = document.getElementById('ui-drawer-status');   // the status line shows on every tab
-    if (st) drawer.appendChild(st);
-  }
-
-  // ---- R: the recipe book (SF.CRYSTAL_AWARDS in table order = the order bonus_addpickup tries them)
+  // ---- R: what crystals make. In flight a short page for the pilot (the flight waits meanwhile): what the next crystal would bring, what every part
+  // needs; the whole list of the 21 recipes (SF.CRYSTAL_AWARDS in table order = the order bonus_addpickup tries them) is the page CRYSTALS of the help
   let book = null;
-  function buildBook() {
-    book = el('div', '', '');
-    book.id = 'sf-recipes';
-    const head = el('div', 'sf-book-head',
-      '<b>RECIPE BOOK</b> &middot; the rack holds the crystals not yet used, newest on the right; a blank slot matches anything; the first ' +
-      'recipe in this order that matches fires and its crystals are used, even when the award is refused (a 4-crystal recipe leaves its first, see below). ' +
-      '<span class="sf-book-close">[R] close</span>');
-    book.appendChild(head);
-    const rack = el('div', 'sf-book-rack');
-    book.appendChild(rack);
-    const list = el('div', 'sf-book-list');
-    SF.CRYSTAL_AWARDS.forEach((a, k) => {
-      const row = el('div', 'sf-book-row');
-      row.dataset.k = k;
+  const headText = () => 'The four places at the bottom of the screen hold your last crystals, the newest on the right. When they match a row, you get what it says and those crystals are used up. ' +
+    'An empty place can be any crystal. When two rows match, the upper one counts.';
+  function recipeRows() {
+    return SF.CRYSTAL_AWARDS.map((a, k) => {
       const icons = a.seq.map((c) => '<i class="sf-gem">' + (c ? SF.crystalSvg(c) : '') + '</i>').join('');
-      const nice = k < SF.MAX_NICEAWARDS ? '<span class="sf-tag">parachute</span>' : '<span class="sf-tag sf-trap">trap</span>';
-      const note = a.fn === 'weapon' && a.p[0] === 0 ? 'refused at level 7' : a.fn === 'performance' && a.p[0] < 0 ? 'refused at 1 or less' : NOTES[a.fn] || '';
-      row.innerHTML = '<span class="sf-num">' + (k + 1) + '</span><span class="sf-seq">' + icons + '</span><span class="sf-name">' +
-        a.name + '</span><span class="sf-note">' + note + '</span>' + nice;
-      list.appendChild(row);
-    });
-    book.appendChild(list);
-    book.appendChild(el('div', 'sf-book-foot', ''));
-    document.body.appendChild(book);
+      const nice = k < SF.MAX_NICEAWARDS ? '' : '<span class="sf-tag sf-trap">trap</span>';
+      const note = a.fn === 'weapon' && a.p[0] === 0 ? '7 is the most' : a.fn === 'performance' && a.p[0] < 0 ? 'takes a level away' : NOTES[a.fn] || '';
+      return '<div class="sf-book-row" data-k="' + k + '"><span class="sf-num">' + (k + 1) + '</span><span class="sf-seq">' + icons + '</span><span class="sf-name" title="' + a.name + '">' + brings(a) + '</span><span class="sf-note">' + note + '</span>' + nice + '</div>';
+    }).join('');
   }
-  function refreshBook() {
-    if (!book || !book.classList.contains('sf-on')) return;
-    const app = SF.app, b = app && app.bonus;
-    const rack = book.querySelector('.sf-book-rack'), foot = book.querySelector('.sf-book-foot');
-    const ids = b ? b.pickups : [0, 0, 0, 0];
-    rack.innerHTML = 'RACK ' + ids.map((c) => '<i class="sf-gem">' + (c ? SF.crystalSvg(c) : '') + '</i>').join('');
-    for (const r of book.querySelectorAll('.sf-book-row')) r.classList.toggle('sf-last', b && +r.dataset.k === b.lastAward);
-    foot.innerHTML = 'The 4-crystal leftover bug is <b>' + (SF.crystalOptions.fixBug ? 'FIXED (director\'s cut)' : 'ON (original)') +
-      '</b>. Fast crystals: ' + (b ? b.fastCrystals : 0) + ' &middot; megaship: ' + (b ? b.megaShip : 0) + ' x 32 frames.';
+  const bugText = () => (SF.crystalOptions.fixBug ? 'A row of four uses all four crystals (page ADVANCED of the options).' : 'As in 1995 a row of four leaves its first crystal in the rack.');
+  const gem = (c, cls) => '<i class="sf-gem' + (cls || '') + '">' + (c ? SF.crystalSvg(c) : '') + '</i>';
+  // what the next crystal of a colour would do to this rack: the recipe that fires, or null
+  function next(rack, c) { const k = SF.rackAddPickup(rack.slice(), c, false); return k >= 0 ? SF.CRYSTAL_AWARDS[k] : null; }
+  SF.nextCrystal = next;
+  function bookHtml() {
+    const app = SF.app, H = SF.hangar, R = SF.shipRecipes, b = app && app.game && app.game.bonus, P = app && app.ship && app.ship.perf, rack = b ? b.pickups.slice() : [0, 0, 0, 0], W = (P && P.weapons) || [], fill = {}, xp = !!(b && b.xp && SF.hangarOptions && SF.hangarOptions.crystalXp && H);
+    if (xp) for (const q of H.bars(b.home || app.ship.normalPerf || P, b.xp)) if (q.need > 0) fill[H.FILLS[q.crystal]] = q.need - q.have + ' more ' + SF.CRYSTAL_NAMES[q.crystal].toLowerCase();
+    const now = [1, 2, 3, 4, 5, 6, 7, 8].map((c) => { const a = next(rack, c), bad = !!a && /trap/.test(a.name); return '<div class="sf-nx' + (a ? bad ? ' sf-bad' : ' sf-good' : '') + '">' + gem(c) + '<span>' + (a ? brings(a) : '\u2013') + '</span></div>'; }).join('');
+    const row = (k, name, v) => { const r = R.recipes(k)[0], n = r ? R.lit(r.seq, rack) : 0; return '<div class="sf-nr"><b>' + name + '</b><i class="sf-lv">' + v + '</i><small>' + (fill[k] || '') + '</small><span class="sf-gems">' + (r ? r.seq.filter(Boolean).map((c, i) => gem(c, i < n ? ' sf-lit' : '')).join('') : '') + '</span></div>'; };
+    const L = (n) => (n | 0), left = row('laser', 'LASER', L(W[0])) + row('shields', 'SHIELDS', L(P && P.shields)) + row('engine', 'ENGINE', L(P && P.engine)) + row('control', 'CONTROL', L(P && P.control)) + row('pods', 'WING PODS', L(app && app.ship && app.ship.pods)) + row('ecm', 'ECM', L(W[7]));
+    const right = row('atg', 'ATG  against the ground', L(W[1])) + row('ata', 'ATA  against fighters', L(W[2])) + row('bomb', 'MEGA BOMBS', L(W[3])) + row('beam', 'BEAM LASER', L(W[4])) + row('multi', 'MULTI MISSILES', L(W[5])) + row('mine', 'MINES', L(W[6])), D = SF.CRYSTAL_AWARDS, line = (k) => '<span class="sf-gems">' + D[k].seq.filter(Boolean).map((c) => gem(c)).join('') + '</span>';
+    return '<div class="sf-book-head"><b>CRYSTALS</b><span class="sf-book-close"><kbd>' + SF.keymap.label('recipes') + '</kbd> back to the flight</span></div>' +
+      '<div class="sf-book-rack"><span>YOUR LAST FOUR</span>' + rack.map((c) => gem(c, c ? ' sf-lit' : '')).join('') + '<small>the newest on the right</small></div>' +
+      '<h4>IF YOU CATCH THIS ONE NEXT</h4><div class="sf-nxt">' + now + '</div>' +
+      '<h4>WHAT CRYSTALS MAKE <small>catch them in this order, one after the other</small></h4><div class="sf-two"><div>' + left + '</div><div>' + right + '</div></div>' +
+      '<div class="sf-two sf-odd"><div><div class="sf-nr"><b>THE MEGASHIP</b><i class="sf-lv"></i><small>51 seconds</small>' + line(17) + '</div></div><div class="sf-traps">' + [18, 19, 20].map((k) => '<span>' + line(k) + brings(D[k]) + ' \u00b7 A TRAP</span>').join('') + '</div></div>' + (xp ? '<p>Every crystal also counts by its colour, in any order: \u201c2 more red\u201d brings the next level. A dark one helps the weakest part.</p>' : '');
   }
-  function toggleBook() {
-    if (!book) buildBook();
-    book.classList.toggle('sf-on');
-    refreshBook();
+  // the page is up: the flight stands still behind it, like behind the map
+  function toggleBook(on) {
+    const app = SF.app; if (!book) { book = el('div'); book.id = 'sf-recipes'; document.body.appendChild(book); }
+    on = typeof on === 'boolean' ? on : !book.classList.contains('sf-on'); if (on) book.innerHTML = bookHtml(); book.classList.toggle('sf-on', on); if (app) { app.still = on; if (!on && app.input && app.input.release) app.input.release(); if (!on && app.retake) app.retake(); }
   }
 
   function say(t) { const app = SF.app; if (app && app.ui) app.ui.toast(t, 1.6); }
@@ -157,7 +97,7 @@
   function relabelMaps() {
     const sel = document.getElementById('mapsel'), D = root.SF_MISSIONS;
     if (!sel || !D || !root.SF_MAP_INDEX) return;
-    const cur = sel.value, info = (n) => root.SF_MAP_INDEX.find((m) => m.name === n) || {};
+    const cur = sel.value, info = (n) => SF.allMaps().find((m) => m.name === n) || {};
     const first = ['ACADEMY1_BLNKBLNK', 'EARTH1_E_11E_11', 'ACADEMY1_M_09M_09'];      // the default map (sf_main.js DEFAULT_MAP) leads
     const rank = (n) => (first.includes(n) ? first.indexOf(n) : info(n).graphics === 'EARTH' ? 3 : info(n).graphics === 'EARTH2' ? 4 : 5);
     const opts = Array.prototype.slice.call(sel.options);
@@ -171,19 +111,9 @@
     sel.value = cur;
   }
 
-  function onKey(e) {
-    if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
-    if (e.repeat) return;
-    if (e.code === 'KeyR') toggleBook();
-    else if (e.code === 'KeyY') refill();
-  }
-
   function init() {
-    installDrawer();
     relabelMaps();
-    root.addEventListener('keydown', onKey);
-    setInterval(refreshBook, 250);
   }
-  SF.panels = { toggleBook, refill };
+  SF.panels = { toggleBook, bookOn: () => !!(book && book.classList.contains('sf-on')), refill, recipeRows, headText, bugText };
   root.addEventListener('DOMContentLoaded', () => setTimeout(init, 0));
 })(window);

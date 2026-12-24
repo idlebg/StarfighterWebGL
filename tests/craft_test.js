@@ -1,0 +1,34 @@
+// node tests/craft_test.js — satellites, tanks and carriers (demo/js/sf_models_craft.js, sf_craft_view.js; look only): triangles at each level, which part turns with what, the eye and the gun
+// really point at the pilot, belts run as far as the tank has gone, a dead vehicle leaves its hull and throws the rest, nothing of the simulation is written.
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm'), ROOT = path.join(__dirname, '..'), P24 = 16777216;
+let passes = 0, fails = 0; const ok = (c, what) => { if (c) passes++; else { fails++; console.log('FAIL', what); } };
+const c = { console: { log() {}, warn() {}, error: console.error }, performance, Math, innerHeight: 1000 }; c.window = c.self = c.globalThis = c; vm.createContext(c);
+const load = (f) => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }), v = (value) => ({ value });
+load('demo/vendor/three.min.js'); for (const f of ['core', 'tables', 'fixed', 'ag', 'model_mats', 'meshbuilder', 'kit', 'models_ship', 'ship_model', 'craft_kit', 'models_fighters', 'models_bigships', 'models_craft']) load('demo/js/sf_' + f + '.js'); load('demo/data/graphics_EARTH.js');
+const SF = c.SF, THREE = c.THREE, R = c.SF_GFXDATA.EARTH.ships, PARTS = SF.FIGHTER_PARTS;
+{
+  const most = { 80: [2000, 750, 450], 113: [5400, 1250, 600], 112: [5600, 2000, 700] }, bad = [], bytes = (o) => PARTS.map((p) => o[p].verts.length + ':' + o[p].verts.reduce((a, x) => (a * 31 + Math.round(x * 1e4)) | 0, 7)).join();
+  for (const t of [80, 113, 112]) for (const side of [0, 1]) { for (const l of [1, 2, 3]) { const n = SF.atLevel(l, () => SF.buildCraftParts(R[t], side)).whole.indices.length / 3; if (n > most[t][l - 1]) bad.push(t + ' level ' + l + ': ' + n); } const a = SF.atLevel(1, () => SF.buildCraftParts(R[t], side)); if (bytes(a) !== bytes(SF.atLevel(1, () => SF.buildCraftParts(R[t], side)))) bad.push(t + ' is not the same twice'); }
+  ok(!bad.length, 'triangles, HIGH close, middle, far; the same bytes every time ' + JSON.stringify(bad));
+  // which lamp byte (hinge) the vertices of a part have; 176 + n, from the fifteenth on 178 + n
+  const o = SF.atLevel(1, () => SF.buildCraftParts(R[113], 0)), code = (p) => { const E = o[p].ext, S = new Set(); for (let i = 5; i < E.length; i += 8) if (E[i] >= 176 && E[i] !== 190 && E[i] !== 191) S.add(E[i] > 191 ? E[i] - 178 : E[i] - 176); return [...S].map((n) => o.hinges[n].kind).sort((a, b) => a - b); }, kinds = (p) => [...new Set(code(p))].join();
+  ok(o.hinges.length === 12 && kinds('tail') === '6' && kinds('nose') === '8' && kinds('wingL') === '7' && kinds('hull') === '', 'the turret turns, the gun is lifted and turns, the belts slide, the hull stands ' + [kinds('tail'), kinds('nose'), kinds('wingL'), kinds('hull')]);
+  const s = SF.atLevel(1, () => SF.buildCraftParts(R[80], 0)); ok(s.hinges.length === 1 && s.hinges[0].kind === 8, 'the eye of a satellite'); ok(SF.atLevel(1, () => SF.buildCraftParts(R[112], 1)).hinges.filter((h) => h.kind === 9).length === 10, 'ten axles roll');
+}
+// the view, without a graphics card
+SF.craftSkin = { material: () => new THREE.MeshBasicMaterial(), warm() {}, update() {} }; SF.gfx = { quality: { models: 1 }, castShadow: (m) => m, fxScene: new THREE.Scene() }; load('demo/js/sf_fighter_view.js'); load('demo/js/sf_craft_view.js');
+{
+  const D = SF.ROT / 360, E = (kind, type, x, y, z, h, side, id) => ({ id, kind, type, alive: true, rec: R[type], sdb: { side, alive: 1 }, side, perf: { shields: 4 }, shields: 128, x: x * P24, y: y * P24, z: z * P24, px: x * P24, py: y * P24, pz: z * P24, xr: Math.round(h * D) & SF.ROT_LIMIT, yr: 0, zr: 0, pxr: Math.round(h * D) & SF.ROT_LIMIT, pyr: 0, pzr: 0, born: false });
+  const V = new SF.CraftView(new THREE.Scene()), me = new THREE.Vector3(SF.sx(120), SF.sy(20), SF.sz(110)), list = [E('sat', 80, 128, 120, 14, 50, 0, 1), E('car', 113, 124, 128, 2, 200, 0, 2), E('car', 112, 110, 128, 2, 90, 1, 3)], ships = { items: list }, fx = { cx: 0, cy: 0, cz: 0, add() {}, glow() {}, spawnBeam() {}, burnPiece() {} };
+  SF.app = { persp: { fov: 60, position: new THREE.Vector3(SF.sx(121), SF.sy(18), SF.sz(118)) }, mode: 'flight', pose: { pos: me } }; V.prepare({ gfx: {}, ships }); const before = JSON.stringify(list.map((e) => Object.assign({}, e, { rec: 0 })));
+  for (let i = 0; i < 80; i++) V.update(ships, 0.5, 128, 128, 1 + i * 0.05, fx); ok(V.count === 3 && V.meshes.length === 1, 'all three are drawn'); { const s = V._set(R[113], 0); ok(s.mesh.l1.material !== s.mesh.l2.material && s.mesh.l2.material === s.mesh.l3.material, 'every level moves by its own list of parts: at another level the same part has another number'); }
+  // turned as the shader turns it, the eye and the barrel look at him
+  const looks = (e, yp) => { const s = V._set(e.rec, 0), k = ['l1', 'l2', 'l3'].find((q) => s.n[q]), f = s.mesh[k].geometry.getAttribute('aFly').array, o = V.pose(e, 0.5, 128, 128, { pos: new THREE.Vector3(), q: new THREE.Quaternion() }), d = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(1, 0, 0), f[2] * Math.PI).applyAxisAngle(new THREE.Vector3(0, 1, 0), f[1] * Math.PI).applyQuaternion(o.q), w = me.clone().sub(new THREE.Vector3(0, yp, 0).applyQuaternion(o.q).add(o.pos)).normalize(); return d.dot(w); };
+  const a = looks(list[0], -2.15), b = looks(list[1], 7); ok(a > 0.999 && b > 0.999, 'the eye of the satellite and the gun of the tank point at the pilot ' + [a, b].map((x) => x.toFixed(4)));
+  ok(JSON.stringify(list.map((e) => Object.assign({}, e, { rec: 0 }))) === before, 'nothing of the simulation is written');
+  const t = list[1]; for (let i = 0; i < 25; i++) { t.py = t.y; t.y -= P24 / 8; V.update(ships, 1, 128, 128, 5 + i * 0.04, fx); } ok(Math.abs(V.state.get(t).way - 25) < 1.1, 'the belts ran as far as the tank: ' + V.state.get(t).way.toFixed(1) + ' units for 3.1 cells');
+  const g = { mm: { events: [{ type: 'bigFire', ship: t }] } }, app = Object.assign(SF.app, { crafts: V, game: g, refX: 128, refY: 128, world: { meshHeight: () => 0 } }); SF.callParts('tick', app); ok(V.state.get(t).fire === 1 && V.state.get(list[0]).fire === 0, 'who fires is known');
+  g.mm.events = [{ type: 'craftDestroyed', ship: t }, { type: 'craftDestroyed', ship: list[0] }]; SF.callParts('tick', app); t.alive = false; ok(V.loose.length === 2 && V.loose[0].down && !V.loose[1].down, 'a tank leaves its hull and throws its turret; a satellite breaks by the simulation'); for (let i = 0; i < 200; i++) V.update(ships, 1, 128, 128, 7 + i * 0.05, fx); ok(V.loose.length === 2 && V.loose[1].down, 'the turret has come down'); for (let i = 0; i < 900; i++) V.update(ships, 1, 128, 128, 20 + i * 0.05, fx); ok(V.loose.length === 0 && !Object.keys(SF.partErrors).length, 'and after a while all is gone ' + JSON.stringify(SF.partErrors));
+}
+console.log(passes + ' passed, ' + fails + ' failed'); process.exit(fails ? 1 : 0);

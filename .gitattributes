@@ -1,6 +1,10 @@
 * text=auto eol=lf
 *.png binary
 *.jpg binary
+*.webp binary
+*.gif binary
+*.wav binary
+*.pntemplate -text
 # language statistics: demo/ is the program, not documentation
 demo/index.html linguist-documentation=false
 demo/js/*.js linguist-documentation=false linguist-generated=false linguist-vendored=false linguist-detectable=true
@@ -10,4 +14,6 @@ demo/js/sf_tables.js linguist-generated=true
 demo/maps/*.js linguist-generated=true
 demo/data/*.js linguist-generated=true
 demo/vendor/* linguist-vendored=true
+docs/audio/sound_catalog.js linguist-generated=true
+workshop/sounds/listen.html linguist-documentation=true
 StarfighterWebGL.html linguist-generated=true

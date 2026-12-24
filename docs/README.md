@@ -1,26 +1,29 @@
-# Notes on the original game
+# docs: how the original works, and how this game is built
 
-These notes were written while reading the released source of Star Fighter (3DO, 1995). They describe how the original
-works; the remake in `demo/` follows them.
+**How the original works.** Written while reading the released source of Star Fighter (3DO, 1995); the remake in `demo/` follows it.
 
 | File | Subject |
 |---|---|
-| `01-world-and-maps.md` | Map layers, coordinates, the wrap-around world, planets, object ids |
-| `02-terrain-deformation.md` | How terrain carving works (`dent_ground`) |
-| `03-structures-and-destruction.md` | Hit points, chain explosions, debris, mission object tags |
-| `04-crystal-powerups.md` | The crystal rack: drops, physics, matching, the full recipe table |
-| `05-flight-weapons-damage.md` | Flight model, weapons, collisions, damage and downgrades |
-| `06-source-map.md` | Which original file does what |
-| `07-quirks-and-dead-code.md` | Bugs, disabled features, cheat words |
-| `08-missions-ships-docking.md` | How a mission starts and ends, its flags and ground tags, scripted ships, big ships, docking |
-| `missions.md` | All 62 missions with planet and map |
-| `maps/` | Preview images of the 38 maps (green = land by height, blue = floor or sea, red = objects) |
-| `ART_DIRECTION.md` | The look of the remake: light, ground, water, effects, presets |
+| [01-world-and-maps.md](01-world-and-maps.md) | Map layers, coordinates, the world that wraps, planets, object ids |
+| [02-terrain-deformation.md](02-terrain-deformation.md) | How digging works (`dent_ground`) |
+| [03-structures-and-destruction.md](03-structures-and-destruction.md) | Hit points, chain explosions, debris, mission tags |
+| [04-crystal-powerups.md](04-crystal-powerups.md) | Crystals: drops, physics, matching, the whole recipe table |
+| [05-flight-weapons-damage.md](05-flight-weapons-damage.md) | Flight model, weapons, collisions, damage |
+| [06-source-map.md](06-source-map.md) | Which original file does what |
+| [07-quirks-and-dead-code.md](07-quirks-and-dead-code.md) | Bugs, disabled features, cheat words. The nicest ones: [workshop/exact](../workshop/exact/README.md) |
+| [08-missions-ships-docking.md](08-missions-ships-docking.md) | How a mission starts and ends, flags and tags, big ships, docking |
+| [missions.md](missions.md) | All 62 missions with planet and map |
+| [maps/](maps/) | Small pictures of the maps (green: land by height, blue: floor or sea, red: objects) |
 
-Paths in these notes:
+**How this game is built.**
 
-- `source/final_code/...` and `SF_Resources/...` are files of the original release
-  ([trapexit/3do-star-fighter](https://github.com/trapexit/3do-star-fighter)); it is not copied here.
-- `demo/...` is in this repository.
-- `tools/...`, `tests/...` and `docs/ai/...` belong to the private development workspace this repository is generated
-  from (reference programs, converters, the test suite and work records) and are not included.
+| File | Subject |
+|---|---|
+| [BUILD_DEMO.md](BUILD_DEMO.md) | The few decisions everything rests on, and what "faithful" means |
+| [ART_DIRECTION.md](ART_DIRECTION.md) | The look: light, ground, water, effects, models, display, qualities |
+| [audio/README.md](audio/README.md) | How the sounds are made and checked, with every command |
+| [dev/](dev/README.md) | Architecture, contracts, commands, open tasks |
+
+Names like `Explosion.c` or `SF_Resources/...` are files of the original's release,
+[trapexit/3do-star-fighter](https://github.com/trapexit/3do-star-fighter). It is not copied here; `source/final_code/` is what
+`tools/mkfinal.py` makes from it.

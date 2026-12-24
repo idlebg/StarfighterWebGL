@@ -1,0 +1,102 @@
+{
+ "format": {
+  "purpose": "Whole missions, from the start to their end, as the original flies them (tools/space_sim.py --make-fixtures). Written from the C/asm and the original data, checked against the original's machine code (tools/arm_referee.py missions), not against any JS. Replayed by tests/space_test.js.",
+  "how to replay": "1. a new game of the mission, every option off, with the player's performance block `perf` (engine, control, shields, 13 weapons); a mission with a special setup brings its own. References to dead entries of the ships list read whoever has the place now (game.raw). 2. row 0 = after control_startmission and the update_frame before the loop. 3. per frame: the inputs of the frame, update_frame, status_updatestatus, draw_frame (the camera sets can_see), compare. The last frame is the one that ends the main loop.",
+  "inputs": "zlib + base64 of JSON: rows [frame, op, ...], applied in order before that frame. [\"pose\", x_pos, y_pos, z_pos, x_rot, y_rot, z_rot, x_dir, y_dir, speed]; [\"stick\", x, y, z, thrust] = these control values, persists; [\"keys\", mask] = the digital pad (1 right, 2 left, 4 up, 8 down, 16 thrust), persists; [\"fire\", weapon id or null], persists; [\"shields\", n]; [\"ammo\", i, n] = weapons[i] of the block flown; [\"pods\", n]; [\"target\", i or null] = the lock on entry i of the ships list; [\"lock\", grid ref] = the lock on a ground object; [\"view\", \"chase\" or \"cockpit\"]; [\"hit\", i, n] = the shields of entry i become n; [\"move\", i, x, y, z] = entry i is there; [\"order\", \"normal\", \"aggressive\", \"defensive\", \"regroup\" or \"attack\"] = the menu's order.",
+  "checks": "base64 of u16 (little endian): for every frame 0..frames the low half of a CRC-32 for each of `groups`. The CRC runs over the group's int32 words, little endian: state = [s1, s2, draws, status, status_count, status_decrement, score, lives, defence_timer, mission_timer, destroyed, enemy_aircount, enemy_groundcount, flags allgrounddead, allshipdead, defendland, waitingtodock, friendly_fire, formation_mode, formation[1..7] (keys), docked.status, docked.counter, status.docked (key), scanner_bust, hits_allowed, laser_counter, missile_counter, pod_counter, then bonus_fnv's 16 words of combat_*.json]; ships = ships_fnv's rows of combat_*.json (all entries), then the rows of the mission's fighters_*.json files (`fighter_words`: one per small ship, big ship, satellite, vehicle; the words that nothing reads for the last three are 0, as in its sparse files); shots = [beam_on, beam_xb, beam_yb], the rows of lasers, smokes, pieces, explosions; player = player_fnv's words of combat_*.json, flight_*.json's words, the keys of target, target2, target3, can_see, the camera's x, y, z, viewed (in the battle D/1: flight_*.json's words, the camera's x, y, z, type 0 chase, 1 cockpit, 2 tracking, 3 flyby, the key of its ship, side, instance); maps = CRC-32 over the height, poly and collision map. Keys: 0 none, a grid ref below 16384, 1048576 the player, 1048577 + i entry i of the ships list, 1048831 a place that is free.",
+  "status": "0 zoom-in, 1 continue, 2 mission completed, 3 crashed, 4 game over wait, 5 game over, 6 mission completed wait (SF_Status.h)."
+ },
+ "mission": "E/15",
+ "map": "EARTH1_BLNKBLNK",
+ "groups": [
+  "state",
+  "ships",
+  "shots",
+  "player",
+  "maps"
+ ],
+ "flights": {
+  "mutiny": {
+   "doc": "the pilot fires on his own people until they turn on him; then the mothership, which has turned as well, shoots back. Docked, she is a friend again",
+   "perf": [
+    5,
+    5,
+    7,
+    7,
+    50,
+    50,
+    5,
+    200,
+    20,
+    20,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "inputs": "eNqF0klu20AQBdC7aN0Bah7OInDl2LAQIQki5/753UIsUhtTG+qLelVdrPNZc5xPv3/dXk/jG3eVW5fZYFY1KlxDyoLY20ZyddFgkvbmQc8BHvIN3NvlDzjacG8HXllMiAO8Z6d22JBsUemMh6bknnv+HrDVMn1vVmYqsSnMIqloJpjm885BZBVPgl1smYeANXmacTClDQwgFtKUCGmY1FHuMEXXGUBoyDSPAUvKNJNgvl8+TkOG8z3al8maA7d5QhHrWQbjCPQ+y0MtcIcyh4Clepq1N5075rBoBOYRGB86N9BUqaMsHW8UQtKaxlMgHGvC/SAtOD2jY+FEIjjdmMMpUY4a4SaN6ZPhp2k+BWGLZPLPzfj593pdGc86t4/Lyw+sy/oo0fZZ2+dcu8lQ26wjVx9oojtbW2CjiVp/a3t846R7Tf/Cbyy5Yw/gYw9asZz15KvNRcdhUtN3wf8S2GCUeL+8Xr/f8KLFtm37B6Vlvxg=",
+   "story": [
+    [
+     33,
+     1,
+     3,
+     6,
+     0,
+     0,
+     0
+    ],
+    [
+     163,
+     4,
+     3,
+     6,
+     0,
+     0,
+     0
+    ],
+    [
+     227,
+     5,
+     3,
+     6,
+     0,
+     0,
+     0
+    ]
+   ],
+   "frames": 227,
+   "checks": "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",
+   "ending": {
+    "status": 5,
+    "score": 4325,
+    "lives": 3,
+    "enemies_shot": 1,
+    "ground_objects": 0
+   },
+   "most_ships": 22,
+   "coverage": {
+    "big_ship_deaths": 1,
+    "big_ship_rams_player": 2,
+    "big_ship_smokes": 82,
+    "camera_lost": 64,
+    "camera_tracking": 64,
+    "camera_turn_limited": 10,
+    "crystals_adder": 1,
+    "crystals_ship": 6,
+    "enemy_answers_mode_0": 7,
+    "enemy_answers_mode_1": 2,
+    "enemy_hit_by_enemy": 2,
+    "explode_type_33": 1,
+    "friendly_fire": 20,
+    "gameovers": 1,
+    "gun_lasers": 27,
+    "max_ships": 22,
+    "mutiny": 3,
+    "sam_launches": 3,
+    "ship_sections": 5
+   }
+  }
+ }
+}

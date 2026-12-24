@@ -1,0 +1,98 @@
+{
+ "format": {
+  "purpose": "Whole missions, from the start to their end, as the original flies them (tools/space_sim.py --make-fixtures). Written from the C/asm and the original data, checked against the original's machine code (tools/arm_referee.py missions), not against any JS. Replayed by tests/space_test.js.",
+  "how to replay": "1. a new game of the mission, every option off, with the player's performance block `perf` (engine, control, shields, 13 weapons); a mission with a special setup brings its own. References to dead entries of the ships list read whoever has the place now (game.raw). 2. row 0 = after control_startmission and the update_frame before the loop. 3. per frame: the inputs of the frame, update_frame, status_updatestatus, draw_frame (the camera sets can_see), compare. The last frame is the one that ends the main loop.",
+  "inputs": "zlib + base64 of JSON: rows [frame, op, ...], applied in order before that frame. [\"pose\", x_pos, y_pos, z_pos, x_rot, y_rot, z_rot, x_dir, y_dir, speed]; [\"stick\", x, y, z, thrust] = these control values, persists; [\"keys\", mask] = the digital pad (1 right, 2 left, 4 up, 8 down, 16 thrust), persists; [\"fire\", weapon id or null], persists; [\"shields\", n]; [\"ammo\", i, n] = weapons[i] of the block flown; [\"pods\", n]; [\"target\", i or null] = the lock on entry i of the ships list; [\"lock\", grid ref] = the lock on a ground object; [\"view\", \"chase\" or \"cockpit\"]; [\"hit\", i, n] = the shields of entry i become n; [\"move\", i, x, y, z] = entry i is there; [\"order\", \"normal\", \"aggressive\", \"defensive\", \"regroup\" or \"attack\"] = the menu's order.",
+  "checks": "base64 of u16 (little endian): for every frame 0..frames the low half of a CRC-32 for each of `groups`. The CRC runs over the group's int32 words, little endian: state = [s1, s2, draws, status, status_count, status_decrement, score, lives, defence_timer, mission_timer, destroyed, enemy_aircount, enemy_groundcount, flags allgrounddead, allshipdead, defendland, waitingtodock, friendly_fire, formation_mode, formation[1..7] (keys), docked.status, docked.counter, status.docked (key), scanner_bust, hits_allowed, laser_counter, missile_counter, pod_counter, then bonus_fnv's 16 words of combat_*.json]; ships = ships_fnv's rows of combat_*.json (all entries), then the rows of the mission's fighters_*.json files (`fighter_words`: one per small ship, big ship, satellite, vehicle; the words that nothing reads for the last three are 0, as in its sparse files); shots = [beam_on, beam_xb, beam_yb], the rows of lasers, smokes, pieces, explosions; player = player_fnv's words of combat_*.json, flight_*.json's words, the keys of target, target2, target3, can_see, the camera's x, y, z, viewed (in the battle D/1: flight_*.json's words, the camera's x, y, z, type 0 chase, 1 cockpit, 2 tracking, 3 flyby, the key of its ship, side, instance); maps = CRC-32 over the height, poly and collision map. Keys: 0 none, a grid ref below 16384, 1048576 the player, 1048577 + i entry i of the ships list, 1048831 a place that is free.",
+  "status": "0 zoom-in, 1 continue, 2 mission completed, 3 crashed, 4 game over wait, 5 game over, 6 mission completed wait (SF_Status.h)."
+ },
+ "mission": "T/2",
+ "map": "ACADEMY1_BLNKBLNK",
+ "groups": [
+  "state",
+  "ships",
+  "shots",
+  "player",
+  "maps"
+ ],
+ "flights": {
+  "base": {
+   "doc": "everything that has to die dies, then home",
+   "perf": [
+    5,
+    5,
+    7,
+    7,
+    50,
+    50,
+    5,
+    200,
+    20,
+    20,
+    5,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "inputs": "eNqdVUluG0EM/IvOLYD78hbDByNwgiByHDjO/8OWPOpuSYHg3FSaQZFVRXIeHtjbw+7X6+/nXdubQZgCSdsTpCEbJrUICOCQFoop1lKVVRpcYAZ4LKqv39+Kih/rt+SgFsF08WIhUNJwpSJAj0iKxsmExWQIGcW84oUZOrPhYFa2cEikYkamDItojgyMFk1JqHA6EkAxr/iD+fD65ceuBYOMOtjrON8zR6XUpNLZjKhmeDLnhK/NCZ2oHSHCBIoaxSXYZNLg9YhpaFjxtTvRI31/evv2/L5rP/8cDuP5EfVXYooGQ1C0xOyxx+FYgY/qpooyii/wWhbWv0MXcHq6W7essrEqAmOeNh3bPK34WhdWxqNrSzeC8unkmZaDMOLYct7iWPGae2Bc5I6V8rkSVyCnzveYWNmUpmkrkBF8UrHiGw4x3I2nOG4qxW4noswTTlb6p4BW/FH/6eXlterXilx2I/OId3s04TjiLgZutYVnpRU9GwylK76Rl04zLp4ZaiZdBfUJB55dTDOeuFe85pVCl3mZ36t09mtj3vxa8Y28fDpjqmRMfJyFUHV0run+/K6c/Em86X1toQQevT3Pc6JrPTvP84oX7pMjKfenLEc+VY4pgNSahmFYHejqHxCr+8bkpv1qurr2+7zga89qegYzhVJtT2Vwg9nrluLEvOJrzwhHGsjqyad7b6gVNc2O1T03mhxb8DJRVPfjwj+aNhAFao6sb5VX4hVb/7BsdWCUgH+fe5r2bOJTYJYk+ewXa3ZE4m7SNH+K0SSThfl0lrNaqNv5vwft8S+Ebu6N",
+   "story": [
+    [
+     33,
+     1,
+     3,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     193,
+     6,
+     3,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     258,
+     2,
+     3,
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "frames": 258,
+   "checks": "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",
+   "ending": {
+    "status": 2,
+    "score": 5950,
+    "lives": 3,
+    "enemies_shot": 0,
+    "ground_objects": 18
+   },
+   "most_ships": 21,
+   "coverage": {
+    "atg_launched": 9,
+    "camera_turn_limited": 51,
+    "completed": 1,
+    "crystals_adder": 1,
+    "crystals_static": 14,
+    "ground_award_0": 3,
+    "ground_award_9": 1,
+    "gun_lasers": 8,
+    "max_ships": 21,
+    "mega_blasts": 7,
+    "mega_static_hits": 1,
+    "missile_static_hits": 4,
+    "player_laser_static_hits": 31,
+    "random_award_weapon": 1,
+    "sam_launches": 1
+   }
+  }
+ }
+}

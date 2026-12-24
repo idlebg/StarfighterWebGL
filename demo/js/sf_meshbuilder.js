@@ -2,14 +2,31 @@
 // from antigravity/src/mesh_builder.js, copied verbatim (SF.math.mat4 -> SF.ag.mat4) except the addCylinder side-wall
 // winding (fixed, see there) and upload(gl), which is
 // replaced by toGeometry() -> THREE.BufferGeometry. Vertex = position, normal, uv, aColor (rgba), aMat
-// (emissive, roughness, glass, texId: 0 none, 1 concrete, 2 glass, 3 metal, 4 ship hull) — read by SF.gfx model material.
+// (emissive, roughness, glass, texId: the list is at the head of sf_textures.js) — read by SF.gfx model material.
+//
+// Ours, on top (all of it optional, `verts` keeps its 16 floats a vertex):
+// * LEVELS. `mb.lod`: 0 = ULTRA close, 1 = HIGH close, 2 = middle, 3 = far. SF.MeshBuilder.level is the level new builders start with; whoever
+//   draws a model sets it with SF.atLevel(l, fn) and calls the same builder again. From level 2 on, boxes, cylinders and balls smaller than
+//   MISS[lod] model units (16 = one cell, 1 = about a metre) are left out by themselves and round things get fewer sides, so an old model has its
+//   levels without a line of its own. A builder that wants more asks mb.lod (sf_kit.js does). A lower level never sticks out over a finer one.
+//   mb.miss: a number of its own instead of MISS[lod], for a level in between (few sides, but what is needed near: LOW's close level of the big ships).
+// * THE FACE. `ext`, 8 floats a vertex beside `verts` (filled with defaults where somebody pushed raw vertices): the distance of the point to the
+//   four edges of its flat face in model units (left, right, bottom, top; + 500: an inner corner, 1000 and more: no edge there), then
+//   the open sky 0..1 (1 = free, less = in a hollow), the lamp's program (SF.lamp, sf_kit.js), the mover (SF.mover, same file) and
+//   the age 0..1 (how much weather and hands have done to it). The surface shader makes worn edges, bevels, rivets, dirt in corners from it. addQuad and the boxes write it by themselves.
 (function (SF) {
   'use strict';
 
+  const MISS = [0, 0.25, 0.9, 2.8], FAR_EDGE = 1000, FACE_MAX = 1310.7,      // the largest distance a vertex can carry (steps of 2 cm at its ends)
+     NONE = [FAR_EDGE, FAR_EDGE, FAR_EDGE, FAR_EDGE], PLAIN = [FAR_EDGE, FAR_EDGE, FAR_EDGE, FAR_EDGE, 1, 0, 0, 0];
+
   class MeshBuilder {
-    constructor() {
+    constructor(lod) {
       this.verts = [];
       this.indices = [];
+      this.ext = []; this.lod = lod === undefined ? MeshBuilder.level : lod;
+      this.edges = null;            // null: addQuad measures; an array: these four numbers for the next quads (see quadEdges)
+      this.open = 1; this.lamp = 0; this.mover = 0; this.age = 0;
       this.stack = [SF.ag.mat4.create()];
       this.color = [1, 1, 1, 1];
       this.mat = [0, 0.5, 0, 0];
@@ -72,6 +89,30 @@
       return this;
     }
 
+    // the length one model unit has now along the three axes (the transform stack may scale)
+    _scale() { const m = this.stack[this.stack.length - 1]; return [Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10])]; }
+    // a thing of this size cannot be seen at this level any more
+    _small(x, y, z) { if (this.lod < 2) return false; const s = this._scale(); return Math.max(Math.abs(x) * s[0], Math.abs(y) * s[1], Math.abs(z) * s[2]) < (this.miss || MISS[this.lod]); }
+    // sides of a round thing: more on ULTRA, fewer far away. Up to 8 sides are meant as a shape and stay, unless the thing is thin
+    _segs(n, r) {
+      const l = this.lod; if (l === 1 || !(n > 2)) return n; const R = r * Math.max(...this._scale());
+      if (l === 0) return n < 10 ? n : Math.max(n, Math.min(64, Math.round(n * (R > 0.6 ? 2 : 1.4))));
+      const thin = R < MISS[l] * 0.4; if (n <= 8 && !thin) return n; return Math.max(thin ? 3 : 6, Math.ceil(n * (l === 2 ? 0.6 : 0.4)));
+    }
+    // the last n vertices get these: d = n x 4 distances or null
+    _ext(n, d) {
+      const E = this.ext, end = this.verts.length / 16, from = end - n; if (!d && this.open === 1 && !this.lamp && !this.mover && !this.age) return;
+      while (E.length < from * 8) for (const v of PLAIN) E.push(v);
+      for (let i = 0; i < n; i++) { const o = (from + i) * 8; for (let k = 0; k < 4; k++) E[o + k] = d ? d[i * 4 + k] : FAR_EDGE; E[o + 4] = this.open; E[o + 5] = this.lamp; E[o + 6] = this.mover; E[o + 7] = this.age; }
+    }
+    // a quad's distances from the four vertices just added (p0 bottom left, p1 bottom right, p2 top right, p3 top left); this.edges = [left, right, bottom, top]
+    // says what the sides are: 0 an edge, 500 an inner corner, 1000 none (the surface goes on)
+    _quadExt() {
+      const V = this.verts, o = V.length - 64, L = (a, b) => Math.hypot(V[o + a * 16] - V[o + b * 16], V[o + a * 16 + 1] - V[o + b * 16 + 1], V[o + a * 16 + 2] - V[o + b * 16 + 2]);
+      const e = this.edges || [0, 0, 0, 0], w0 = L(0, 1), w1 = L(3, 2), h0 = L(0, 3), h1 = L(1, 2), [l, r, b, t] = e;
+      this._ext(4, [l, r + w0, b, t + h0, l + w0, r, b, t + h1, l + w1, r, b + h1, t, l, r + w1, b + h0, t]);
+    }
+
     _addVertex(px, py, pz, nx, ny, nz, u, v) {
       const m = this.stack[this.stack.length - 1];
       const wx = m[0] * px + m[4] * py + m[8] * pz + m[12];
@@ -104,7 +145,7 @@
       const i0 = this._addVertex(p0[0], p0[1], p0[2], nx, ny, nz, uv0[0], uv0[1]);
       const i1 = this._addVertex(p1[0], p1[1], p1[2], nx, ny, nz, uv1[0], uv1[1]);
       const i2 = this._addVertex(p2[0], p2[1], p2[2], nx, ny, nz, uv2[0], uv2[1]);
-      this.indices.push(i0, i1, i2);
+      this.indices.push(i0, i1, i2); this._ext(3, null);
       return this;
     }
 
@@ -119,6 +160,7 @@
       const i2 = this._addVertex(p2[0], p2[1], p2[2], nx, ny, nz, uMax, 0);
       const i3 = this._addVertex(p3[0], p3[1], p3[2], nx, ny, nz, 0, 0);
       this.indices.push(i0, i1, i2, i0, i2, i3);
+      if (this.edges === NONE) this._ext(4, null); else this._quadExt();
       return this;
     }
 
@@ -140,7 +182,7 @@
     // Each ring is an array of [x, y, z] points (same vertex count per ring)
     addLoftedRings(rings, capStart = true, capEnd = true) {
       if (rings.length < 2) return this;
-      const nPts = rings[0].length;
+      const nPts = rings[0].length, was = this.edges; this.edges = this.edges || NONE;      // a loft's surface goes on over its rings
 
       for (let r = 0; r < rings.length - 1; r++) {
         const ringA = rings[r];
@@ -200,10 +242,12 @@
         const dx = rings[last][0][0] - rings[last - 1][0][0];
         capRing(rings[last], [dx, 0, dz || 1]);
       }
+      this.edges = was;
       return this;
     }
 
     addBox(sx, sy, sz, cx = 0, cy = 0, cz = 0) {
+      if (this._small(sx, sy, sz)) return this;
       const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
       const x0 = cx - hx, x1 = cx + hx;
       const y0 = cy - hy, y1 = cy + hy;
@@ -218,6 +262,7 @@
     }
 
     addTaperedBox(bx, bz, tx, tz, h, cy = 0) {
+      if (this._small(Math.max(bx, tx), h, Math.max(bz, tz))) return this;
       const y0 = cy - h * 0.5, y1 = cy + h * 0.5;
       const bx2 = bx * 0.5, bz2 = bz * 0.5, tx2 = tx * 0.5, tz2 = tz * 0.5;
       this.addQuad([-bx2, y0, bz2], [bx2, y0, bz2], [tx2, y1, tz2], [-tx2, y1, tz2]);
@@ -230,7 +275,8 @@
     }
 
     addCylinder(radBottom, radTop, height, segs = 12, axis = 'Y', capEnds = true) {
-      const h2 = height * 0.5;
+      const R = Math.max(radBottom, radTop); if (this._small(2 * R, height, 2 * R)) return this; segs = this._segs(segs, R);
+      const h2 = height * 0.5, from = this.verts.length / 16, H = height * (this._scale()[axis === 'Z' ? 2 : 1]), D = [];
       const ring0 = [], ring1 = [];
       for (let i = 0; i <= segs; i++) {
         const a = (i / segs) * Math.PI * 2;
@@ -247,8 +293,9 @@
           n = [ca, 0, sa];
         }
         ring0.push(this._addVertex(p0[0], p0[1], p0[2], n[0], n[1], n[2], u, 1));
-        ring1.push(this._addVertex(p1[0], p1[1], p1[2], n[0], n[1], n[2], u, 0));
+        ring1.push(this._addVertex(p1[0], p1[1], p1[2], n[0], n[1], n[2], u, 0)); D.push(FAR_EDGE, FAR_EDGE, 0, H, FAR_EDGE, FAR_EDGE, H, 0);
       }
+      if (capEnds) this._ext(this.verts.length / 16 - from, D); else this._ext(this.verts.length / 16 - from, null);      // the rims are edges, the round is none
       // ours: side walls wound outward. Their order faced inward (geometric normal against the vertex normal),
       // so back-face culling dropped the outside of every cylinder/cone; found while porting the buildings.
       for (let i = 0; i < segs; i++) {
@@ -289,12 +336,17 @@
             else this.indices.push(c1, ib, ia);
           }
         }
+        // on a cap: the distance to its rim (its centre has the radius, the rim 0)
+        const n = this.verts.length / 16 - from - D.length / 4, per = 1 + 2 * segs, d = [], sc = this._scale()[0]; let k = 0;
+        for (const r of [radBottom, radTop]) if (r > 0.001) { for (let i = 0; i < per && k < n; i++, k++) d.push(i ? 0 : r * sc, FAR_EDGE, FAR_EDGE, FAR_EDGE); }
+        if (k === n && n) this._ext(n, d);
       }
       return this;
     }
 
     addSphere(radius, latSegs = 8, lonSegs = 12) {
-      const grid = [];
+      if (this._small(2 * radius, 2 * radius, 2 * radius)) return this; if (this.lod !== 1) { latSegs = this.lod ? Math.max(4, Math.ceil(latSegs * 0.6)) : this._segs(latSegs, radius); lonSegs = this._segs(lonSegs, radius); }
+      const from = this.verts.length / 16, grid = [];
       for (let y = 0; y <= latSegs; y++) {
         const v = y / latSegs;
         const phi = v * Math.PI;
@@ -317,11 +369,13 @@
           this.indices.push(a, b, d, a, d, c);
         }
       }
+      this._ext(this.verts.length / 16 - from, null);
       return this;
     }
 
     addTorus(majorR, minorR, majorSegs = 16, minorSegs = 8) {
-      const grid = [];
+      if (this._small(2 * majorR, 2 * minorR, 2 * majorR)) return this; majorSegs = this._segs(majorSegs, majorR); if (this.lod > 1) minorSegs = Math.max(3, Math.ceil(minorSegs * (this.lod === 2 ? 0.6 : 0.4)));
+      const from = this.verts.length / 16, grid = [];
       for (let i = 0; i <= majorSegs; i++) {
         const u = i / majorSegs;
         const phi = u * Math.PI * 2;
@@ -345,10 +399,12 @@
           this.indices.push(a, c, d, a, d, b);
         }
       }
+      this._ext(this.verts.length / 16 - from, null);
       return this;
     }
 
     addPyramid(baseW, baseD, height) {
+      if (this._small(baseW, height, baseD)) return this;
       const hx = baseW * 0.5, hz = baseD * 0.5;
       const apex = [0, height, 0];
       const fl = [-hx, 0, hz], fr = [hx, 0, hz], br = [hx, 0, -hz], bl = [-hx, 0, -hz];
@@ -363,42 +419,67 @@
     // new (ours): build three.js geometry. Triangles whose colour alpha is < 0.995 go to a separate translucent
     // geometry (their renderer draws glass in a second pass the same way). scale: uniform scale of positions.
     // Returns { opaque: BufferGeometry|null, translucent: BufferGeometry|null }.
-    toGeometry(scale = 1) {
-      const V = this.verts, I = this.indices;
-      const opaque = [], translucent = [];
-      for (let t = 0; t < I.length; t += 3) {
-        (V[I[t] * 16 + 11] < 0.995 ? translucent : opaque).push(I[t], I[t + 1], I[t + 2]);
-      }
-      const build = (idx) => {
-        if (!idx.length) return null;
-        const map = new Map(), pos = [], nrm = [], uv = [], col = [], mat = [], out = new Array(idx.length);
-        for (let k = 0; k < idx.length; k++) {
-          const i = idx[k];
-          let j = map.get(i);
-          if (j === undefined) {
-            j = map.size; map.set(i, j);
-            const o = i * 16;
-            pos.push(V[o] * scale, V[o + 1] * scale, V[o + 2] * scale);
-            nrm.push(V[o + 3], V[o + 4], V[o + 5]);
-            uv.push(V[o + 6], V[o + 7]);
-            col.push(V[o + 8], V[o + 9], V[o + 10], V[o + 11]);
-            mat.push(V[o + 12], V[o + 13], V[o + 14], V[o + 15]);
+    toGeometry(scale = 1) { const G = this.geometry(scale); let r = G.next(); while (!r.done) r = G.next(); return r.value; }
+    // the same in small steps, for a job of SF.workshop
+    *geometry(scale = 1) {
+      const V = this.verts, I = this.indices, E = this.ext, nv = V.length / 16, ne = Math.min(nv, E.length / 8 | 0), map = new Int32Array(nv);
+      const build = function* (glass) {
+        map.fill(-1); let n = 0, m = 0; const out = new Uint32Array(I.length);
+        for (let t = 0; t < I.length; t += 3) {
+          if (t % 60000 === 59997) yield; if (V[I[t] * 16 + 11] < 0.995 !== glass) continue;
+          for (let k = 0; k < 3; k++) { const i = I[t + k]; if (map[i] < 0) map[i] = n++; out[m++] = map[i]; }
+        }
+        if (!m) return null;
+        // colours in bytes, normals in shorts: half the memory for the graphics card to read, the same picture
+        const pos = new Float32Array(n * 3), nrm = new Int16Array(n * 4), uv = new Float32Array(n * 2), col = new Uint8Array(n * 4), mat = new Float32Array(n * 4);
+        const face = ne ? new Uint16Array(n * 4) : null, ext = ne ? new Uint8Array(n * 4) : null, F = 65535 / FACE_MAX;
+        for (let i = 0; i < nv; i++) {
+          if ((i & 8191) === 8191) yield; const j = map[i]; if (j < 0) continue; const o = i * 16;
+          pos[j * 3] = V[o] * scale; pos[j * 3 + 1] = V[o + 1] * scale; pos[j * 3 + 2] = V[o + 2] * scale;
+          nrm[j * 4] = Math.round(V[o + 3] * 32767); nrm[j * 4 + 1] = Math.round(V[o + 4] * 32767); nrm[j * 4 + 2] = Math.round(V[o + 5] * 32767);
+          uv[j * 2] = V[o + 6]; uv[j * 2 + 1] = V[o + 7];
+          for (let k = 0; k < 4; k++) { const c = V[o + 8 + k]; col[j * 4 + k] = c <= 0 ? 0 : c >= 1 ? 255 : Math.round(c * 255); mat[j * 4 + k] = V[o + 12 + k]; }
+          if (glass && col[j * 4 + 3] > 253) col[j * 4 + 3] = 253;
+          if (face) {
+            for (let k = 0; k < 4; k++) face[j * 4 + k] = Math.min(65535, Math.round((i < ne ? E[i * 8 + k] : PLAIN[k]) * F)); const q = i * 8 + 4, a = i < ne ? E : PLAIN, b = i < ne ? q : 4;
+            ext[j * 4] = Math.round(a[b] * 255); ext[j * 4 + 1] = a[b + 1]; ext[j * 4 + 2] = a[b + 2] && SF.moverRow ? SF.moverRow(a[b + 2], scale) : 0; ext[j * 4 + 3] = Math.round(a[b + 3] * 255);
           }
-          out[k] = j;
         }
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-        g.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 4));
-        g.setAttribute('aMat', new THREE.Float32BufferAttribute(mat, 4));
-        g.setIndex(out);
-        g.computeBoundingBox(); g.computeBoundingSphere();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true));
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        g.setAttribute('aColor', new THREE.BufferAttribute(col, 4, true));
+        g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4));
+        if (face) { g.setAttribute('aFace', new THREE.BufferAttribute(face, 4, true)); g.setAttribute('aExt', new THREE.BufferAttribute(ext, 4, true)); }
+        g.setIndex(new THREE.BufferAttribute(n > 65535 ? out.slice(0, m) : new Uint16Array(out.subarray(0, m)), 1));
+        // its box and the ball round it, as computeBoundingBox and computeBoundingSphere have them, but in small steps too
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; let far = 0;
+        for (let i = 0; i < n * 3; i += 3) { if (i % 49152 === 49149) yield; for (let k = 0; k < 3; k++) { const v = pos[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } }
+        const cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2, cz = (lo[2] + hi[2]) / 2;
+        for (let i = 0; i < n * 3; i += 3) { if (i % 49152 === 49149) yield; const x = pos[i] - cx, y = pos[i + 1] - cy, z = pos[i + 2] - cz, d = x * x + y * y + z * z; if (d > far) far = d; }
+        g.boundingBox = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(far));
         return g;
       };
-      return { opaque: build(opaque), translucent: build(translucent) };
+      return { opaque: yield* build(false), translucent: yield* build(true) };
     }
   }
 
+  MeshBuilder.level = 1;            // HIGH close: what every model was before there were levels
+  MeshBuilder.MISS = MISS;          // what is left out at a level: things smaller than this, in model units
+  MeshBuilder.NO_EDGE = NONE; MeshBuilder.FACE_MAX = FACE_MAX;
+  // ---- models built while the game runs. A job is a generator that says yield wherever it may be interrupted; done(value) gets what it returns.
+  // SF.workshop.add(key, generator, done, first); run(ms): once a picture, works for so long on the first job of the list; finish(test): those whose key passes, now
+  const JOBS = [], step = (j) => { const r = j.gen.next(); if (r.done) { JOBS.splice(JOBS.indexOf(j), 1); j.done(r.value); } return r.done; };
+  SF.workshop = {
+    add(key, gen, done, first) { if (JOBS.some((j) => j.key === key)) return; const j = { key, gen, done }; if (first) JOBS.unshift(j); else JOBS.push(j); },
+    has(key) { return JOBS.some((j) => j.key === key); },
+    first(key) { const i = JOBS.findIndex((j) => j.key === key); if (i > 0) JOBS.unshift(JOBS.splice(i, 1)[0]); return i >= 0; },
+    run(ms) { const t = performance.now(); while (JOBS.length && performance.now() - t < ms) step(JOBS[0]); return JOBS.length; },
+    finish(test) { for (const j of JOBS.filter((q) => !test || test(q.key))) while (!step(j)); return JOBS.length; },
+    get length() { return JOBS.length; }, clear() { JOBS.length = 0; },
+  };
+  // fn() with every builder made inside at this level
+  SF.atLevel = function (lod, fn) { const was = MeshBuilder.level; MeshBuilder.level = lod; try { return fn(); } finally { MeshBuilder.level = was; } };
   SF.MeshBuilder = MeshBuilder;
 })(window.SF = window.SF || {});

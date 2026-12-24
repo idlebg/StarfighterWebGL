@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Fly the first missions and the 38 original maps of Star Fighter (3DO, 1995) in your browser: carve mountains with the laser, flatten bases, collect crystals, dock with the mothership. The game rules are ported from the released source code.">
+<title>Starfighter WebGL — Star Fighter (3DO, 1995), rebuilt for your browser</title>
+<meta name="description" content="All 60 missions of the 1995 3DO game Star Fighter, rebuilt for your browser: six planets and space, battles, wingmen, a ship that grows. Free, nothing to install. A fan project.">
 <link rel="canonical" href="https://idlebg.com/StarfighterWebGL/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Starfighter WebGL">
-<meta property="og:description" content="Fly the first missions and the 38 original maps of Star Fighter (3DO, 1995) in your browser: carve mountains with the laser, flatten bases, collect crystals, dock with the mothership. The game rules are ported from the released source code.">
+<meta property="og:description" content="All 60 missions of the 1995 3DO game Star Fighter, rebuilt for your browser: six planets and space, battles, wingmen, a ship that grows. Free, nothing to install. A fan project.">
 <meta property="og:url" content="https://idlebg.com/StarfighterWebGL/">
 <meta property="og:image" content="https://idlebg.com/StarfighterWebGL/preview.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<title>Starfighter WebGL — a browser remake study of Star Fighter (3DO, 1995)</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1420; color: #dfe9f3;
     font: 12px/1.45 ui-monospace, Consolas, "Cascadia Mono", monospace; }
@@ -39,88 +39,226 @@
   #message { position: fixed; top: 34%; left: 50%; transform: translateX(-50%); font-size: 16px; font-weight: 700;
     letter-spacing: 0.08em; color: #fff3c4; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
   #footer a { color: inherit; }
+  #footer .gh { margin-left: 10px; text-decoration: none; }
+  #footer .gh:hover, #footer .gh:focus-visible { color: #fff; text-decoration: underline; }
+  #footer .gh svg { width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; fill: currentColor; }
+  #sf-fps { position: fixed; right: 10px; bottom: 58px; z-index: 23; display: none; color: #9fe6c4; font-weight: 700; text-shadow: 0 1px 3px #000; pointer-events: none; }
   #mapsel { top: auto; bottom: 28px; right: 10px; z-index: 6; opacity: 0.8; max-width: 300px; }
   body.sf-mapopen #mapsel { display: none; }
   #hud, #help, #flight { z-index: 6; }
 </style>
-<link rel="stylesheet" href="css/sf_ui.css?v=20261220-771cd62">
-<link rel="stylesheet" href="css/sf_menu.css?v=20261220-771cd62">
+<link rel="stylesheet" href="css/sf_ui.css">
+<link rel="stylesheet" href="css/sf_visor.css">
+<link rel="stylesheet" href="css/sf_menu.css">
+<link rel="stylesheet" href="css/sf_splash.css">
+<link rel="stylesheet" href="css/sf_battle.css">
+<link rel="stylesheet" href="css/sf_extras.css">
 </head>
 <body>
+<div id="sf-splash"><b>STAR<i>FIGHTER</i></b><u></u></div>
 <canvas id="view"></canvas>
 <div id="hud" class="panel">loading…</div>
-<div id="help" class="panel">F3 DEBUG OVERLAY
-FLY  W/S or ↑/↓ pitch (up = dive)   A/D or ←/→ bank   Q/E rudder   Shift thrust   Ctrl brake
-     Z thrust lock   I invert pitch   C chase / cockpit   Space fire selected weapon   F laser
-     Tab next weapon   B ECM   K minimap
-MOUSE click to fly: aim with the mouse, left button fires, right button looks around, wheel next weapon,
-     W thrust   S brake   A/D roll   Esc frees the mouse      (gamepads work too)
-LOOK O graphics low / high / ultra   J photo (PNG)   G bloom   N shadows   V sound   M tactical map   H controls drawer   R recipe book
-DBG  F4 god mode   T top view   ` free camera (WASD, Q/E, Shift, click: mouse look)   F8 preview palette
-     P objects   X test FX (laser + burn map + explosion, no digging)   [ ] prev / next map
-     1-8 feed a crystal   Y refill weapons and shields
-console: SF.debug.checkTopView()  SF.debug.seamError()  SF.debug.slopeCheck()</div>
+<div id="help" class="panel"></div>
 <div id="flight" class="panel"></div>
 <div id="message"></div>
 <div id="msg" class="panel"></div>
 <select id="mapsel" title="map"></select>
-<div id="footer">made with ❤ by <a href="https://idlebg.com" target="_blank" rel="noopener">idlebg.com</a> · <a href="https://github.com/idlebg/StarfighterWebGL" target="_blank" rel="noopener">source</a></div>
+<div id="footer">made with ❤ by <a href="https://idlebg.com" target="_blank" rel="noopener">idlebg.com</a>
+  <a class="gh" href="https://github.com/trapexit/3do-star-fighter" target="_blank" rel="noopener" title="the source code of the original, on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>trapexit</a>
+  <a class="gh" href="https://github.com/idlebg/StarfighterWebGL/" target="_blank" rel="noopener" title="this remake, on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>StarfighterWebGL</a></div>
+<div id="sf-fps"></div>
 
 <!-- classic scripts only: works from file:// (no modules, no fetch) -->
-<script src="vendor/three.min.js?v=20261220-771cd62"></script>
-<script src="maps/index.js?v=20261220-771cd62"></script>
-<script src="js/sf_core.js?v=20261220-771cd62"></script>
-<script src="js/sf_tables.js?v=20261220-771cd62"></script>
-<script src="js/sf_fixed.js?v=20261220-771cd62"></script>
-<script src="js/sf_world.js?v=20261220-771cd62"></script>
-<script src="js/sf_weapons.js?v=20261220-771cd62"></script>
-<script src="js/sf_ships.js?v=20261220-771cd62"></script>
-<script src="js/sf_destruction.js?v=20261220-771cd62"></script>
-<script src="js/sf_crystals.js?v=20261220-771cd62"></script>
+<script>/* A script that does not arrive (a weak line, a busy server) would leave the game without one of its parts, and nobody would know why it is odd. The page loads itself again then, once; if that does not help, it says what is missing. */
+(function () {
+  var gone = [], key = 'sf-again.part', store; try { store = window.sessionStorage; } catch (e) { store = null; }
+  window.addEventListener('error', function (e) { var t = e.target, f = t && t.tagName === 'SCRIPT' && t.getAttribute('src'); if (f) gone.push(f.split('?')[0]); }, true);
+  window.addEventListener('DOMContentLoaded', function () {
+    var again = store && store.getItem(key); if (!gone.length) { if (again) store.removeItem(key); return; }
+    if (store && !again) { store.setItem(key, '1'); window.location.reload(); return; }
+    var head = 'A PART OF THE GAME DID NOT ARRIVE', text = 'Load the page again (F5). If it stays like this, something between you and the page holds back: ' + gone.join(', ') + '.', el = document.getElementById('msg');
+    if (window.SF && SF.guard && SF.guard.panel) SF.guard.panel(head, text); else { el.className = 'panel error'; el.style.display = 'block'; el.style.whiteSpace = 'normal'; el.textContent = head + '. ' + text; }
+  });
+})();
+</script>
+<script src="vendor/three.min.js"></script>
+<script src="maps/index.js"></script>
+<script src="js/sf_core.js"></script>
+<script src="js/sf_version.js"></script>
+<script src="js/sf_keys.js"></script>
+<script src="js/sf_options.js"></script>
+<script src="js/sf_tables.js"></script>
+<script src="js/sf_fixed.js"></script>
+<script src="js/sf_world.js"></script>
+<script src="js/sf_weapons.js"></script>
+<script src="js/sf_ships.js"></script>
+<script src="js/sf_destruction.js"></script>
+<script src="js/sf_crystals.js"></script>
+<script src="js/sf_hangar.js"></script>
 <!-- object data decoded from SF_Resources/Graphics (tools/export_graphics.py, M2.5) -->
-<script src="data/graphics_EARTH.js?v=20261220-771cd62"></script>
-<script src="data/graphics_EARTH2.js?v=20261220-771cd62"></script>
-<script src="data/graphics_CHEMICAL.js?v=20261220-771cd62"></script>
-<script src="data/graphics_WARRIOR.js?v=20261220-771cd62"></script>
-<script src="data/graphics_DEATH.js?v=20261220-771cd62"></script>
-<script src="data/graphics_SPACE.js?v=20261220-771cd62"></script>
-<script src="data/missions.js?v=20261220-771cd62"></script>
-<script src="data/recipes.js?v=20261220-771cd62"></script>
-<!-- M1.5 art (look ported from source/antigravity, see docs/ANTIGRAVITY_ANALYSIS.md) -->
-<script src="js/sf_ag.js?v=20261220-771cd62"></script>
-<script src="js/sf_textures.js?v=20261220-771cd62"></script>
-<script src="js/sf_meshbuilder.js?v=20261220-771cd62"></script>
-<script src="js/sf_matgen.js?v=20261220-771cd62"></script>
-<script src="js/sf_fields.js?v=20261220-771cd62"></script>
-<script src="js/sf_gfx.js?v=20261220-771cd62"></script>
-<script src="js/sf_post.js?v=20261220-771cd62"></script>
-<script src="js/sf_terrain_shader.js?v=20261220-771cd62"></script>
-<script src="js/sf_terrain.js?v=20261220-771cd62"></script>
-<script src="js/sf_scatter.js?v=20261220-771cd62"></script>
-<script src="js/sf_models_ship.js?v=20261220-771cd62"></script>
-<script src="js/sf_models_buildings.js?v=20261220-771cd62"></script>
-<script src="js/sf_models_sets.js?v=20261220-771cd62"></script>
-<script src="js/sf_objects.js?v=20261220-771cd62"></script>
-<script src="js/sf_fx.js?v=20261220-771cd62"></script>
-<script src="js/sf_debris_view.js?v=20261220-771cd62"></script>
-<script src="js/sf_crystal_view.js?v=20261220-771cd62"></script>
-<script src="js/sf_weapon_view.js?v=20261220-771cd62"></script>
-<script src="js/sf_bigship_view.js?v=20261220-771cd62"></script>
-<script src="js/sf_audio.js?v=20261220-771cd62"></script>
-<script src="js/sf_player.js?v=20261220-771cd62"></script>
-<script src="js/sf_combat.js?v=20261220-771cd62"></script>
-<script src="js/sf_mission.js?v=20261220-771cd62"></script>
-<script src="js/sf_game.js?v=20261220-771cd62"></script>
-<script src="js/sf_lockon.js?v=20261220-771cd62"></script>
-<script src="js/sf_camera.js?v=20261220-771cd62"></script>
-<script src="js/sf_freecam.js?v=20261220-771cd62"></script>
-<script src="js/sf_controls.js?v=20261220-771cd62"></script>
-<script src="js/sf_cockpit.js?v=20261220-771cd62"></script>
-<script src="js/sf_hud.js?v=20261220-771cd62"></script>
-<script src="js/sf_ui.js?v=20261220-771cd62"></script>
-<script src="js/sf_minimap.js?v=20261220-771cd62"></script>
-<script src="js/sf_panels.js?v=20261220-771cd62"></script>
-<script src="js/sf_frontend.js?v=20261220-771cd62"></script>
-<script src="js/sf_main.js?v=20261220-771cd62"></script>
+<script src="data/graphics_EARTH.js"></script>
+<script src="data/graphics_EARTH2.js"></script>
+<script src="data/graphics_CHEMICAL.js"></script>
+<script src="data/graphics_WARRIOR.js"></script>
+<script src="data/graphics_DEATH.js"></script>
+<script src="data/graphics_SPACE.js"></script>
+<script src="data/missions.js"></script>
+<script src="data/recipes.js"></script>
+<script src="js/sf_battle_cfg.js"></script>
+<!-- the sounds are more than half of the page: a template loads nothing by itself, js/sf_audio.js takes them out of it when everything else is there -->
+<template id="sf-late">
+<script src="data/sfx_ui.js"></script>
+<script src="data/sfx_wpn.js"></script>
+<script src="data/sfx_exp.js"></script>
+<script src="data/sfx_ship.js"></script>
+<script src="data/sfx_amb.js"></script>
+</template>
+<!-- the look: materials, models, light, effects (what came from the first art build: assets/CREDITS.md) -->
+<script src="js/sf_ag.js"></script>
+<script src="js/sf_model_mats.js"></script>
+<script src="js/sf_textures.js"></script>
+<script src="js/sf_meshbuilder.js"></script>
+<script src="js/sf_kit.js"></script>
+<script src="js/sf_matgen.js"></script>
+<script src="js/sf_fields.js"></script>
+<script src="js/sf_geology.js"></script>
+<script src="js/sf_ground.js"></script>
+<script src="js/sf_sky.js"></script>
+<script src="js/sf_light.js"></script>
+<script src="js/sf_space_sky.js"></script>
+<script src="js/sf_gfx.js"></script>
+<script src="js/sf_switch.js"></script>
+<script src="js/sf_model_shader.js"></script>
+<script src="js/sf_taa.js"></script>
+<script src="js/sf_air.js"></script>
+<script src="js/sf_weather.js"></script>
+<script src="js/sf_post.js"></script>
+<script src="js/sf_guard.js"></script>
+<script src="js/sf_terrain_shader.js"></script>
+<script src="js/sf_terrain.js"></script>
+<script src="js/sf_water.js"></script>
+<script src="js/sf_plants.js"></script>
+<script src="js/sf_flora.js"></script>
+<script src="js/sf_grass.js"></script>
+<script src="js/sf_scatter.js"></script>
+<script src="js/sf_models_ship.js"></script>
+<script src="js/sf_ship_model.js"></script>
+<script src="js/sf_ship_parts.js"></script>
+<script src="js/sf_models_buildings.js"></script>
+<script src="js/sf_models_earth.js"></script>
+<script src="js/sf_models_sets.js"></script>
+<script src="js/sf_models_sea.js"></script>
+<script src="js/sf_models_city.js"></script>
+<script src="js/sf_models_worldkit.js"></script>
+<script src="js/sf_models_ice.js"></script>
+<script src="js/sf_models_chem.js"></script>
+<script src="js/sf_models_warrior.js"></script>
+<script src="js/sf_models_death.js"></script>
+<script src="js/sf_craft_kit.js"></script>
+<script src="js/sf_models_fighters.js"></script>
+<script src="js/sf_models_bigships.js"></script>
+<script src="js/sf_models_mother.js"></script>
+<script src="js/sf_models_cruisers.js"></script>
+<script src="js/sf_models_craft.js"></script>
+<script src="js/sf_models_space.js"></script>
+<script src="js/sf_models_rocks.js"></script>
+<script src="js/sf_objects.js"></script>
+<script src="js/sf_fire.js"></script>
+<script src="js/sf_beams.js"></script>
+<script src="js/sf_marks.js"></script>
+<script src="js/sf_fx.js"></script>
+<script src="js/sf_blasts.js"></script>
+<script src="js/sf_shots.js"></script>
+<script src="js/sf_wrecks.js"></script>
+<script src="js/sf_rush.js"></script>
+<script src="js/sf_effects.js"></script>
+<script src="js/sf_debris_view.js"></script>
+<script src="js/sf_crystal_view.js"></script>
+<script src="js/sf_weapon_view.js"></script>
+<script src="js/sf_ship_skin.js"></script>
+<script src="js/sf_ship_wreck.js"></script>
+<script src="js/sf_ship_view.js"></script>
+<script src="js/sf_ship_mega.js"></script>
+<script src="js/sf_ship_garage.js"></script>
+<script src="js/sf_mother_view.js"></script>
+<script src="js/sf_station_end.js"></script>
+<script src="js/sf_station_life.js"></script>
+<script src="js/sf_station_view.js"></script>
+<script src="js/sf_cruiser_skin.js"></script>
+<script src="js/sf_cruiser_view.js"></script>
+<script src="js/sf_bigship_view.js"></script>
+<script src="js/sf_craft_skin.js"></script>
+<script src="js/sf_craft_fire.js"></script>
+<script src="js/sf_fighter_view.js"></script>
+<script src="js/sf_craft_view.js"></script>
+<script src="js/sf_cloak.js"></script>
+<script src="js/sf_net.js"></script>
+<script src="js/sf_sound_bank.js"></script>
+<script src="js/sf_mixer.js"></script>
+<script src="js/sf_audio_director.js"></script>
+<script src="js/sf_audio.js"></script>
+<script src="js/sf_player.js"></script>
+<script src="js/sf_combat.js"></script>
+<script src="js/sf_mission.js"></script>
+<script src="js/sf_wing.js"></script>
+<script src="js/sf_fighters.js"></script>
+<script src="js/sf_battle.js"></script>
+<script src="js/sf_game.js"></script>
+<script src="js/sf_lockon.js"></script>
+<script src="js/sf_camera.js"></script>
+<script src="js/sf_freecam.js"></script>
+<script src="js/sf_controls.js"></script>
+<script src="js/sf_steer.js"></script>
+<script src="js/sf_view.js"></script>
+<script src="js/sf_hints.js"></script>
+<script src="js/sf_assist.js"></script>
+<script src="js/sf_cockpit.js"></script>
+<script src="js/sf_hud.js"></script>
+<script src="js/sf_ui.js"></script>
+<script src="js/sf_letters.js"></script>
+<script src="js/sf_pen.js"></script>
+<script src="js/sf_glass.js"></script>
+<script src="js/sf_labels.js"></script>
+<script src="js/sf_visor_draw.js"></script>
+<script src="js/sf_visor.js"></script>
+<script src="js/sf_visor_show.js"></script>
+<script src="js/sf_map.js"></script>
+<script src="js/sf_minimap.js"></script>
+<script src="js/sf_panels.js"></script>
+<script src="js/sf_battle_view.js"></script>
+<script src="js/sf_calm_cam.js"></script>
+<script src="js/sf_battle_marks.js"></script>
+<script src="js/sf_observer.js"></script>
+<script src="js/sf_battle_page.js"></script>
+<script src="js/sf_briefs.js"></script>
+<script src="js/sf_briefs_space.js"></script>
+<script src="js/sf_help.js"></script>
+<script src="data/menu_pictures.js"></script>
+<script src="js/sf_frontend.js"></script>
+<script src="js/sf_menu_title.js"></script>
+<script src="js/sf_menu_options.js"></script>
+<script src="js/sf_menu_battle.js"></script>
+<script src="js/sf_menu_ship.js"></script>
+<script src="js/sf_menu_pilot.js"></script>
+<script src="js/sf_menu_free.js"></script>
+<script src="js/sf_menu_stage.js"></script>
+<script src="js/sf_save.js"></script>
+<script src="js/sf_menu_news.js"></script>
+<!-- parts of the page (SF.addPart, sf_core.js) -->
+<script src="js/sf_goal.js"></script>
+<script src="js/sf_aim.js"></script>
+<script src="js/sf_docking.js"></script>
+<script src="js/sf_aid.js"></script>
+<script src="js/sf_rumble.js"></script>
+<script src="js/sf_orders.js"></script>
+<script src="js/sf_space_rocks.js"></script>
+<script src="js/sf_space_belt.js"></script>
+<script src="js/sf_space_marks.js"></script>
+<script src="js/sf_space.js"></script>
+<script src="js/sf_pilot.js"></script>
+<script src="js/sf_photo.js"></script>
+<script src="js/sf_killcam.js"></script>
+<script src="js/sf_clips.js"></script>
+<script src="js/sf_main.js"></script>
 </body>
 </html>

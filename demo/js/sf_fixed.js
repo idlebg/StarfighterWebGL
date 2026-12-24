@@ -8,9 +8,15 @@
   SF.ROT = ROT; SF.ROT_LIMIT = ROT_LIMIT;
 
   // Table reads. The original indexes cosine_table[i] and sine_table[i] = cosine_table[i + 768] raw (the table
-  // covers two turns). An index outside the table only happens in original bugs (unmasked y_rot after damage
-  // wobble): there the port wraps to the same angle instead of reading the memory before the table.
-  function cosT(i) { return (i >= 0 && i < 2048) ? SF.COS[i] : SF.COS[i & 1023]; }
+  // covers two turns). An index outside the table only happens in original bugs: a damage wobble pushes a level nose just
+  // below 0 (Ship_Command.c:270 does not mask y_rot) and Ship_Control.c:302 then reads cosine_table[-4..-1]. There the
+  // original has the end marker of the explosions list, 0, 2, 0, 0 (its object files, tools/arm_referee.py): the nose drops
+  // towards straight down for that frame. flightOptions.steadyNose (invented) reads the same angle one turn on instead.
+  const BEFORE = [0, 2, 0, 0];
+  function cosT(i) {
+    if (i >= 0 && i < 2048) return SF.COS[i];
+    return i < 0 && i >= -4 && !(SF.flightOptions && SF.flightOptions.steadyNose) ? BEFORE[i + 4] : SF.COS[i & 1023];
+  }
   function sinT(i) { const j = i + 768; return (j >= 0 && j < 2048) ? SF.COS[j] : SF.COS[(i & 1023) + 768]; }
   SF.cosT = cosT; SF.sinT = sinT;
 
@@ -41,6 +47,17 @@
     rotY(v, yr >> 10);
     rotX(v, xr >> 10);
     v[0] = v[0] * 4096; v[1] = -(v[1] * 4096); v[2] = v[2] * 4096;   // scale up, flip the y
+    return v;
+  };
+
+  // oppo_rotate_node_from_c (Maths_Stuff.s:381-413): the same three turns in the opposite order (world -> ship frame)
+  SF.oppoRotateNode = function (x, y, z, xr, yr, zr, out) {
+    const v = out || [0, 0, 0];
+    v[0] = x >> 12; v[1] = y >> 12; v[2] = z >> 12;
+    rotX(v, xr >> 10);
+    rotY(v, yr >> 10);
+    rotZ(v, 1024 - (zr >> 10));
+    v[0] = v[0] * 4096; v[1] = -(v[1] * 4096); v[2] = v[2] * 4096;
     return v;
   };
 

@@ -1,0 +1,55 @@
+name: Something is wrong
+description: A fault in the game, in the picture, in the sound or in a text
+title: "[Fault] "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: HELP, page ABOUT. Or press F3 in the game, first line.
+      placeholder: 1.0.0-rc.1
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Firefox 140, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card
+      placeholder: Intel Iris Xe, laptop
+    validations:
+      required: false
+  - type: dropdown
+    id: quality
+    attributes:
+      label: Graphics quality
+      options: ["HIGH", "LOW", "ULTRA", "I do not know"]
+    validations:
+      required: false
+  - type: dropdown
+    id: way
+    attributes:
+      label: Way to play
+      options: ["MODERN", "CLASSIC", "ORIGINAL 1995", "My own mix"]
+    validations:
+      required: false
+  - type: input
+    id: where
+    attributes:
+      label: Mission or map
+      placeholder: T/7, or free roam on Ice, or the menu
+    validations:
+      required: false
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: What did you do just before? Does it happen every time? A picture helps (J saves one), and so does the text of the browser's console (F12).
+    validations:
+      required: true

@@ -16,10 +16,10 @@
     }
     placeAt(x, y, alt) {
       this.x = this.px = SF.wrap(x); this.y = this.py = SF.wrap(y);
-      this.z = this.pz = this.groundZ(this.x, this.y) + alt;
+      this.z = this.pz = this.world.space ? alt : this.groundZ(this.x, this.y) + alt;
       this.vx = this.vy = this.vz = 0;
     }
-    groundZ(x, y) { return Math.max(0, this.world.meshHeight(x, y)) / SF.STEPS_PER_CELL; }
+    groundZ(x, y) { return this.world.space ? -120 : Math.max(0, this.world.meshHeight(x, y)) / SF.STEPS_PER_CELL; }
 
     look(dx, dy) {
       this.yaw -= dx * this.lookSens;

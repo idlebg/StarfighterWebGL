@@ -2,7 +2,7 @@
 
 Sources: `Ship_Control.c` (`ship_control` ~200–480, fire block ~486–666, `check_shippy_collision` ~671), `Update_Frame.c` (player input → controls), `Weapons.c`, `Laser_Control.c`, `Ground_Control.c`, `Collision_Update.c`, `SF_War.c` (shield regeneration, multi-targets), `SF_Bonus.c` (downgrades).
 
-All numbers are per game frame, in original fixed-point units. The 3DO ran roughly 20–30 fps; pick a fixed tick (e.g. 25 Hz logic) in the port and scale for feel.
+All numbers are per game frame, in original fixed-point units. The 3DO waits for three pictures of the television between two frames, four in space (`SF_Screenutils.c`): 20 frames a second at most, 15 in space, and fewer when much goes on. Our page takes a fixed 25 a second.
 
 ## Player stats (`performance_data`)
 
@@ -33,7 +33,7 @@ Ceiling: above z = 100 cells the nose is pushed down (`y_rot -= 8192`/frame), ha
 
 Player throttle is `players_thrust_control` 0..1024 (`Update_Frame.c` ~300/400). Reviews describe it as effectively fixed on the joypad with a boost button, and variable on a CH Pro analogue stick.
 
-### Exact details (ported in `demo/js/sf_player.js`, M1)
+### Exact details (ported in `demo/js/sf_player.js`, M1; checked every frame against `tools/flight_sim.py`)
 
 - **Units.** Speed 4096 = 1 height cell per frame; velocities `x_vel = -(sin(x_dir)·cos(y_dir) >> 12)·speed` in `1 << 24`-per-cell units. Terminal speed with full thrust and no steering: `speed/128 = 20 + 4·engine` → 3072 (engine 1) … 6144 (engine 7), i.e. 0.75–1.5 cells a frame.
 - **Joypad ramp** (`Update_Frame.c` ~296–383, digital pad). Thrust key: `+256` a frame up to 1024, released: `t -= t/4 + 128`. Each direction key: `±64` plus `±x/4` (or `-x/2` when pushing against the current value, which recentres faster); then everything auto-centres by `x/8` and clamps to ±1024. **ControlRight lowers `x_control`** (right = negative) and **ControlUp lowers `y_control` = nose down** (unless FLIGHT_FLIP). The pad never sets `z_control` (rudder): only the pro stick path could; the demo adds Q/E as an invented rudder.
@@ -85,7 +85,7 @@ It runs only while the defence timer is out, the player is alive and below 40 ce
 
 - **Guns** (ids 1–3): `ground_laser_rate = difficulty · LASER_FIRE_RATE (800) >> 10`; only refs with `(ref & 1) == laser_counter` fire, so each gun can fire on every other frame. Power `ground_lasertype + (laser points − 1) + (id − 1)` (`Ground_Control.c:91`, 07 quirk 28); the shot is an `aim_laser` with a lead on the player's velocity.
 - **SAM sites** (ids 4–6): `ground_sam_rate = difficulty · SAM_FIRE_RATE (650) >> 12`; at most one SAM per 8 frames on the whole map (`missile_counter`).
-- **Hangars** (ids 7–8): `ground_ship_rate = difficulty >> 4`; at most one launch per 64 frames on the whole map (`hangar_counter`), each hangar holding `mission.hangar_capacity` fighters (07 quirk 31).
+- **Hangars** (ids 7–8): `ground_ship_rate = difficulty >> 4`; at most one launch per 64 frames on the whole map (`hangar_counter`), each hangar holding `mission.hangar_capacity` fighters (07 quirk 31). Fighters from south launch decks (id 8) at sea level crash into their own deck (07 quirks 52, 53).
 
 `SF_Mission.h:173` gives `difficulty` as 0–1023; the shipped missions use 0–700.
 

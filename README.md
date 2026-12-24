@@ -1,170 +1,124 @@
 # Starfighter WebGL
 
-A browser remake study of **Star Fighter** (3DO, 1995): the free-flight shooter where you cut paths through mountains
-with your laser, flatten bases and collect coloured crystals that combine into upgrades. It opens on a game menu: fly
-the first missions from briefing to debrief, or roam any of the 38 original maps.
+**All 60 missions of the 1995 3DO game Star Fighter, rebuilt for your browser. Free, nothing to install.**
 
-The game rules are ported from the original C and ARM assembly, which its authors released in 2024. Everything you see
-and hear is new and generated in the browser: there are no image, model or sound files.
+[![The fighter digs right through a mountain with its lasers and flies out on the other side](screenshots/loop-dig.webp)](https://idlebg.com/StarfighterWebGL/)
 
-**Play it:** https://idlebg.com/StarfighterWebGL/ (a desktop browser with WebGL2; click the picture to fly with the mouse)
+## ▶ [Play it now](https://idlebg.com/StarfighterWebGL/)
 
-**Or download one file:** [`StarfighterWebGL.html`](StarfighterWebGL.html) is the whole game in a single page, about
-9 MB. Save it, double-click it, play offline. [How](#run-it-yourself)
+One click at **[idlebg.com](https://idlebg.com/StarfighterWebGL/)**, and you fly. The same game stands at [a second address](https://idlebg.github.io/StarfighterWebGL/). Or [take it with
+you](https://github.com/idlebg/StarfighterWebGL/releases/download/v1.0.0-rc.1/StarfighterWebGL.html): the whole game is one file of 18 MB. Save it, double-click it, play without the internet.
 
-![The title menu over the academy map](screenshots/11-menu.jpg)
+Want to look first? [The film](https://github.com/idlebg/StarfighterWebGL/releases/download/v1.0.0-rc.1/StarfighterWebGL-1.0.0-rc.1-film.mp4): 40 seconds out of the real game, with its own sounds.
 
-**New in this build:** the menu and mission mode, the mothership and docking, a ground, sky and buildings of its own
-for every planet, and a fix for the dark lines that crossed the picture over the sea. The full list is in
-[CHANGELOG.md](CHANGELOG.md).
+You need a computer with mouse and keyboard and a browser of today. **New here?** [The first five minutes](guide/01-first-five-minutes.md), with
+a picture for every step.
 
-> This is a fan project for study. It is not affiliated with or endorsed by the authors or owners of Star Fighter.
-> See [NOTICE.md](NOTICE.md) for what belongs to whom, and [CREDITS.md](CREDITS.md) for the people and projects this
-> stands on.
+This is my remake of the old game and a study of how it works, a fan project without profit: the rules are rebuilt from the source code that was
+released in 2024, everything you see and hear is new.
 
 ## What you can do
 
-- **Fly missions.** *T/1 Rookies Start Here* and *T/2 Aerial Strike Training* are complete: a briefing with a map, the
-  original's mission rules, objectives on the HUD, pause and a debrief. The next mission opens when one is done.
-- **Find the mothership and dock.** She flies her route over the map, defends herself, and takes you into her bay when
-  you fly in from behind. Fire to launch again.
-- **Free roam** over all **38 original maps**, each with the start position, difficulty and defences of the mission that
-  uses it. The world wraps: fly straight and you come round again.
-- **Visit seven kinds of world**: Earth land and sea, Warrior, Chemical, the Death Star, Ice and Plastic, each with its
-  own ground, sky and buildings.
-- **Carve the terrain.** Laser hits lower the ground and steep walls collapse, so you get craters, canyons and
-  tunnels through ridges, exactly as the original computes them.
-- **Destroy bases.** Objects have the original hit counters; they explode into rubble, throw debris that digs and
-  knocks over neighbours, and set off connected pipes and walls a few frames later.
-- **Collect crystals** into the 4-slot rack. 21 order-sensitive recipes turn them into laser levels, shields, engine,
-  handling, ammunition, wing pods, a timed Megaship, or one of three traps. Press `R` for the recipe book.
-- **Fight.** Lasers, air-to-ground and air-to-air missiles, mega bombs, mines, the beam laser, ECM and up to four wing
-  pods. Guns and SAM sites fire back, and their lasers dig too.
-- Fly from the **chase view or the cockpit** (`C`), with the mouse or the keyboard. Gamepad support is new and little tested.
+**Fly the whole campaign.** Sixty missions from the first training flight to a fleet of eight cruisers, all open from the start: bases to flatten, convoys,
+dogfights, races against the clock, and a mothership to come home to.
+
+![Over a harbour, seen from behind: the fighter turns away from an exploding base, pink crystals fall out of it, frames mark the next targets](screenshots/mission.jpg)
+
+**Visit six planets and space.** Each world has its own light, ground, plants and buildings. Eleven missions leave the ground behind for stations, fields of rock
+and a black hole.
+
+![Nine views: Earth at sunset and at sea, the coast of Warrior, Ice, Chemical, Darkworld, Plastic, a storm, and a ringed planet in space](screenshots/worlds.jpg)
+
+**Come home.** The mothership flies on while you dock. Frames of light lead you round behind her and into the bay between her engines.
+
+![In motion: the ship flies through blue and golden frames of light towards the mothership before a burning planet, in through her open gate, and sets down in the bay](guide/pictures/05-docking-in.webp)
+
+**Dig right through a mountain.** Every shot takes something off the land. Cut a canyon, take away the ground under a base, or make a short way of your own.
+
+![The fighter cuts its way into a mountain of ice: blue light of the lasers in the gap, snow on both sides](guide/pictures/07-digging.jpg)
+
+**Make your ship grow.** Crystals fall out of what you destroy. In the right order they are recipes: 21 to find, from missiles to the megaship. The ship
+you build stays yours.
+
+![The hangar: the fighter on a turntable, with bars for laser, shields, engine and control](guide/pictures/07-ship.jpg)
+
+**Lead friends, or watch two fleets.** Wingmen take nine orders. In BATTLE two fleets fight over any map: look on as at a film, fly along, or set up your own and
+send it to a friend as a link.
+
+![In motion, a fight above the clouds: the green fighter shoots, an enemy blows up in front of a cruiser, trails of smoke hang in the air](screenshots/loop-fight.webp)
+
+**Sit inside.** Five cockpits, four of them drawn with thin lines of light, so that you see the fight through them. A small mark shows where to shoot to hit
+an enemy that moves.
+
+![The view from the cockpit: thin lines of light show speed, shields, radar and the marked enemy ahead, a huge cruiser passes on the left](screenshots/cockpit.jpg)
+
+**Just fly.** Free roam has every map, any hour of the day and the weather. Stop time for a photo of up to 8K, or save the last seconds of a flight as a film.
+
+![Rain in the evening sun: the fighter flies low over the sea past a stone tower on the coast](screenshots/free.jpg)
+
+## Three ways to play
+
+| MODERN | CLASSIC | ORIGINAL 1995 |
+|---|---|---|
+| Easy to fly, with help for aiming and docking. You start here. | The old game with softer steering. | The 3DO game, step by step: every hit counts and nothing helps you. |
+
+You choose on the first screen and can change it in the middle of a flight.
+
+## The keys you need
 
 | | |
 |---|---|
-| ![Base strike](screenshots/02-base-strike.jpg) | ![Cockpit](screenshots/03-cockpit.jpg) |
-| A base under attack: sections fly off the towers | The cockpit, with live radar, attitude and weapon screens |
-| ![Carving](screenshots/04-carving.jpg) | ![Canyon](screenshots/05-canyon.jpg) |
-| The laser cuts a glowing trench through a ridge | Inside a carved canyon |
-| ![Sea](screenshots/06-sea.jpg) | ![Wake](screenshots/07-wake.jpg) |
-| Two suns over the sea | Low over the water |
-| ![Damage](screenshots/08-damage.jpg) | ![Pyramid](screenshots/09-pyramid.jpg) |
-| Damaged towers before they fall | The glass pyramid |
+| **Mouse** | click the picture, then move to aim · left button fires · wheel takes the next weapon |
+| **Keyboard** | <kbd>W</kbd> <kbd>S</kbd> nose down and up · <kbd>A</kbd> <kbd>D</kbd> turn · <kbd>Shift</kbd> faster · <kbd>X</kbd> brake · <kbd>Space</kbd> fire |
+| **Look** | <kbd>C</kbd> cockpit · <kbd>M</kbd> map · <kbd>R</kbd> crystals · <kbd>O</kbd> graphics · <kbd>Esc</kbd> menu |
 
-### Missions
+Every key can be changed. A gamepad works too, but nobody has tried a real one yet. All of it: [the guide](guide/README.md).
 
-| | |
-|---|---|
-| ![Briefing](screenshots/12-briefing.jpg) | ![Objectives](screenshots/13-targets.jpg) |
-| The briefing: start, targets and the mothership's route | Targets marked on the picture, the objective line under the compass |
-| ![The mothership](screenshots/14-mothership.jpg) | ![Docking](screenshots/15-docking.jpg) |
-| The mothership on her route | In her docking bay |
+## What is new
 
-### Planets
+This is version **1.0.0-rc.1**, the release candidate for a finished version 1. Since the last build:
 
-![Eight worlds](screenshots/10-planets.jpg)
+- all 60 missions and both battles of 1995; the last build had two missions
+- space, enemy fighters, wingmen, cruisers and stations
+- a new picture and nearly every model made anew
+- 135 studio sounds, generated by our own scripts
+- three ways to play, new cockpits, a ship that grows, a career, a photo mode
 
-Top row: Earth sea at magenta dusk, the golden evening, Ice, Chemical. Bottom row: Warrior at noon and at night, the
-Death Star, Plastic. Every planet type has its own ground materials, cliffs and liquid, every mission its own sky, and
-five object sets have building models made on the original's collision boxes. The space set still shows plain blocks.
+With pictures, before and after: [CHANGELOG](CHANGELOG.md).
 
-| | |
-|---|---|
-| ![Lit rooms](screenshots/16-rooms.jpg) | ![Snow](screenshots/17-snow.jpg) |
-| Lit windows show their rooms when you fly close | Wind-packed snow on the Ice world |
+## How it is made
 
-## Controls
+No picture, model or sound of the old game is in it. Models, ground, sky and sounds are grown by code. The rules are held to the original:
+reference programs replay 386 flights, fights and whole missions, 708,744 frames of the game, and get the same numbers as the original's own
+compiled code.
 
-| | |
-|---|---|
-| **Mouse** (click the picture first) | move = aim, the ship follows · left button fires · right button looks around · wheel = next weapon · `W` thrust · `S` brake · `A`/`D` roll · `Esc` frees the mouse |
-| **Keyboard** | `W`/`S` or `↑`/`↓` pitch (up = dive, `I` inverts) · `A`/`D` or `←`/`→` bank · `Q`/`E` rudder · `Shift` thrust · `Ctrl` brake · `Space` fire · `F` laser · `Tab` next weapon · `B` ECM |
-| **Menu** | arrows or mouse, `Enter` to choose, `Esc` back · in a mission `Esc` pauses |
-| **View** | `C` chase / cockpit · `M` tactical map · `K` minimap · `O` graphics Low / High / Ultra · `J` save a photo |
-| **Panels** | `H` controls, options, the director's cut switches and "how it works" · `R` recipe book |
-| **Maps** | in free roam: the selector at the bottom right, or `[` and `]` |
+The [workshop](workshop/README.md) shows how: [the sound library](workshop/sounds/README.md) with every sound, its spectrogram and a page to
+listen · [how exact it is](workshop/exact/README.md) · [ships and buildings](workshop/models/README.md) · [the picture](workshop/picture/README.md).
 
-Options in the `H` drawer and the menu are remembered by the browser: ship size, mouse speed, inverted pitch, god mode,
-the armour of objects and the colour grade (CLASSIC, NATURAL or CINEMATIC).
+## Make it better, or make it yours
 
-Links that skip the menu: add `?mission=T/1` to start a mission, `?map=EARTH1_E_11E_11` for a free flight on a map.
+Everything is here: the full source, its tests (more than 15,000 checks in a minute), the tools and the notes. Fork it and start the same day, alone or with an AI tool:
+[AGENTS.md](AGENTS.md) tells both where things are and how to prove a change. Found a fault, or want to send a change?
+[CONTRIBUTING.md](CONTRIBUTING.md). Looking for something to do? [Open tasks](docs/dev/TASKS.md).
 
-## How close is it to the original?
+## Not tried yet
 
-**Ported from the source, function by function:** the flight model, terrain carving, the destruction chain, crystals
-and the rack, every weapon, ground fire, hits and damage, lock-on, death and respawn, and the random number generator
-they all share. The simulation runs at the original 25 frames a second; drawing is smoothed in between.
+It was made and measured on one computer, with Chrome and an RTX 4090, and opened in Edge. Firefox, Safari, other graphics cards and a real gamepad
+have not been tried. Test programs have flown every mission; I have not flown all of them by hand in this version. Phones are not supported. If
+something is wrong on your machine, [tell me](https://github.com/idlebg/StarfighterWebGL/issues/new/choose).
 
-These ports are checked against small reference programs written in Python directly from the C and assembly, which
-replay the same inputs and compare the results frame by frame. With the checks of the converted data, the development
-workspace runs about 12,500 automated checks.
+Not smooth? Press <kbd>O</kbd> for LOW.
 
-**Mission mode is ported too:** how a mission starts, its flags and timers, every kind of ground tag, mission completed
-and failed, the mothership's flight, guns and friendly-fire rule, and the four stages of docking. It has its own tests
-of what the original code says must happen, but it is not yet replayed against a reference program like the parts
-above, and with the fighters missing a mission does not unfold exactly as in 1995.
+## Credits and rights
 
-**Not the original:** every model, texture, effect and sound, the HUD, the skies, the menu and its briefing texts, the
-mouse and gamepad controls and the cockpit. They are invented for this remake.
+Star Fighter 3000 (1994) was developed and published by **Fednet Software**, the 3DO version of 1995 by **Tim Parry and Andrew Hutchings**. Its source was
+released by Nathan Atkinson with Andrew Hutchings' permission and is hosted by [trapexit](https://github.com/trapexit/3do-star-fighter); maps,
+mission data and rules come from there. This is a fan project without profit. It is not connected with the authors or owners of Star Fighter, and
+the original game itself is not included. What belongs to whom: [NOTICE](NOTICE.md). Everybody and everything it stands on: [CREDITS](CREDITS.md).
 
-**Two defaults differ from the 1995 game on purpose**, to make a first visit more fun. God mode is on, and objects need
-a third of the original hits. Both are switches in the `H` drawer; set the armour to ORIGINAL for the real balance.
-
-**Not built yet:** enemy fighters, friendly wingmen, the other big ships, vehicles, satellites, the 12 space missions,
-and proper sound. Only 2 of the 62 missions are therefore complete; the menu lists the others with what each still
-needs. Air-to-air missiles, mines and multi-missiles have little to hit for now.
-
-The notes in [`docs/`](docs/) describe how the original works, read from its code: maps, carving, destruction,
-crystals, flight and weapons, missions, big ships and docking, and a list of bugs and unused features found on the way.
-
-## Run it yourself
-
-**The quick way: one file.** Open [`StarfighterWebGL.html`](StarfighterWebGL.html) on GitHub and press the download
-button above the file view ("Download raw file"). Double-click the saved file. It holds the whole game, all 38 maps
-included, needs no installation and no internet connection, and makes no network requests. Your options are remembered by
-the browser where it allows that for local files.
-
-**The whole repository.** No build step and no server needed either: download or clone it and open `demo/index.html` in
-a desktop browser. This is the same game as separate, readable files.
-
-It was developed and measured on a fast desktop graphics card. On slower machines press `O` for the Low preset; the page
-also lowers its resolution by itself when the graphics card falls behind. Phones are not supported.
-
-## What is in this repository
-
-| Path | Contents |
-|---|---|
-| `StarfighterWebGL.html` | The whole game in one file, generated from `demo/` |
-| `demo/` | The game: `index.html`, `js/` (plain scripts), `data/` and `maps/` (converted from the original's data files), `vendor/` (three.js) |
-| `docs/` | How the original game works, the look of the remake, all 62 missions, preview images of the 38 maps |
-| `screenshots/` | The pictures on this page |
-| `CHANGELOG.md` | What changed in each public build |
-| `CREDITS.md` | Who made the original, who released its source, and what this remake uses |
-| `LICENSE`, `NOTICE.md` | The MIT licence for the new code, and what it does and does not cover |
-
-This repository is generated from a private development workspace (build 2026-12-20, source revision
-`771cd62`). The workspace also holds the test suite, the reference programs and the converters, which need a copy of
-the original source release to run.
-
-## Credits
-
-Star Fighter 3000 was developed and published by **Fednet Software** for the Acorn Archimedes in 1994. The 3DO version
-of 1995, which this remake follows, was developed by **Tim Parry and Andrew Hutchings**. Its source code and resources were made public on 2024-04-24 by **Nathan Atkinson with
-Andrew Hutchings' permission**, after a request from the 3DO community member **shaun_3dohd**, and are hosted by
-**trapexit** at [github.com/trapexit/3do-star-fighter](https://github.com/trapexit/3do-star-fighter). Without that
-release this project could not exist. The maps, object data and mission data here are converted from it.
-
-Rendering uses [three.js](https://github.com/mrdoob/three.js) r158 (MIT licence).
-
-The full list is in [CREDITS.md](CREDITS.md).
-
-## Licence
-
-The code and procedural art made for this remake are under the [MIT licence](LICENSE). The maps and data converted from
-the original game, and the original game itself, are not: see [NOTICE.md](NOTICE.md).
+I direct and test it, AI coding tools write it with me: Claude Code, and Google Antigravity at the start. The new code, pictures and sounds are under
+the [MIT licence](LICENSE).
 
 ---
 
-made with ❤ by [idlebg.com](https://idlebg.com)
+made with ❤ by [idlebg.com](https://idlebg.com) · [X](https://x.com/idlebg) · [GitHub](https://github.com/idlebg) · [Hugging Face](https://huggingface.co/FFusion) · [Civitai](https://civitai.com/user/idle)

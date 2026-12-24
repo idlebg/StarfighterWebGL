@@ -1,0 +1,592 @@
+{
+ "drawn": {
+  "amb.chem": "2c7d539ed7a4",
+  "amb.death": "4b0851f15a69",
+  "amb.earth": "32ad5c317be6",
+  "amb.ice": "675fd68fda5d",
+  "amb.menu": "6f9efd6035f2",
+  "amb.plastic": "805c9cc0fa89",
+  "amb.sea": "38831297dbaa",
+  "amb.space": "7332ae3fc930",
+  "amb.warrior": "1ad7a213ce5d",
+  "bay.hum": "cf218d95e5c3",
+  "big.engine": "69c67e0048c0",
+  "big.groan": "80d426a7aff4",
+  "big.heart": "9a76ada4739f",
+  "big.inner": "d26bdb9e163c",
+  "big.nova": "ee9df6137871",
+  "big.station": "a9627a715d8f",
+  "big.tear": "c9382cd8b6ad",
+  "cloak.hit": "9eb3da4e4dae",
+  "cue.evade": "327c36fc8e0e",
+  "cue.hit": "c1b2c247b8f3",
+  "cue.kill": "7821989feb5f",
+  "cue.target": "17ac8e02b4d4",
+  "deb.bits": "d8da9d5d287d",
+  "deb.collapse": "e8d8b2d4398b",
+  "dmg.system": "d45683bd93e5",
+  "dock.gate": "76071ad1d134",
+  "dock.pull": "c16a5d06e14b",
+  "eng.air": "c0ca036d9b5d",
+  "eng.buffet": "d0ca91fc80d4",
+  "eng.burner": "8b2f17ad4e47",
+  "eng.cabin": "d5b79f14e1fb",
+  "eng.roar": "e2c5f5e9da64",
+  "eng.skim": "eb5b53aac173",
+  "eng.spray": "b0f4f111be88",
+  "eng.whine": "001832fd39e0",
+  "enm.big": "1d361e0e6347",
+  "enm.fighter.engine": "b4e201507b7b",
+  "enm.fighter.flyby": "4bda713a5cf4",
+  "enm.fighter.laser": "f0824b973f4d",
+  "enm.fighter.launch": "307c412fd305",
+  "enm.fighter.wreck": "de7a5306e444",
+  "enm.fly": "5c75781c42c6",
+  "enm.gun": "19ce785a1132",
+  "enm.near": "b52fed8e037d",
+  "enm.near.missile": "435eb43aefb3",
+  "enm.sam": "df3ba9a44c66",
+  "exp.far": "e7e16d9aa55a",
+  "exp.l": "1197cafeab93",
+  "exp.m": "af0c486cc996",
+  "exp.player": "52232db2f359",
+  "exp.rock": "198a57344a06",
+  "exp.s": "11edb253b9a1",
+  "exp.xl": "6ed94acf49b4",
+  "fire.loop": "e50b1508bf3a",
+  "gear.down": "c843170fd0c5",
+  "gear.settle": "8744f4bc2762",
+  "gear.up": "9aed652d3753",
+  "glass.hit": "6c0c48e576ee",
+  "glass.off": "3eae1a78b14d",
+  "glass.on": "bc0611233afa",
+  "imp.grit": "3e347d2de121",
+  "imp.ground": "7aa5770d83a2",
+  "imp.hull": "3c8b11049fa2",
+  "imp.missile": "d87e8dd8cbe0",
+  "imp.object": "f87ee73330b8",
+  "imp.scrape": "263ac6dcdaaf",
+  "imp.thud": "2cfd0aba801a",
+  "imp.water": "c71875e9eaf9",
+  "kill.in": "a6264915c114",
+  "kill.out": "3be9465e444e",
+  "mega.low": "28b911c56f6e",
+  "mega.off": "c243e14e59e9",
+  "mega.on": "9ae4b6c97ac0",
+  "net.free": "c633ea83d1af",
+  "net.hum": "e94ea932674f",
+  "net.snap": "9bc87818e8c9",
+  "photo.shot": "c9701c8a0c6a",
+  "pick.award": "345d4159586a",
+  "pick.chute": "7228bdb9a63e",
+  "pick.crystal": "31ba58012dba",
+  "pick.fountain": "88982d2779f0",
+  "pick.level": "6bd267a1b6ec",
+  "pick.life": "7e3ec0c2e81c",
+  "pick.trap": "bbccc92ba70b",
+  "rack.fill": "773140b0f92c",
+  "radio.ack": "f4d2b802aa5f",
+  "radio.kill": "5f418a3d66f5",
+  "radio.lost": "1b345bdaca4c",
+  "radio.msg": "e8ac81866361",
+  "radio.send": "2df4c4a18fea",
+  "radio.warn": "1790956653f5",
+  "rail.off": "1891b04b5c9b",
+  "ship.dock": "752b5e27a051",
+  "ship.launch": "5ace49c5661e",
+  "ship.respawn": "30d0cbae72f9",
+  "tank.gun": "ee1e53b5415a",
+  "ui.back": "ce77903a4401",
+  "ui.complete": "a3f9c3a90642",
+  "ui.failed": "e484577551a0",
+  "ui.help": "dfe0a87e2918",
+  "ui.launch": "160e99b378ce",
+  "ui.map.close": "021d752bb5f9",
+  "ui.map.open": "c41a01b1af92",
+  "ui.medal": "dda6d0670ef2",
+  "ui.move": "9ff496577428",
+  "ui.msg": "cb68cc5d6d02",
+  "ui.objective": "bd3f3179b026",
+  "ui.ok": "e27e25a32baa",
+  "ui.pause.in": "92f13ea0f8ad",
+  "ui.pause.out": "57f8e736f287",
+  "ui.ready": "ace9be28588b",
+  "ui.timer": "b9b374b13ec5",
+  "ui.toggle": "33e6b2e873d0",
+  "warn.alert": "28e93e10ae77",
+  "warn.close": "25b593b0782c",
+  "warn.incoming": "eb14fadc7a83",
+  "warn.lock": "b85d1f1c0bfd",
+  "warn.pullup": "7006fb64d300",
+  "warn.shields": "3b4df557642c",
+  "wpn.beam.loop": "7a572376fdf6",
+  "wpn.beam.start": "e8b85da455ed",
+  "wpn.beam.stop": "4deac659c57d",
+  "wpn.bomb": "0b5eb2de287b",
+  "wpn.ecm": "833cb3e4d934",
+  "wpn.empty": "9db5ff8d02b8",
+  "wpn.laser.1": "12077c317ecc",
+  "wpn.laser.2": "d703ff37af0f",
+  "wpn.laser.3": "06f7b0c0bf69",
+  "wpn.mine": "93fe8c06fc60",
+  "wpn.missile": "6e7b0c98c6ba",
+  "wpn.pod.fire": "1b64e6cc5e69",
+  "wpn.pod.ready": "d37088dfdd76",
+  "wpn.select": "261d35f94fdc",
+  "wx.rain": "6e2c99fd4719",
+  "wx.thunder": "ce4f5614b66e"
+ },
+ "limiter": {
+  "files": 71,
+  "most": 23.3,
+  "of": 238,
+  "over": 23.2,
+  "sound": "exp.s v1"
+ },
+ "mixer": {
+  "ear_ms": 0.6,
+  "far": [
+   {
+    "cells": 3,
+    "db": 0.0,
+    "hz": 20000,
+    "room": 0.06
+   },
+   {
+    "cells": 15,
+    "db": -14.0,
+    "hz": 5519,
+    "room": 0.3
+   },
+   {
+    "cells": 50,
+    "db": -24.4,
+    "hz": 2106,
+    "room": 0.34
+   },
+   {
+    "cells": 120,
+    "db": -32.0,
+    "hz": 1046,
+    "room": 0.35
+   }
+  ],
+  "ref": 3,
+  "voices": 40
+ },
+ "pairs": [
+  {
+   "after": {
+    "bright": 1381.0,
+    "crest": 20.05,
+    "lufs": -14.09,
+    "peak": -1.11
+   },
+   "before": {
+    "bright": 1464.0,
+    "crest": 19.2,
+    "lufs": -14.09,
+    "peak": -2.52
+   },
+   "bytes": [
+    188756,
+    188756
+   ],
+   "gain": [
+    -0.09,
+    0.0
+   ],
+   "id": "wpn.laser.1",
+   "left": 18,
+   "loop": false,
+   "seconds": 0.66,
+   "variant": 1,
+   "whole": false
+  },
+  {
+   "after": {
+    "bright": 707.0,
+    "crest": 17.06,
+    "lufs": -15.2,
+    "peak": -1.04
+   },
+   "before": {
+    "bright": 715.0,
+    "crest": 17.29,
+    "lufs": -15.2,
+    "peak": -1.04
+   },
+   "bytes": [
+    92712,
+    92712
+   ],
+   "gain": [
+    -0.01,
+    0.0
+   ],
+   "id": "enm.gun",
+   "left": 14,
+   "loop": false,
+   "seconds": 0.64,
+   "variant": 1,
+   "whole": false
+  },
+  {
+   "after": {
+    "bright": 2298.0,
+    "crest": 19.65,
+    "lufs": -16.19,
+    "peak": -1.13
+   },
+   "before": {
+    "bright": 2904.0,
+    "crest": 20.09,
+    "lufs": -16.19,
+    "peak": -1.15
+   },
+   "bytes": [
+    109334,
+    109334
+   ],
+   "gain": [
+    -0.02,
+    0.0
+   ],
+   "id": "imp.water",
+   "left": 22,
+   "loop": false,
+   "seconds": 0.76,
+   "variant": 3,
+   "whole": false
+  },
+  {
+   "after": {
+    "bright": 520.0,
+    "crest": 15.07,
+    "lufs": -14.39,
+    "peak": -1.44
+   },
+   "before": {
+    "bright": 443.0,
+    "crest": 14.07,
+    "lufs": -14.39,
+    "peak": -1.1
+   },
+   "bytes": [
+    151392,
+    151392
+   ],
+   "gain": [
+    0.0,
+    -0.31
+   ],
+   "id": "exp.s",
+   "left": 59,
+   "loop": false,
+   "seconds": 1.05,
+   "variant": 3,
+   "whole": false
+  },
+  {
+   "after": {
+    "bright": 445.0,
+    "crest": 13.82,
+    "lufs": -12.19,
+    "peak": -1.24
+   },
+   "before": {
+    "bright": 333.0,
+    "crest": 13.19,
+    "lufs": -12.19,
+    "peak": -1.12
+   },
+   "bytes": [
+    274068,
+    274068
+   ],
+   "gain": [
+    0.0,
+    -0.11
+   ],
+   "id": "exp.m",
+   "left": 49,
+   "loop": false,
+   "seconds": 1.9,
+   "variant": 4,
+   "whole": false
+  },
+  {
+   "after": {
+    "bright": 126.0,
+    "crest": 13.83,
+    "lufs": -16.05,
+    "peak": -1.17
+   },
+   "before": {
+    "bright": 81.0,
+    "crest": 12.19,
+    "lufs": -16.05,
+    "peak": -1.13
+   },
+   "bytes": [
+    535910,
+    535910
+   ],
+   "gain": [
+    0.0,
+    -0.04
+   ],
+   "id": "deb.collapse",
+   "left": 65,
+   "loop": false,
+   "seconds": 3.72,
+   "variant": 1,
+   "whole": false
+  },
+  {
+   "after": {
+    "bright": 66.0,
+    "crest": 9.29,
+    "lufs": -20.02,
+    "peak": -1.33
+   },
+   "before": {
+    "bright": 58.0,
+    "crest": 9.1,
+    "lufs": -20.02,
+    "peak": -1.13
+   },
+   "bytes": [
+    432044,
+    432044
+   ],
+   "gain": [
+    0.0,
+    -0.02
+   ],
+   "id": "eng.burner",
+   "left": 3,
+   "loop": true,
+   "seconds": 3.0,
+   "variant": 1,
+   "whole": true
+  },
+  {
+   "after": {
+    "bright": 1527.0,
+    "crest": 18.88,
+    "lufs": -25.77,
+    "peak": -10.46
+   },
+   "before": {
+    "bright": 1600.0,
+    "crest": 21.06,
+    "lufs": -25.77,
+    "peak": -8.39
+   },
+   "bytes": [
+    1152044,
+    1152044
+   ],
+   "gain": [
+    -0.12,
+    0.0
+   ],
+   "id": "amb.chem",
+   "left": 6,
+   "loop": false,
+   "seconds": 4.0,
+   "variant": 1,
+   "whole": true
+  },
+  {
+   "after": {
+    "bright": 6492.0,
+    "crest": 16.16,
+    "lufs": -18.0,
+    "peak": -9.92
+   },
+   "before": {
+    "bright": 7310.0,
+    "crest": 17.43,
+    "lufs": -18.0,
+    "peak": -8.77
+   },
+   "bytes": [
+    761642,
+    761642
+   ],
+   "gain": [
+    0.0,
+    -0.0
+   ],
+   "id": "pick.fountain",
+   "left": 10,
+   "loop": false,
+   "seconds": 2.64,
+   "variant": 1,
+   "whole": false
+  },
+  {
+   "after": {
+    "bright": 1170.0,
+    "crest": 17.9,
+    "lufs": -18.0,
+    "peak": -6.89
+   },
+   "before": {
+    "bright": 1165.0,
+    "crest": 18.07,
+    "lufs": -18.0,
+    "peak": -7.16
+   },
+   "bytes": [
+    855770,
+    855770
+   ],
+   "gain": [
+    0.0,
+    -0.0
+   ],
+   "id": "ui.complete",
+   "left": 12,
+   "loop": false,
+   "seconds": 2.97,
+   "variant": 1,
+   "whole": true
+  }
+ ],
+ "remaster": {
+  "ceiling": {
+   "-12": {
+    "over3": 70,
+    "worst": 11.7
+   },
+   "-20": {
+    "over3": 7,
+    "worst": 3.7
+   },
+   "files": 126
+  },
+  "families": [
+   {
+    "bass": 2.1,
+    "bright": -6,
+    "crest": 0.1,
+    "files": 32,
+    "left": 19,
+    "name": "Weapons",
+    "top": -1.1
+   },
+   {
+    "bass": 0.9,
+    "bright": 0,
+    "crest": -0.1,
+    "files": 10,
+    "left": 14,
+    "name": "Enemy guns and missiles",
+    "top": -1.2
+   },
+   {
+    "bass": 0.7,
+    "bright": -1,
+    "crest": -0.2,
+    "files": 25,
+    "left": 14,
+    "name": "Hits",
+    "top": -0.3
+   },
+   {
+    "bass": 0.5,
+    "bright": 11,
+    "crest": 0.2,
+    "files": 24,
+    "left": 41,
+    "name": "Explosions and debris",
+    "top": -0.3
+   },
+   {
+    "bass": 0.9,
+    "bright": -1,
+    "crest": -0.3,
+    "files": 34,
+    "left": 8,
+    "name": "Warnings, pickups, menus",
+    "top": -0.0
+   },
+   {
+    "bass": 0.1,
+    "bright": 1,
+    "crest": -0.1,
+    "files": 20,
+    "left": 3,
+    "name": "Loops and beds",
+    "top": 0.3
+   }
+  ],
+  "input": [
+   {
+    "copies": 5,
+    "seconds": 4.78
+   },
+   {
+    "copies": 3,
+    "seconds": 3.6
+   }
+  ]
+ },
+ "shot": {
+  "base64": 12508,
+  "crest_after": 17.5,
+  "crest_before": 23.62,
+  "drive": 1.6,
+  "dry": 0.18,
+  "echoes": [
+   45,
+   101
+  ],
+  "layers": [
+   {
+    "db": -0.8,
+    "peak": 0.89
+   },
+   {
+    "db": -13.1,
+    "peak": 0.38
+   },
+   {
+    "db": -16.3,
+    "peak": 0.97
+   },
+   {
+    "db": -19.8,
+    "peak": 0.25
+   },
+   {
+    "db": -13.7,
+    "peak": 0.19
+   }
+  ],
+  "master": "f3a5e126bca0",
+  "opus": 9380,
+  "peak_after": 0.68,
+  "peak_before": 1.77,
+  "saw": [
+   1297,
+   259
+  ],
+  "seconds": 0.66,
+  "sum_peak": 1.77,
+  "thump": [
+   163,
+   64
+  ],
+  "true_peak": -2.4,
+  "wav": 188756,
+  "wet": -17,
+  "zap": [
+   2594,
+   519
+  ]
+ }
+}

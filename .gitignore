@@ -1,0 +1,21 @@
+# the original's release and what is made from it (AGENTS.md, "The original's files"): never part of this repository
+source/
+# made by the sound tools (docs/audio/README.md)
+docs/audio/masters/
+docs/audio/masters_pn/
+docs/audio/pn_in/
+docs/audio/pn_out/
+docs/audio/spectrograms/
+production/
+# pictures the tools write when no other folder is named
+docs/screens/
+/*.png
+/*.jpg
+# the noise of tools
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+node_modules/
+.claude/worktrees/
+.claude/settings.local.json

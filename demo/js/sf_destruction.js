@@ -24,7 +24,7 @@
   const GRAPHICS = { EARTH_LAND: 0, EARTH_SEA: 1, CHEMICAL: 2, THORG: 3, SPACE: 4, DEATH_STAR: 5 };
   SF.GRAPHICS_SET = GRAPHICS;
   // mission.hangar_capacity (Setup_Tables.c ~83), written next to every hangar in setup. The game sets
-  // Destruction.hangarCapacity: 0 while enemy fighters are not ported (SF.combatOptions.fighters, sf_game.js), else
+  // Destruction.hangarCapacity: 0 in a free flight without enemy fighters (SF.combatOptions.fighters, sf_game.js), else
   // the map's mission value; invented default 4 for the M3 oracle tests (tools/destr_sim.py uses the same). Only
   // ground_update (hangars launching ships) reads it.
   const HANGAR_CAPACITY = 4;
@@ -50,7 +50,7 @@
   // EARTH_LAND_HIDDEN_BONUS macro is only in the GUN1, ARCH_TOWER and tree cases (column 0 above), so it can never
   // complete. SF.destructionOptions.jackpot (M6 director's cut) also wires it into SAM_BASE3, B_OFFICE, T_OFFICE.
   const JACKPOT_EXTRA = new Set([6, 10, 13]);
-  // damageScale: invented (Idle, 2026-12-20). 1 = the original; the page's ARMOUR option sets 3 or 6 so that objects need
+  // damageScale: invented (2026-12-20). 1 = the original; the page's ARMOUR option sets 3 or 6 so that objects need
   // a third / a sixth of the hits. Node tests and the oracles run with 1.
   SF.destructionOptions = { jackpot: false, damageScale: 1 };
   SF.EL_RECIPES = EL;
@@ -97,6 +97,8 @@
       world.onObjectDug = (ox, oy) => this.staticExplode(ox + (oy << 7), 255);
       world.staticExplode = (grid, damage) => this.staticExplode(grid, damage);   // player rams (Ship_Control.c)
       world.objectHit = (ox, oy, xp, yp, zp) => this.objectHit(ox, oy, xp, yp, zp);
+      world.objectSegmentHit = (ox, oy, x0, y0, z0, dx, dy, dz, out, wide) => this.objectSegmentHit(ox, oy, x0, y0, z0, dx, dy, dz, out, wide);
+      world.setBonusRef = (r) => { this.bonusRef = r; };
     }
     rec(type) { return (this.gfx && this.gfx.statics[type]) || null; }
     // message_addscore (SF_Message.c ~295): the score, and the extra-life check at that moment (onScore, M5)
@@ -155,8 +157,8 @@
           }
         }
       }
-      // hangars, random clouds, last-minute tall trees (x outer, y inner); space rocks are not in the demo
-      const sky = this.setId !== GRAPHICS.DEATH_STAR && this.setId !== GRAPHICS.SPACE;
+      // hangars, random clouds, last-minute tall trees (x outer, y inner)
+      const space = this.setId === GRAPHICS.SPACE, sky = this.setId !== GRAPHICS.DEATH_STAR && !space;
       for (let x = 0; x < 128; x++) for (let y = 0; y < 128; y++) {
         const i = (y << 7) | x;
         if (P[i] === 7 || P[i] === 8) C[(y << 7) | ((x + 1) & 127)] = this.hangarCapacity;
@@ -165,9 +167,20 @@
           if (H[((y << 1) << 8) | (x << 1)] < 17 && (rng.next() & 127) === 0) P[i] = OBJECT_CLOUD;
         }
         if (this.setId === GRAPHICS.EARTH_LAND && P[i] === 25 && (rng.next() & 1) === 0) P[i] = 34;   // BIG -> TALL tree
+        // space: about every eighth empty cell gets a rock at one of eight heights, one in four a big one (17..24, else 9..16); the hit
+        // counters are done, so a rock's stays 0 and any hit destroys it. The guns stand at three heights
+        if (space) {
+          const at = ((y << 1) << 8) | (x << 1);
+          if (P[i] !== 0) { if (P[i] <= 6) H[at] = 17 + ((P[i] - 1) % 3) * 32; }           // SP_SPACE_GUNL .. SP_SPACE_SAMH
+          else if ((rng.next() & 7) === 1) {
+            const h = rng.next() & 7;
+            P[i] = ((rng.next() & 3) === 1 ? 17 : 9) + h;
+            H[at] = 17 + (h << 3);
+          }
+        }
       }
-      // star_coords (128 x 4 draws on planets) and the two planets (4 draws): only the rng count matters here
-      for (let i = 0; i < 128 * 4 + 4; i++) rng.next();
+      // star_coords (128 x 4 draws on planets, 128 x 7 in space) and the two planets (4 draws): only the rng count matters here
+      for (let i = 0; i < 128 * (space ? 7 : 4) + 4; i++) rng.next();
     }
 
     // ---- Collision.s check_static_object_collision / check_collision_boxes. Returns -1 = no object (the caller
@@ -194,6 +207,34 @@
         }
       }
       this.bonusRef = 0;
+      return -1;
+    }
+
+    // invented (gameplay options sweptHits): pure segment-vs-static-boxes test without mutating this.bonusRef.
+    objectSegmentHit(ox, oy, x0, y0, z0, dx, dy, dz, out, wide) {
+      const w = wide || 0;
+      const P = this.world.poly;
+      let type = P[(oy << 7) | ox], guard = 0;
+      while (type >= 248 && guard++ < 256) {
+        const d = PTR[type]; ox = (ox + d[0]) & 127; oy = (oy + d[1]) & 127; type = P[(oy << 7) | ox];
+      }
+      if (type >= 64 || type === 0) return -1;
+      const grid = (oy << 7) | ox;
+      let base = this.world.height[((oy << 1) << 8) | (ox << 1)] - 17;
+      base = base < 0 ? 0 : base * 2097152;
+      const rx0 = (x0 - ox * 33554432) | 0, ry0 = (y0 - oy * 33554432) | 0, rz0 = (z0 - base) | 0;
+      const r = this.rec(type), boxes = r && r.boxes;
+      let bestT = 2.0, bestBonus = 0;
+      if (boxes && SF.segmentBoxT) {
+        for (const b of boxes) {
+          const t = SF.segmentBoxT(rx0, ry0, rz0, dx, dy, dz, b[4] - w, b[5] - w, b[6] - w, b[7] + w, b[8] + w, b[9] + w, false);
+          if (t >= 0 && t < bestT) { bestT = t; bestBonus = b[0]; }
+        }
+      }
+      if (bestT <= 1.0) {
+        if (out) { out.grid = grid; out.t = bestT; out.bonusRef = bestBonus; }
+        return grid;
+      }
       return -1;
     }
 
@@ -405,7 +446,7 @@
       bit.xv = (xv + xd) | 0; bit.yv = (yv + yd) | 0; bit.zv = (zv + zd) | 0;
       bit.xr = rng.next() & RL; bit.yr = rng.next() & RL; bit.zr = rng.next() & RL;
       bit.xrv = (rng.next() & 131071) - 65536; bit.yrv = (rng.next() & 131071) - 65536; bit.zrv = (rng.next() & 131071) - 65536;
-      bit.type = type; bit.colour = c1; bit.owner = owner; bit.dead = false;
+      bit.type = type; bit.colour = c1; bit.owner = owner; bit.dead = false; bit.comet = style === STYLE.COMET;      // (comet: only for the picture)
       switch (style) {
         case STYLE.MEGA_BOMB: bit.counter = 64 + (rng.next() & 63); break;
         case STYLE.COMET: bit.counter = 128 + (rng.next() & 63); break;
@@ -428,7 +469,7 @@
         b.xr = (b.xr + b.xrv) & RL; b.yr = (b.yr + b.yrv) & RL; b.zr = (b.zr + b.zrv) & RL;
         b.xv -= b.xv >> 6; b.yv -= b.yv >> 6; b.zv -= b.zv >> 6;
         b.xrv -= b.xrv >> 6; b.yrv -= b.yrv >> 6; b.zrv -= b.zrv >> 6;
-        b.zv -= (1 << 19) + ((b.type >> 2) << 18);
+        if (!W.space) b.zv -= (1 << 19) + ((b.type >> 2) << 18);
         if ((b.type & 3) === 1) { SF.addSmoke('EXPLOSION'); this.events.push({ type: 'bitSmoke', x: b.x, y: b.y, z: b.z }); }
         const cc = W.checkCollision(b.x, b.y, b.z);
         if (cc !== 0) {
@@ -441,7 +482,7 @@
           } else {
             // armburn_addexplosion(x >> 24, y >> 24, (x >> 14) & 3): cosmetic, no rng
             this.events.push({ type: 'bitGround', x: b.x, y: b.y, z: b.z, size: b.type });
-            W.dentGround(b.x / P24, b.y / P24, 1 + (b.type >> 1));
+            W.dig(b.x / P24, b.y / P24, 1 + (b.type >> 1));
             SF.addSmoke('EXPLOSION');
             b.zv = -b.zv;
             b.counter -= 16;
@@ -496,7 +537,7 @@
       sec.gx = (sec.gx + sec.xv) >>> 0; sec.gy = (sec.gy + sec.yv) >>> 0; sec.gz = (sec.gz + sec.zv) | 0;
       const nd = SF.rotateNode(sec.ax, sec.ay, sec.az, sec.xr, sec.yr, sec.zr, this._nd || (this._nd = [0, 0, 0]));
       sec.x = (sec.gx + nd[0]) >>> 0; sec.y = (sec.gy + nd[1]) >>> 0; sec.z = (sec.gz + nd[2]) | 0;
-      sec.zv -= 1 << 19;
+      if (!W.space) sec.zv -= 1 << 19;
       sec.xv -= sec.xv >> 6; sec.yv -= sec.yv >> 6; sec.zv -= sec.zv >> 6;
       sec.yr = (sec.yr + sec.xc) & RL;
       sec.zr = (sec.zr + sec.yc) & RL;

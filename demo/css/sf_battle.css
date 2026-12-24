@@ -1,0 +1,36 @@
+/* sf_battle.css — the texts over a battle that is being watched (js/sf_battle_view.js). The family of the display (js/sf_visor_draw.js): our own
+   letters (js/sf_letters.js builds the font in memory), green for friends, red for the enemy, amber for keys and what one points at. */
+#sf-battle { position: fixed; inset: 0; z-index: 7; pointer-events: none; color: #e6f3ff; font-family: idleStar, 'Bahnschrift', 'Segoe UI', 'DIN Alternate', 'Trebuchet MS', sans-serif;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75); letter-spacing: 0.1em; }
+#sf-battle[hidden] { display: none; }
+#sf-battle i, #sf-battle u, #sf-battle s, #sf-battle em { font-style: normal; text-decoration: none; }
+.sfb-top { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: minmax(210px, 1fr) auto minmax(210px, 1fr); gap: 26px; align-items: start; }
+.sfb-side { display: flex; flex-direction: column; gap: 3px; }
+.sfb-side b { font-size: 12px; font-weight: 600; letter-spacing: 0.24em; }
+.sfb-side span { display: flex; flex-wrap: wrap; gap: 4px; min-height: 10px; align-items: center; max-width: 300px; }
+.sfb-side i { font-size: 11px; color: rgba(220, 235, 248, 0.72); }
+.sfb-side em { width: 7px; height: 10px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); }
+.sfb-side em.sfb-b { width: 24px; height: 9px; clip-path: polygon(0 35%, 70% 0, 100% 50%, 70% 100%, 0 65%); }
+.sfb-side em.sfb-x { background: rgba(255, 255, 255, 0.2); }
+.sfb-friend { align-items: flex-end; text-align: right; } .sfb-friend b, .sfb-friend span { color: #8affb8; } .sfb-friend span { justify-content: flex-end; }
+.sfb-enemy b, .sfb-enemy span { color: #ff6b58; }
+.sfb-mid { text-align: center; min-width: 96px; } .sfb-mid b { display: block; font-size: 22px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; } .sfb-mid i { font-size: 10.5px; letter-spacing: 0.18em; color: rgba(255, 214, 170, 0.9); }
+.sfb-ship { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); text-align: center; min-width: 220px; }
+.sfb-ship b { display: block; font-size: 15px; font-weight: 600; letter-spacing: 0.2em; } .sfb-ship.sfb-friend b { color: #8affb8; } .sfb-ship.sfb-enemy b { color: #ff8a7a; }
+.sfb-ship i { display: block; font-size: 10.5px; letter-spacing: 0.18em; color: rgba(210, 228, 244, 0.7); margin: 1px 0 5px; }
+.sfb-ship u { display: block; height: 4px; width: 180px; margin: 0 auto; background: rgba(255, 255, 255, 0.16); } .sfb-ship u s { display: block; height: 100%; width: 0; background: #8affb8; } .sfb-ship.sfb-enemy u s { background: #ff6b58; }
+.sfb-keys { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); display: flex; gap: 18px; white-space: nowrap; font-size: 11.5px; letter-spacing: 0.08em; color: rgba(214, 232, 248, 0.86); transition: opacity 0.8s; }
+.sfb-keys kbd { font: inherit; font-weight: 600; color: #ffc46b; margin-right: 6px; }
+.sfb-keys.sfb-dim { opacity: 0; }
+.sfb-any { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); font-size: 12px; letter-spacing: 0.3em; color: rgba(230, 243, 255, 0.72); display: none; }
+#sf-battle.sfb-idle > div { display: none; } #sf-battle.sfb-idle .sfb-any { display: block; }
+@media (max-width: 1100px) { .sfb-keys { flex-wrap: wrap; justify-content: center; white-space: normal; width: 94vw; gap: 8px 14px; } .sfb-ship { bottom: 108px; } .sfb-top { gap: 12px; } }
+/* the marks of the observer (js/sf_battle_marks.js) under the texts, the soft fade of the calm camera (js/sf_calm_cam.js) under the marks */
+#sf-marks { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 6; pointer-events: none; } #sf-marks[hidden] { display: none; }
+#sf-fade { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: #02050a; opacity: 0; display: none; }
+.sfb-keys span.sfb-with { margin-right: -14px; }
+.sfb-told { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); font-size: 13px; letter-spacing: 0.2em; color: #ffc46b; font-variant-numeric: tabular-nums; }
+/* one key hides every text and button, for a film */
+body.sf-clean #ui-root, body.sf-clean #footer, body.sf-clean #sf-fps, body.sf-clean #sf-battle, body.sf-clean #sf-marks { display: none !important; }
+/* what a pilot needs is not shown to a spectator */
+body.sf-watch #ui-prompt, body.sf-watch #ui-btn-controls, body.sf-watch #ui-btn-fullscreen { display: none !important; }

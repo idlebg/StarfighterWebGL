@@ -1,0 +1,51 @@
+// tools/feel_cuts.js — every change of the picture on the real page, in made-up time (feel_page.js), and what it does to the eye: from the bay into the
+// flight and back, shot down and a new ship, looking behind, the eyes on a target, the cockpit, the kill camera, another way to steer, a pause, the free
+// camera, and from watching a battle to flying in it and back. For every run one line: the cuts (two pictures that have nothing to do with each other: more
+// than 8 degrees or 5 units from one to the next, beside the ship's own way) with the moment and what happened then, and the hardest jerk besides
+// (how much the turn changes from one picture to the next, degrees a second). A cut that is meant stands in MEANT; what is not meant is marked with !!.
+// While a battle is watched its cameras change behind a dark picture: those do not count. A picture that shows something else for a moment (cut, and cut again within 0.2 s) is a FLASH and never meant.
+//
+//   node tools/feel_cuts.js                                all of them, MODERN and CLASSIC, from behind and in the cockpit (some minutes, two pages)
+//   node tools/feel_cuts.js death,join --mode modern --view chase --more       --more: the pictures around the hardest place, --root DIR: another copy
+'use strict';
+const { rig, V } = require('./feel_page.js'), Y = require('./feel_fly.js'); const n = (v, d) => (v == null || !isFinite(v) ? '-' : v.toFixed(d == null ? 0 : d));
+const key = (t, k, ms) => [{ t, key: k, down: true }, { t: t + (ms || 60), key: k, down: false }], js = (t, s) => ({ t, js: '(SF, app) => { ' + s + ' }' }), EARTH = '?map=EARTH1_E_11E_11', AT = { x: 128, y: 128, h: 90, up: 12, speed: 1300 };
+const KILL = 'const K = SF.parts.find((q) => q.id === "killcam"), s = app.ship, a = SF.rotToRad(s.x_dir); SF.uiOptions.killCam = true; K.begin(app, { x: SF.wrap(s.x - Math.sin(a - 0.7) * 20), y: SF.wrap(s.y - Math.cos(a - 0.7) * 20), z: s.z + 2, r: 5, why: "big" });';
+// o: the flight (feel_page.js), from: the page's address, again: the mission from its start, once: only one view is worth a look, meant: how many cuts belong to it
+const CASES = {
+  start: { from: '?mission=E/1', again: 'E/1', o: { raw: true, ms: 4000 }, meant: 0 }, spacestart: { from: '?mission=E/2', again: 'E/2', o: { raw: true, ms: 4000 }, meant: 0 },
+  launch: { from: '?mission=T/4', again: 'T/4', o: { raw: true, ms: 9000, events: key(1500, 'Space', 200) }, meant: 1 }, spacelaunch: { from: '?mission=H/12', again: 'H/12', o: { raw: true, ms: 9000, events: key(1500, 'Space', 200) }, meant: 1 },
+  dock: { from: '?mission=T/2', again: 'T/2', pilot: 'dock', o: { ms: 40000 }, meant: 0 }, spacedock: { from: '?mission=M/5', again: 'M/5', pilot: 'dock', o: { ms: 40000 }, meant: 0 },
+  death: { from: EARTH, o: Object.assign({ mortal: true, ms: 9000, events: [].concat(key(200, 'KeyD', 700), js(600, 'app.ship.god = false; app.ship.shields = 0;')) }, AT), meant: 1 },
+  behind: { from: EARTH, o: Object.assign({ ms: 2600, events: [].concat(key(100, 'KeyD', 1900), key(500, 'KeyY', 1000)) }, AT), meant: 2 },
+  eyes: { from: EARTH, fighters: true, o: Object.assign({ ms: 3400, events: [].concat(key(100, 'KeyD', 2400), key(500, 'KeyT', 1200)) }, AT), meant: 0 },
+  inside: { from: EARTH, o: Object.assign({ ms: 2000, events: [].concat(key(100, 'KeyD', 1800), key(700, 'KeyC'), key(1300, 'KeyC')) }, AT), meant: 2 },
+  mode: { from: EARTH, o: Object.assign({ ms: 3600, events: [].concat(key(100, 'KeyD', 600), js(600, 'app.api.setOption("gameplay", app.opts.gameplay === "classic" ? "modern" : "classic");'), js(1400, 'app.api.setOption("gameplay", "original");'), key(1600, 'KeyD', 300), js(2400, 'app.api.setOption("gameplay", "modern");')) }, AT), meant: 0 },
+  pause: { from: EARTH, o: Object.assign({ ms: 2600, events: [].concat(key(100, 'KeyD', 1800), js(700, 'app.paused = true;'), js(1300, 'app.paused = false;')) }, AT), meant: 0 },
+  loose: { from: '?map=BLANK_BLNKBLNK', before: 'SF.spaceOptions.spaceLevel = true;', o: Object.assign({}, AT, { z: 10, ms: 4000, events: [].concat(key(100, 'KeyD', 1400), key(700, 'KeyS', 1500), js(1200, 'app.api.setOption("spaceLevel", false);'), js(2800, 'app.api.setOption("spaceLevel", true);')) }), meant: 0 },
+  killcam: { from: '?mission=E/1', again: 'E/1', o: { stay: true, speed: 1300, ms: 8000, events: [].concat(key(2500, 'KeyD', 4500), js(3000, KILL)) }, meant: 2 },
+  join: { from: '?battle=D/2&rule=endless', o: { raw: true, ms: 7000, events: [js(1500, 'app.battle.join();')] }, meant: 1 }, leave: { from: '?battle=D/2&rule=endless', join: true, o: { raw: true, ms: 5000, events: [js(1500, 'app.battle.watch();')] }, meant: 1 },
+  spacejoin: { from: '?battle=D/1&rule=endless', o: { raw: true, ms: 7000, events: [js(1500, 'app.battle.join();')] }, meant: 1 }, out: { from: '?battle=D/2&rule=last', join: true, o: { raw: true, ms: 9000, events: [js(1500, 'app.battle.b.safe = 0; app.ship.god = false; app.ship.shields = 0;')] }, meant: 1 },
+};
+// what the page is doing, told with every picture
+const LOG = `(SF, app) => { const L = window.__log = [], K = SF.parts.find((q) => q.id === 'killcam'), old = __rig.each; __rig.each = (...a) => { if (old) old(...a); const M = app.game.mm; L.push([a[0], app.game.combat.status.status + (M && M.dock.status ? ' dock' + M.dock.status : '') + (app.proxy.suspended ? ' lost' : '') + (app.watching ? ' watching' : '') + (app.paused ? ' paused' : '') + (app.ended ? ' ended' : '') + (K && K.on ? ' killcam' : '') + (app.chase.rear ? ' behind' : '') + ' ' + app.cam, app.persp.fov, app.battle && app.battle.darkNow || 0]); }; }`;
+async function look(R, name, mode, view, more) {
+  const c = CASES[name], p = R.page; await p.eval('SF.app.api.setOption("gameplay", ' + JSON.stringify(mode) + '); SF.app.api.setView(' + JSON.stringify(view) + '); ((SF, app) => { ' + (c.before || '') + ' })(SF, SF.app)');
+  if (c.again) await p.eval('__rig.again(' + JSON.stringify(c.again) + ')'); if (c.join) await p.eval('SF.app.battle.b.joined || SF.app.battle.join()'); else if (/join/.test(name)) await p.eval('SF.app.battle.b.joined && SF.app.battle.watch()');
+  let o = Object.assign({ mode, view, hz: 60 }, c.o, { setup: LOG }); if (c.pilot) { const q = Y.begin({ what: c.pilot, mode, hand: view === 'chase' ? 'mouse' : 'keys', view, seed: 1, ms: c.o.ms }); o = Object.assign(q, { setup: '(SF, app) => { (' + q.setup + ')(SF, app); (' + LOG + ')(SF, app); }' }); }
+  const r = await R.run(o), log = await p.eval('__log'), W = (d) => d - 2048 * Math.round(d / 2048), T = [], cuts = []; let end = r.length; if (c.pilot) { const k = log.findIndex((q) => / dock[1-9]/.test(q[1])); end = k < 0 ? r.length : Math.min(r.length, k + 260); }
+  // (the ship itself jumps when there is a new one or somebody joins: then the camera's own way counts)
+  for (let i = 1; i < end; i++) { const a = r[i - 1], b = r[i], turn = Math.hypot(...V.step(a.cq, b.cq)), rel = Math.hypot(W((b.cx - b.x) - (a.cx - a.x)), b.cy - b.y - a.cy + a.y, W((b.cz - b.z) - (a.cz - a.z))), own = Math.hypot(W(b.cx - a.cx), b.cy - a.cy, W(b.cz - a.cz)), step = Math.min(rel, own); T.push([turn * 1000 / (b.t - a.t), step]); if ((turn > 8 || step > 5) && log[i][3] < 0.95) cuts.push({ i, turn, step, was: log[i - 1][1], now: log[i][1] }); }
+  let jerk = [0, 0]; for (let i = 1; i < T.length; i++) { if (cuts.some((q) => Math.abs(q.i - 1 - i) < 2 || q.i === i) || log[i + 1][3] > 0.5) continue; const d = Math.abs(T[i][0] - T[i - 1][0]); if (d > jerk[0]) jerk = [d, i + 1]; }
+  const flash = cuts.some((q, k) => k && r[q.i].t - r[cuts[k - 1].i].t < 200), odd = cuts.length > c.meant || flash; const top = T.reduce((m, q, i) => (cuts.some((x) => x.i === i + 1) || log[i + 1][3] > 0.5 ? m : Math.max(m, q[0])), 0);
+  console.log((name.padEnd(11) + mode.padEnd(8) + view.padEnd(8)) + (odd ? '!! ' : '   ') + (flash ? 'FLASH ' : '') + 'jerk ' + n(jerk[0]).padStart(4) + ' at ' + n(r[jerk[1]].t).padStart(5) + ' (' + log[jerk[1]][1] + ')  fastest ' + n(top).padStart(4) + '  cuts ' + (cuts.length ? cuts.map((q) => n(r[q.i].t) + ': ' + n(q.turn) + '° ' + n(q.step, 1) + ' (' + (q.was === q.now ? q.now : q.was + ' > ' + q.now) + ')').join('  ') : 'none') + (R.errors.length ? '  ERRORS ' + R.errors.length : ''));
+  if (more) { const at = more === 'cut' && cuts.length ? cuts[0].i : jerk[1]; for (let i = Math.max(1, at - 6); i < Math.min(r.length, at + 10); i++) console.log('      ', n(r[i].t), log[i][1], '| turns', n(T[i - 1] ? T[i - 1][0] : 0), 'moves', n(T[i - 1] ? T[i - 1][1] : 0, 1), '| camera', n(r[i].cH, 1), n(r[i].cP, 1), n(r[i].cR, 1), '| ship', n(r[i].sH, 1), n(r[i].sP, 1), n(r[i].sR, 1), '| away', n(Math.hypot(W(r[i].cx - r[i].x), r[i].cy - r[i].y, W(r[i].cz - r[i].z)), 1), 'fov', n(log[i][2], 1)); }
+  return { name, mode, view, jerk: jerk[0], cuts: cuts.length, odd, r, log };
+}
+module.exports = { CASES, look };
+if (require.main === module) (async () => {
+  const A = process.argv.slice(2), opt = (k, d) => { const i = A.indexOf('--' + k); return i < 0 ? d : A[i + 1]; }, names = A[0] && !/^--/.test(A[0]) ? A[0].split(',') : Object.keys(CASES), modes = opt('mode', 'modern,classic').split(','), views = opt('view', 'chase,cockpit').split(','), groups = {}; let odd = 0;
+  for (const k of names) { if (!CASES[k]) throw new Error('no such case: ' + k); const g = CASES[k].from + (CASES[k].fighters ? ' f' : ''); (groups[g] = groups[g] || []).push(k); }
+  const jobs = Object.values(groups), one = async () => { for (;;) { const g = jobs.shift(); if (!g) return; const c = CASES[g[0]], R = await rig({ start: c.from, fighters: !!c.fighters, root: require('path').resolve(opt('root', require('path').join(__dirname, '..'))) }); try { if (c.pilot) await R.page.eval('(function(){' + Y.head() + '\n(' + Y.hands + ')(); })()'); for (const k of g) for (const m of modes) for (const v of views) if ((await look(R, k, m, v, A.includes('--cut') ? 'cut' : A.includes('--more'))).odd) odd++; if (R.errors.length) console.log('errors on the page:', R.errors.slice(0, 3).join(' | ')); } catch (e) { console.log(g.join() + ': ' + String(e && e.stack || e).slice(0, 400)); } await R.close(); } };
+  await Promise.all([one(), one()]); console.log(odd ? odd + ' runs with something that is not meant' : 'nothing that is not meant'); process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

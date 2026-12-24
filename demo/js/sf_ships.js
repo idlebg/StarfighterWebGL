@@ -10,11 +10,23 @@
   // Ship_Struct.h classes: type >> 4. SECTION / SHIP_SECTION are added to a static / ship graphic type.
   SF.SHIP_CLASS = { PLAYERS_SHIP: 0, SMALL_SHIP: 1, BIG_SHIP: 2, BONUS: 3, PARACHUTE: 4, SATELLITE: 5, WEAPON: 6, CAR: 7 };
   SF.SECTION = 256; SF.SHIP_SECTION = 512;
+  // Draw_Land.c:160: a ship with its cloaking device on is drawn, and can be locked, only while who_hit_me > 0: in the frame in which
+  // a shot or a ship hits it
+  SF.isCloaked = function (e) { const s = e.sdb, w = e.whoHit; return !!(s && s.cloak) && !(typeof w === 'object' ? w !== null : w > 0); };
   SF.MAX_SHIPS = 64;
 
   class ShipList {
-    constructor() { this.items = []; this._cur = -1; this.hasPlayer = false; this.held = []; }
-    clear() { this.items.length = 0; this._cur = -1; this.hasPlayer = false; this.held.length = 0; }
+    constructor() { this.held = []; this.items = []; this.clear(); }
+    clear() {
+      this.items.length = 0; this._cur = -1; this.hasPlayer = false; this.held.length = 0;
+      // the item an entry got in the C's array (e.slot): a free one is taken from a stack, 0 first, the one freed last goes first
+      // (armlink_initialise, armlink_deleteitem). slots: who had it last, dead or alive
+      this.slots = []; this.free = [];
+      for (let i = SF.MAX_SHIPS - 2; i >= 0; i--) this.free.push(i);
+    }
+    // what a raw pointer to `e` reads now: the entry that has its item, or `e` itself as it was when it died. References that are no
+    // entry (null, a grid ref, a flight path) stay what they are
+    now(e) { return e !== null && typeof e === 'object' && e.slot !== undefined ? this.slots[e.slot] || e : e; }
     // slots in use: live entries + suspended ones (the dead player's ship keeps its item while suspended)
     get count() { let n = this.held.length; for (const e of this.items) if (e.alive) n++; return n; }
     // armlink_suspenditem: unlinked from the chain (no pass, sort or collision sees it), the item stays allocated
@@ -39,7 +51,7 @@
     // without it (the M3 oracle tests) keep its slot reserved: 62 usable. Deleted entries free their slot at once.
     add(e, sortKey) {
       const items = this.items;
-      if (this.count + (this.hasPlayer ? 0 : 1) >= SF.MAX_SHIPS - 1) return null;
+      if (this.count + (this.hasPlayer ? 0 : 1) >= SF.MAX_SHIPS - 1 && !(this.spare && this.spare(e))) return null;      // (spare: sf_crystals.js, longCrystals)
       const key = sortKey !== undefined ? sortKey | 0 : e.x | 0;
       // walk back over the live chain only (deleted entries wait in items for the next sweep; the C unlinks at once)
       let at = items.length;
@@ -47,12 +59,13 @@
       items.splice(at, 0, e);
       if (this._cur >= 0 && at <= this._cur) this._cur++;   // inserted behind the update cursor: not updated now
       e.alive = true;
+      e.slot = this.free.pop(); this.slots[e.slot] = e;
       return e;
     }
     // war_addmissionships -> add_ship(player): the player's ship record joins the list like any ship
     addPlayer(rec) { this.hasPlayer = true; return this.add(rec, rec.x | 0); }
     // armlink_deleteitem (control_registerdeath for dead ships): dead entries are skipped and swept later
-    remove(e) { e.alive = false; }
+    remove(e) { if (e.alive) this.free.push(e.slot); e.alive = false; }
     sweep() { const it = this.items; let w = 0; for (let i = 0; i < it.length; i++) if (it[i].alive) it[w++] = it[i]; it.length = w; }
     resort() { this.sweep(); SF.resortList(this.items); }
     // the walkable entries (alive, not suspended) in list order: what armcol_collisioncheck sees

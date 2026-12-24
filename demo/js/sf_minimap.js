@@ -1,4 +1,4 @@
-// sf_minimap.js — small always-on corner minimap (K toggles). invented UI: the original has no minimap (its map
+// sf_minimap.js — small always-on corner minimap (key K and the options switch it). invented UI: the original has no minimap (its map
 // is the full-screen 3D map screen, SF_Map.c). North up, centred on the ship, wraps with the world.
 // The 256x256 colour image is redrawn only where the terrain changed (World dirty rects) and where the burn map is
 // still hot, so live digging shows up at once.
@@ -12,26 +12,30 @@
       const doc = document;
       this.el = doc.createElement('canvas');
       this.el.id = 'ui-minimap';
-      this.el.title = 'minimap (K)';
       (doc.body || doc.documentElement).appendChild(this.el);
       this.ctx = this.el.getContext('2d');
       this.img = doc.createElement('canvas'); this.img.width = 256; this.img.height = 256;
       this.ictx = this.img.getContext('2d');
       this.data = this.ictx.createImageData(256, 256);
-      this.visible = true; this.world = null; this.changed = false; this._px = 0;
+      this.visible = true; this.world = null; this.changed = false; this._px = 0; this.at = 0;      // at: counts every new picture of the map (this.img); who keeps a copy of it looks at that
       this.hidden = false;
     }
     setWorld(world) {
       // land colours, low ground -> peaks: the planet's own (SF.PLANET_GROUND[graphics].map, phase 1b), else Earth's
       const G = SF.PLANET_GROUND && SF.PLANET_GROUND[world.graphics];
       this.land = (G && G.map) || [[52, 96, 44], [172, 166, 154]];
-      this.world = world; this.redraw(0, 0, 255, 255);
+      this.world = world; this.redraw(0, 0, 255, 255); this.fresh = true;
     }
-    toggle() { this.visible = !this.visible; this.el.style.display = this.visible ? '' : 'none'; return this.visible; }
+    show(v) { this.visible = !!v; this.el.style.display = v ? '' : 'none'; return this.visible; }
 
     // colour of height cell (x, y) into data at row 255 - y (north up)
     _cell(x, y) {
       const w = this.world, H = w.height, i = (y << 8) | x, h = H[i];
+      if (w.space) {                                   // space has no land: the dark, a line every 32 cells, rocks (high ones lighter) and guns
+        const id = w.poly[((y >> 1) << 7) | (x >> 1)], D = this.data.data, o = (((255 - y) << 8) | x) * 4, line = !(x & 31) || !(y & 31), k = Math.min(1, Math.max(0, h - 17) / 64); let c = line ? [17, 30, 48] : [7, 12, 21];
+        if (id >= 9 && id <= 24) { const g = SF.space && SF.space.row ? SF.space.row.rock.b : [0.3, 0.3, 0.3], m = Math.max(...g); c = g.map((v) => (70 + 95 * k) * (0.35 + 0.65 * v / m)); } else if (id && id < 64) c = id === 60 ? [120, 122, 128] : [235, 64, 52];
+        D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255; return;
+      }
       let r, g, b;
       const cls = SF.tileClass(w.sprite[i]);
       if (h < 17) { const t = h / 17; r = 14 + 20 * t; g = 38 + 40 * t; b = 70 + 60 * t; }
@@ -77,14 +81,18 @@
       if (SF.burn.active.size) this.changed = true;
     }
     // per render frame
-    frame(ship, hidden) {
-      if (!this.visible || !this.world) return;
+    // air: the fighters, missiles and parachutes (sf_main.js airContacts), or none
+    // jam: the scanner is bust (a mission's jammer stands): noise instead of contacts
+    frame(ship, hidden, air, jam) {
+      if (!this.world) return;
+      // the radars of the display have this picture under them too: a new land at once, burning cells four times a second
+      const now = root.performance ? root.performance.now() : 0, on = root.document.body.classList; if (this.changed && (this.fresh || !on.contains('sf-visor') || now - this._put > 240)) { this.ictx.putImageData(this.data, 0, 0); this.changed = this.fresh = false; this._put = now; this.at++; }
+      if (!this.visible || on.contains('sf-cockpit') || on.contains('sf-visor')) return;         // (inside, and with the new display, this small map itself is not shown: css/sf_ui.css, sf_visor.css)
       if (hidden !== this.hidden) { this.hidden = hidden; this.el.style.opacity = hidden ? '0' : ''; }
       if (hidden) return;
       const cv = this.el, dpr = Math.min(2, root.devicePixelRatio || 1);
       const css = cv.clientWidth || 176, px = Math.round(css * dpr);
       if (cv.width !== px) { cv.width = px; cv.height = px; }
-      if (this.changed) { this.ictx.putImageData(this.data, 0, 0); this.changed = false; }
       const ctx = this.ctx, k = px / SPAN;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
@@ -95,6 +103,30 @@
         const X = ox + tx * 256 * k, Y = oy + ty * 256 * k;
         if (X > px || Y > px || X + 256 * k < 0 || Y + 256 * k < 0) continue;
         ctx.drawImage(this.img, X, Y, 256 * k, 256 * k);
+      }
+      const space = this.world.space, own = space && SF.app && SF.app.ship ? SF.app.ship.z : 0, edge = space && SF.space && SF.space.edge;
+      if (edge) {                                      // the line behind which one comes back on the other side
+        ctx.strokeStyle = 'rgba(130,220,255,0.75)'; ctx.lineWidth = dpr; ctx.setLineDash([4 * dpr, 3 * dpr]); ctx.beginPath(); const X = px / 2 + SF.wrapDelta(edge.x - sx) * k, Y = px / 2 - SF.wrapDelta(edge.y - ship.y) * k;
+        ctx.moveTo(X, 0); ctx.lineTo(X, px); ctx.moveTo(0, Y); ctx.lineTo(px, Y); ctx.stroke(); ctx.setLineDash([]);
+      }
+      // the scanner's contacts: enemy fighters red, friends green, arrows along their flight; past the edge of the picture a
+      // dot on its rim (invented look; the original has them on the tactical map)
+      if (jam) {                                       // invented look: static over the picture, and why
+        for (let i = 0; i < 90; i++) { ctx.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '255,255,255' : '10,20,30') + ',' + (0.08 + Math.random() * 0.22).toFixed(2) + ')'; ctx.fillRect(Math.random() * px, Math.random() * px, (4 + Math.random() * 46) * dpr, (1 + Math.random() * 1.5) * dpr); }
+        ctx.font = 'bold ' + Math.round(11 * dpr) + 'px Consolas, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(6,12,20,0.8)'; ctx.fillRect(px / 2 - 44 * dpr, px * 0.74 - 8 * dpr, 88 * dpr, 16 * dpr); ctx.fillStyle = '#ff8a6a'; ctx.fillText('NO SIGNAL', px / 2, px * 0.74 + 4 * dpr);
+      }
+      if (air) for (const q of air) {
+        let X = SF.wrapDelta(q.x - sx) * k, Y = -SF.wrapDelta(q.y - ship.y) * k; const R = px / 2 - 5 * dpr, l = Math.hypot(X, Y), col = q.kind === 'chute' ? '#ffffff' : q.kind === 'missile' ? (q.friend ? '#9fe8ff' : '#ffb060') : q.friend ? '#58ff9e' : '#ff4a3a';
+        if (l > R) { if (q.kind !== 'fighter' && !q.must) continue; X *= R / l; Y *= R / l; }
+        X += px / 2; Y += px / 2; ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = dpr; ctx.beginPath();
+        if (l > R || q.kind === 'chute' || q.kind === 'missile') ctx.arc(X, Y, (l > R ? 2.4 : 1.7) * dpr, 0, 6.2832);
+        else if (q.kind === 'sat') { const r = 4 * dpr; ctx.moveTo(X, Y - r); ctx.lineTo(X + r, Y); ctx.lineTo(X, Y + r); ctx.lineTo(X - r, Y); ctx.closePath(); }
+        else if (q.kind === 'car') ctx.rect(X - 2.6 * dpr, Y - 2.6 * dpr, 5.2 * dpr, 5.2 * dpr);
+        else { const b = q.h / (1 << 20) * Math.PI * 2, ex = -Math.sin(b), ey = Math.cos(b), r = (q.kind === 'big' ? 8 : 5) * dpr; ctx.moveTo(X + ex * r, Y + ey * r); ctx.lineTo(X - ex * r * 0.7 - ey * r * 0.65, Y - ey * r * 0.7 + ex * r * 0.65); ctx.lineTo(X - ex * r * 0.7 + ey * r * 0.65, Y - ey * r * 0.7 - ex * r * 0.65); ctx.closePath(); }
+        ctx.stroke(); ctx.fill();
+        // in space things are also above and below: a small roof over the sign, or a small keel under it (from 3 cells on; a long way: two)
+        const dz = space ? q.z - own : 0; if (Math.abs(dz) >= 3 && q.kind !== 'missile') { const s = dz > 0 ? -1 : 1; ctx.strokeStyle = col; ctx.lineWidth = 1.4 * dpr; ctx.beginPath(); for (let j = 0; j < (Math.abs(dz) >= 20 ? 2 : 1); j++) { const y0 = Y + s * (7 + j * 3) * dpr; ctx.moveTo(X - 3.4 * dpr, y0); ctx.lineTo(X, y0 + s * 3 * dpr); ctx.lineTo(X + 3.4 * dpr, y0); } ctx.stroke(); }
+        if (q.must && l <= R) { ctx.strokeStyle = '#ff8a6a'; ctx.beginPath(); ctx.arc(X, Y, 7 * dpr, 0, 6.2832); ctx.stroke(); }
       }
       // ship arrow: heading 0 flies to -y = down on a north-up map
       const a = (ship.x_rot || 0) / (1 << 20) * Math.PI * 2, c = px / 2;

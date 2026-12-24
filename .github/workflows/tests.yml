@@ -1,0 +1,22 @@
+# All tests, for every push and every pull request, in this repository and in every fork (switch it on once in the tab Actions).
+# The original's files are not here, so the parts that compare with them say "skipped".
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: node tests/run_all.js

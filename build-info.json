@@ -1,12 +1,13 @@
 {
   "name": "Starfighter WebGL",
-  "built": "2026-12-20",
-  "source_revision": "771cd62",
-  "version": "20261220-771cd62",
-  "tests": "12568 passed, 0 failed, 0 skipped (17 files)",
+  "version": "1.0.0-rc.1",
+  "build": "20261224-4149ea2",
+  "date": "2026-12-24",
+  "source_revision": "4149ea2",
+  "tests": "30173 passed, 0 failed, 0 skipped (74 files, 36.1 s)",
   "site": "https://idlebg.com/StarfighterWebGL/",
   "repository": "https://github.com/idlebg/StarfighterWebGL",
-  "files": 172,
-  "bytes": 25719769,
-  "content": "67bee6c49db3a383"
+  "files": 883,
+  "bytes": 115991845,
+  "content": "5c04d81189d41c26"
 }

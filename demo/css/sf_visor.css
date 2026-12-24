@@ -1,0 +1,38 @@
+/* sf_visor.css — the display of light (js/sf_visor.js), from inside and from behind the ship: its canvas, and what of the page steps back while it
+   is on. The --sfv-* values are the layout in pixels (SF.Visor.place). The letters are our own, built in memory (js/sf_letters.js). */
+#sf-visor { position: fixed; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; z-index: 1; }
+body.sf-visor #sf-visor { display: block; }
+body.sf-menu #sf-visor, body.sf-photo #sf-visor, body.sf-clean #sf-visor, body.sf-mapopen #sf-visor { display: none; }
+/* the tactical map is written with the same pen (js/sf_map.js); its box and its line in the same letters */
+body.sf-mapopen.sf-mapnew:not(.sf-menu) #sf-visor { display: block; } body.sf-mapnew #ui-canvas, body.sf-mapnew #ui-tr, body.sf-mapnew #sf-fps, body.sf-mapopen #sf-hint { display: none !important; }
+body.sf-mapnew #ui-map { text-transform: uppercase; font: 500 11px idleStar, 'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif; letter-spacing: 0.05em; color: #b7d6e8; }
+body.sf-mapnew #ui-map-box, body.sf-mapnew #ui-map-hint { background: rgba(4, 14, 28, 0.62); border: 1px solid rgba(127, 233, 255, 0.28); border-radius: 3px; box-shadow: none; backdrop-filter: none; transform-origin: 0 0; }
+body.sf-mapnew #ui-map-box { left: calc(20px * var(--sfv-k, 1)); top: calc(18px * var(--sfv-k, 1)); width: 232px; padding: 10px 12px; transform: scale(var(--sfv-k, 1)); } body.sf-mapnew .ui-map-meta { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; font: inherit; color: inherit; } body.sf-mapnew .ui-map-meta > div:first-child { display: flex; align-items: center; gap: 8px; } body.sf-mapnew .ui-map-meta > div:last-child { display: contents; } body.sf-mapnew .ui-map-cap { white-space: nowrap; }
+body.sf-mapnew #ui-toast { font: 500 13px idleStar, 'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif; letter-spacing: 0.06em; color: #e4f5ff; background: rgba(4, 14, 28, 0.62); border: 1px solid rgba(127, 233, 255, 0.28); border-radius: 3px; box-shadow: none; text-shadow: none; }
+body.sf-mapnew #ui-map-name { grid-area: 1 / 1 / 2 / 3; text-align: left; font-size: 12px; } body.sf-mapnew #ui-map-objs { text-align: right; }
+body.sf-mapnew #ui-map-hint { bottom: calc(18px * var(--sfv-k, 1)); padding: 6px 8px 6px 16px; transform-origin: 50% 100%; transform: translateX(-50%) scale(var(--sfv-k, 1)); }
+body.sf-mapnew .ui-zoom-btn { font-weight: 500; font-size: 13px; padding: 4px 0; background: rgba(18, 38, 68, 0.35); border: 1px solid rgba(127, 233, 255, 0.25); border-radius: 2px; color: #b7d6e8; } body.sf-mapnew .ui-zoom-btn:hover { background: rgba(60, 120, 170, 0.35); }
+body.sf-mapnew .ui-zoom-btn.ui-active { color: #ffc46b; border-color: rgba(255, 196, 107, 0.75); background: rgba(255, 196, 107, 0.08); box-shadow: none; }
+body.sf-mapnew #ui-map-sector { font-weight: 500; font-size: 20px; color: #ffc46b; } body.sf-mapnew #ui-map-name, body.sf-mapnew #ui-map-objs { font: inherit; font-size: 11px; color: #e4f5ff; max-width: none; } body.sf-mapnew #ui-map-objs { color: #ffc46b; } body.sf-mapnew .ui-map-cap { font-size: 10px; }
+body.sf-mapnew #ui-map-close { font: inherit; padding: 3px 12px; background: rgba(255, 196, 107, 0.10); border: 1px solid rgba(255, 196, 107, 0.7); border-radius: 2px; color: #ffc46b; }
+/* everything the display shows itself */
+body.sf-visor #ui-canvas, body.sf-visor #ui-flight, body.sf-visor #ui-toast, body.sf-visor #ui-objective, body.sf-visor #ui-minimap, body.sf-visor #ui-tr, body.sf-visor #footer { display: none !important; }
+body.sf-visor.sf-menu #footer { display: block !important; }
+/* what stays of the page while one flies: the first help line, the frame rate */
+html body.sf-visor #ui-prompt, html body.sf-visor #sf-hint { top: auto; bottom: var(--sfv-ly, 170px); padding: calc(4px * var(--sfv-k, 1)) calc(14px * var(--sfv-k, 1)); font: 500 calc(12px * var(--sfv-k, 1)) idleStar, 'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif; letter-spacing: 0.04em; color: #d8edf8;
+  background: rgba(4, 14, 28, 0.42); border: 0; border-radius: 3px; box-shadow: none; text-shadow: none; }
+html body.sf-visor #ui-prompt b, html body.sf-visor #sf-hint kbd { font: inherit; color: #ffc46b; font-weight: 500; background: none; border-radius: 2px; padding: 0 calc(3px * var(--sfv-k, 1)); margin: 0; box-shadow: none; }
+body.sf-visor #sf-fps { right: var(--sfv-fx, 30px); top: var(--sfv-fy, 20px); bottom: auto; color: rgba(214, 240, 252, 0.8); font: 500 calc(11px * var(--sfv-k, 1)) idleStar, 'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.08em; text-shadow: 0 0 3px rgba(2, 10, 22, 0.8); }
+/* the old list of maps is a tool now (the page FREE ROAM took its place): only while the debug panel is open (F3; sf_main.js setDebug shows #hud) */
+#hud:not([style*="block"]) ~ #mapsel { display: none !important; }
+body.sf-visor #mapsel { left: auto; right: calc(28px * var(--sfv-k, 1)); top: calc(46px * var(--sfv-k, 1)); bottom: auto; opacity: 0.6; }
+body.sf-visor #mapsel:hover { opacity: 1; }
+/* the page COCKPIT (sf_menu_options.js): the five looks in a row, under them the options and the look under the cursor as large as the window allows */
+#sf-front .sf-full.sf-o-cockpit { width: min(1640px, 94vw, 178vh); }
+.sf-o-cockpit .sf-looks { flex: 0 0 auto; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0 auto 12px; width: min(100%, 150vh); }
+.sf-o-cockpit .sf-look { padding: 3px 3px 6px; } .sf-o-cockpit .sf-look b { font-size: 12px; margin-top: 5px; letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-o-cockpit .sf-list { flex: 0 1 34%; min-width: 320px; } .sf-o-cockpit .sf-set > span:first-child { white-space: nowrap; font-size: clamp(12.5px, 0.95vw, 14px); letter-spacing: 0.05em; } .sf-o-cockpit .sf-bar2 { width: auto; flex: 0 1 clamp(64px, 7vw, 150px); }
+.sf-lookside { flex: 1; min-width: 0; min-height: 0; position: relative; } .sf-o-cockpit .sf-lookbig { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; object-fit: contain; object-position: right top; }
+.sf-o-cockpit .sf-lookinfo { margin-top: 14px; padding: 12px 16px; background: rgba(6, 14, 25, 0.82); border: 1px solid rgba(110, 210, 255, 0.18); }
+@media (max-width: 900px) { .sf-o-cockpit .sf-looks { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sf-lookside { min-height: 53vw; } }

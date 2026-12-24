@@ -4,22 +4,23 @@
 //   SF_Status.c    status_updatestatus (STATUS_ZOOMIN, the STATUS_CONTINUE mission checks, MISSIONCOMPLETEDWAIT, the
 //                  chain timer, the mission timer), status_groundhit, status_awardmissionbonus (the GROUND_* tags)
 //   SF_War.c       war_addmissionships, war_updatemissionships, war_updatemissionship, war_updateship_flightpath,
-//                  war_update_attacked_friend / _enemy, war_settoattack, ship_settoflightpoint,
+//                  war_update_attacked_friend / _enemy, war_settoattack, ship_settoflightpoint, the wingmen: war_updateship_formation,
+//                  war_addshiptoformation, war_setformationposition, war_distancecheckwithplayer,
 //                  war_update_multipleattackrequests, ship_setmultipletargets
-//   Ship_Control.c big_ship_control, update_docking, add_ship (big ships)
+//   Ship_Control.c big_ship_control, satellite_control, car_control, update_docking, add_ship
 //   Collision.s    big_ship_collision_check (check_collision_boxes on the ship's boxes; box type 1 = the docking bay)
-//   Explosion.c    explode_ship (BIG_SHIP path)
+//   Explosion.c    explode_ship (BIG_SHIP, SATELLITE and CAR paths)
 //   Setup_Tables.c the docking details at mission start
 // A free flight (SF.Game without opts.mission) builds none of this: its frame is unchanged.
+// Reference: tools/space_sim.py (whole missions, start to ending) and tools/fighter_sim.py; tests/space_test.js, tests/fighter_test.js.
 //
-// Not ported yet (phase 3, T-015 / T-014): small ships (fighters, wingmen), vehicles, satellites, and big ships that
-// start in attack or formation mode. Their entries of the mission file are left out (`skipped`), marked invented below.
 // Fixed point as everywhere in the sim: x / y uint32 (1 << 24 per cell), z int32, angles 20-bit.
 (function (root) {
   'use strict';
   const SF = root.SF;
   const W = SF.WEAPON, CLASS = SF.SHIP_CLASS;
   const RL = SF.ROT_LIMIT;
+  const KIND = { [CLASS.BIG_SHIP]: 'big', [CLASS.SATELLITE]: 'sat', [CLASS.CAR]: 'car' };        // for the switches of sf_game.js and the views
   const absd = (d) => { d |= 0; return d < 0 ? (-d) | 0 : d; };
   const cls = (e) => (e.type >> 4);
 
@@ -37,12 +38,17 @@
   const WAR_MFF = 15;                 // __WAR_MFF: friendly fires before a mutiny
   const WAR_TC = 24;                  // __WAR_TC: frames between target re-allocations
   const WAR_SR_LOCAL = 40 << 24;      // __WAR_SR_LOCAL: search distance on every axis
+  const WAR_SR_AREA = 127 << 24;      // __WAR_SR_AREA
   // Misc_Struct.h docking_struct.status
   const DOCKING = { OUT: 0, ENTER: 1, EXIT: 2, FIXED: 3 };
   SF.DOCKING = DOCKING;
   const MOTHER_SHIP = (2 << 4) + 1;   // Ship_Struct.h
   SF.MOTHER_SHIP = MOTHER_SHIP;
   // Ship_Control.h big ship command_override
+  // SF_War.c formation[1..7] (~25-36): the wingmen's places behind the player: x, y (behind it when positive), z in quarter cells
+  const CELL = 1 << 24;
+  const PLACES = [null, [-8, 2, 0], [8, 2, 0], [-16, 4, 0], [16, 4, 0], [0, 4, 4], [-8, 6, 5], [8, 6, 5]].map((p) => p && p.map((v) => v << 22));
+  SF.FORMATION_MODE = { NORMAL: 0, AGGRESSIVE: 1, DEFENSIVE: 2 };       // status.formation_mode
   const BIG_CMD = { NORMAL: 0, ROTATE_Z: 1, ROTATE_X: 2, STATIC: 3, STATIC_FREE: 4 };
   const WEAPON_LAUNCH_SHIP = 12;
   const LASER_POWER_6 = 6;            // Laser_Control.h
@@ -56,24 +62,18 @@
     const D = root.SF_MISSIONS;
     return (D && D.missions.find((m) => m.id === id)) || null;
   };
-  // what a mission needs that the demo cannot fly yet (the menu offers a mission only when this is empty)
+  // the ships of a mission file that the demo flies: all of them (a ship on a path the file does not have is left out, with its
+  // kill counter; no mission has one)
+  SF.missionShipKept = function (m, s) {
+    const c = s.type >> 4;
+    if (s.mode === SDB.MODE_FLIGHTPATH && !(m.paths && m.paths[s.init])) return false;
+    return c === CLASS.BIG_SHIP || c === CLASS.SMALL_SHIP || c === CLASS.SATELLITE || c === CLASS.CAR;
+  };
+  // what a mission needs that the demo cannot fly (the menu offers a mission only when this is empty): nothing, since space is built
   SF.missionNeeds = function (m) {
-    const out = [];
     if (!m) return ['data'];
-    if (/^space$/i.test(m.planet)) out.push('space');
-    let small = 0, big = 0, cars = 0, sats = 0;
-    for (const s of m.ships || []) {
-      const c = s.type >> 4;
-      if (c === CLASS.SMALL_SHIP && s.side === SDB.SIDE_ENEMY) small++;
-      else if (c === CLASS.BIG_SHIP && (s.mode !== SDB.MODE_FLIGHTPATH || s.side === SDB.SIDE_ENEMY)) big++;
-      else if (c === CLASS.SATELLITE) sats++;
-      else if (c === CLASS.CAR && (s.kill !== SDB.KILL_NULL || s.side === SDB.SIDE_ENEMY)) cars++;
-    }
-    if (small || m.hangarCapacity > 0) out.push('fighters');
-    if (big) out.push('big ships');
-    if (sats) out.push('satellites');
-    if (cars) out.push('vehicles');
-    return out;
+    const kept = (s) => s && SF.missionShipKept(m, s);
+    return (m.ships || []).some((s) => !kept(s) || (s.mode !== SDB.MODE_FLIGHTPATH && s.init !== 255 && !kept(m.ships[s.init]))) ? ['ships'] : [];
   };
   // performance_data of the mission file -> the block SF.Ship flies with (special_setup: mission.performances[0])
   SF.missionPerformance = function (p) {
@@ -86,6 +86,8 @@
       this.events = [];                                 // { type, ... } for the HUD / FX / front end
       // control_startmission: the mission flags and counters
       this.flagAllShipDead = 0; this.flagDefendLand = 0; this.flagWaitingToDock = 0; this.flagAllGroundDead = 0;
+      this.formation = PLACES.map(() => null);          // formation[1..7].occupied: the player's wingmen
+      this.formationMode = SF.FORMATION_MODE.NORMAL;    // status.formation_mode: always NORMAL when a mission starts
       this.friendlyFire = 0; this.enemyAirCount = 0; this.enemyGroundCount = 0;
       // the mission's own copies of what the game changes in `mission`
       this.timer = data.missionTimer | 0;               // mission.mission_timer (0 = none; counts every 32 frames)
@@ -99,6 +101,7 @@
       this.skipped = [];                                // invented: indices of the entries that are not ported
       this.cockpitEnemyBig = 0;
       this._tf = [0, 0, 0]; this._nd = [0, 0, 0];
+      this.wing = SF.Wing ? new SF.Wing(this) : null;   // invented: our own orders to the wingmen and their skills (sf_wing.js)
     }
     msg(text, kind) { this.events.push({ type: 'message', text, kind: kind || 'big' }); }
 
@@ -109,9 +112,9 @@
       const D = this.data, list = D.ships || [];
       for (let k = 0; k < list.length; k++) {
         const src = list[k], type = src.type, tclass = type >> 4, inst = type & 15;
-        // invented: only big ships on a flight path are ported; fighters, wingmen, vehicles, satellites and big
-        // ships in attack / formation mode are left out of the mission (phase 3), with their kill counters
-        if (tclass !== CLASS.BIG_SHIP || src.mode !== SDB.MODE_FLIGHTPATH || !(D.paths && D.paths[src.init])) {
+        const small = tclass === CLASS.SMALL_SHIP, multiple = tclass === CLASS.BIG_SHIP || tclass === CLASS.SATELLITE;
+        // (a battle flies them all; without sf_fighters.js nobody attacks)
+        if (!(this.g.battle || SF.missionShipKept(D, src)) || ((small || src.mode === SDB.MODE_ATTACK) && !this.g.fighters)) {
           this.entries.push(null); this.skipped.push(k);
           continue;
         }
@@ -119,37 +122,50 @@
           case SDB.KILL_MUSTDIE: case SDB.KILL_MUSTSTOPFLIGHT: this.flagAllShipDead += 1; break;
           case SDB.KILL_MUSTSURVIVEFLIGHT: this.flagDefendLand += 1; break;
         }
-        // BIG_SHIP: multiple targets, keeps its flight path under fire, performance block 5 + instance
-        const perf = D.performances[5 + inst] || null;
+        // BIG_SHIP: multiple targets, keeps its flight path under fire, performance block 5 + instance; SATELLITE: multiple
+        // targets, ignores fire, block 8; CAR: block 9; a small ship: block 1 + the instance in the file (add_ship may still
+        // change the type)
+        const perf = D.performances[tclass === CLASS.SATELLITE ? 8 : tclass === CLASS.CAR ? 9 : (small ? 1 : 5) + inst] || null;
         const sdb = {
           mode: src.mode, alive: 1, side: src.side, kill: src.kill, point: src.point, override: src.override,
-          formation: 0, fire: SDB.INCOMING_KEEPFLIGHTPATH, dist: src.dist, pilot: src.pilot, cloak: src.cloak,
-          bombs: src.bombs, bombTimer: src.bombTimer, sdbType: src.sdbType | 0, targetType: SDB.TARGETTYPE_MULTIPLE,
+          formation: 0, fire: tclass === CLASS.BIG_SHIP ? SDB.INCOMING_KEEPFLIGHTPATH : tclass === CLASS.SATELLITE ? SDB.INCOMING_IGNORE : src.fire, dist: src.dist, pilot: src.pilot, cloak: src.cloak,
+          bombs: src.bombs, bombTimer: src.bombTimer, sdbType: src.sdbType | 0, targetType: multiple ? SDB.TARGETTYPE_MULTIPLE : src.targetType | 0,
+          offset: src.offset || [0, 0, 0],
           targetCounter: src.targetCounter | 0, maxCanLaunch: perf ? perf.weapons[WEAPON_LAUNCH_SHIP] : 0,
-          ship: null, command: null, index: k,
+          ship: null, command: null, index: k, own: !!src.own,
         };
-        const e = this.addShip((src.start[0] << 24) >>> 0, (src.start[1] << 24) >>> 0, src.start[2] << 24, src.dir << 17, type, sdb, perf);
+        const at = [(src.start[0] << 24) >>> 0, (src.start[1] << 24) >>> 0, src.start[2] << 24, src.dir << 17, type, sdb, perf];
+        const e = small ? this.g.fighters.addShip(...at, true) : this.addShip(...at);
         sdb.ship = e;
         if (D.startingDocked === 1 && e.type === MOTHER_SHIP) this.docked = e;
         this.entries.push(e);
       }
-      // now initialise them by control mode: SDB_MODE_FLIGHTPATH -> the path in command_address, the first point
+      // now initialise them by control mode: SDB_MODE_FLIGHTPATH -> the path in command_address, the first point; ATTACK ->
+      // the ship to attack and one war_updateship_attack; FORMATION -> the leader. The player's record does not exist yet
+      // (SF.Game): link() puts it where `null` is left here
       for (const e of this.entries) {
         if (!e) continue;
-        e.sdb.formation = 0;
-        e.sdb.command = D.paths[list[e.sdb.index].init];
-        this.setToFlightPoint(e, e.sdb);
+        const sdb = e.sdb, init = list[sdb.index].init;
+        sdb.formation = 0;
+        if (sdb.mode === SDB.MODE_FLIGHTPATH) { sdb.command = D.paths[init]; this.setToFlightPoint(e, sdb); continue; }
+        sdb.command = init === 255 ? null : this.entries[init] || null;      // invented: a ship that was left out: the player
+        if (sdb.mode === SDB.MODE_FORMATION && sdb.side === SDB.SIDE_FRIEND && init === 255) this.addToFormation(e);
+        if (sdb.mode !== SDB.MODE_ATTACK) continue;
+        e.target = sdb.command;
+        const r = SF.rng.next() & 2047;
+        if (r < e.perf.laserRate) e.fireRequest = W.LASER;
+        if (r < e.perf.missileRate) e.fireRequest = W.ATA;
       }
     }
-    // add_ship (Ship_Control.c ~1606) for a big ship: the memset-0 ship_stack, then its start values
+    // add_ship (Ship_Control.c ~1606) for a big ship, a satellite or a vehicle: the memset-0 ship_stack, then its start values
     addShip(x, y, z, xr, type, sdb, perf) {
       const e = {
-        kind: 'big', type, x: x >>> 0, y: y >>> 0, z: z | 0, xr: xr & RL, yr: 0, zr: 0,
+        kind: KIND[type >> 4], type, x: x >>> 0, y: y >>> 0, z: z | 0, xr: xr & RL, yr: 0, zr: 0,
         xv: 0, yv: 0, zv: 0, speed: 0, xc: 0, yc: 0, thrustControl: 1024,
         perf, sdb, canSee: false, zRoller: 0, miscCounter: 0, damage: 0, damageCounter: 0,
         shields: perf ? perf.shields << 5 : 100,
         owner: null, hitBy: 0, whoHit: -1, fireRequest: W.NOTHING, lastFireRequest: -1,
-        collisionSize: 1 << 26,                         // BIG_SHIP / CAR
+        collisionSize: (type >> 4) === CLASS.SATELLITE ? 1 << 23 : 1 << 26,        // 1/2 cell; BIG_SHIP / CAR 4 cells
         target: null, target2: null, target3: null, gotoX: 0, gotoY: 0, gotoZ: 0, counter: 0,
         rec: (this.g.gfx && this.g.gfx.ships[String(type)]) || null,
         px: x >>> 0, py: y >>> 0, pz: z | 0, pxr: xr & RL, pyr: 0, pzr: 0, born: true,
@@ -162,7 +178,15 @@
     // details of setup_tables (Setup_Tables.c ~105-119)
     link() {
       const g = this.g;
-      for (const e of this.entries) if (e) g.ships.add(e, e.x | 0);
+      let locked = false;
+      for (const e of this.entries) {
+        if (!e) continue;
+        g.ships.add(e, e.x | 0);
+        if (e.sdb.command !== null) continue;
+        e.sdb.command = g.proxy;
+        if (e.sdb.mode === SDB.MODE_ATTACK) { e.target = g.proxy; locked = true; }
+      }
+      if (locked) this.msg('ENEMY RADAR LOCK DETECTED', 'warn');             // (war_settoattack says it for each of them)
       g.proxy.sdb = { alive: 1, side: SDB.SIDE_FRIEND, sdbType: SDB.TYPE_PLAYER, fire: SDB.INCOMING_IGNORE, formation: 0, pilot: 0, ship: g.proxy };
       // control_startmission: total up the ground objects to destroy (hidden and normal)
       this.flagAllGroundDead = 0;
@@ -281,37 +305,124 @@
 
     // =================================================================================================================
     // the war: the mission's ships every frame, first thing in collision_update
-    // ---- war_updatemissionships (SF_War.c ~274-351) for the ships with a mission data block, in list order
-    warUpdate() {
-      const g = this.g;
-      this.cockpitEnemyBig = 0;
-      for (const s of g.ships.items) {
-        if (!s.alive || s.kind !== 'big') continue;
-        const sdb = s.sdb;
-        if (sdb.alive !== 1) continue;
-        s.lastFireRequest = s.fireRequest;               // copy over, then clear the fire request
-        s.fireRequest = W.NOTHING;
-        this.updateMissionShip(s, sdb);
-        if (sdb.targetType === SDB.TARGETTYPE_MULTIPLE) this.multipleAttackRequests(s, sdb);
-        // friends regenerate 1 shield every 4th tick of the slow clock
-        if (sdb.side === SDB.SIDE_FRIEND && (g.bonus.clock2 & 3) === 3 && s.shields < (s.perf.shields << 5) && s.shields > 0) s.shields += 1;
-      }
+    // ---- war_updatemissionships (SF_War.c ~274-351) for one ship with a mission data block (the list walk is
+    // SF.Combat.warUpdate)
+    warUpdateShip(s) {
+      const g = this.g, sdb = s.sdb;
+      s.lastFireRequest = s.fireRequest;                 // copy over, then clear the fire request
+      s.fireRequest = W.NOTHING;
+      this.updateMissionShip(s, sdb);
+      if (sdb.targetType === SDB.TARGETTYPE_MULTIPLE) this.multipleAttackRequests(s, sdb);
+      // friends regenerate 1 shield every 4th tick of the slow clock (invented: in a battle of one's own, and
+      // where the last side standing wins, the fighters of both sides do and no big ship, else the friend's never dies)
+      if ((sdb.own || (g.battle && g.battle.cfg.rule === 'last') ? s.kind === 'fighter' : sdb.side === SDB.SIDE_FRIEND) && (g.bonus.clock2 & 3) === 3 && s.shields < (s.perf.shields << 5) && s.shields > 0) s.shields += 1;
     }
     // who fired: who_hit_me as a ship entry (the player's lasers carry SF.PLAYER_REF), or null (nothing, a ground gun)
     firee(w) {
       if (w === -1 || w === 0 || w == null) return null;
+      if (this.g.battle && !this.g.battle.joined && (w === SF.PLAYER_REF || w === this.g.proxy)) return null;       // (a pilot who has left)
       if (typeof w === 'number') return w === SF.PLAYER_REF ? this.g.proxy : null;     // grid refs are <= 16384
-      return w;
+      return this.g.deref(w);
     }
     // ---- war_updatemissionship
     updateMissionShip(ship, sdb) {
       const by = this.firee(ship.whoHit);
+      if (by !== null && this.wing !== null) this.wing.hit(ship, by);          // (who has him under fire: no part of the game but of sf_wing.js)
       if (by && sdb.fire !== SDB.INCOMING_IGNORE) {
         if (sdb.side === SDB.SIDE_FRIEND) this.attackedFriend(ship, sdb, by);
         else this.attackedEnemy(ship, sdb, by);
       }
-      // (SDB_MODE_ATTACK and SDB_MODE_FORMATION: phase 3; a big ship that was sent to attack has no update)
+      if (this.wing !== null && sdb.side === SDB.SIDE_FRIEND) { if (this.wing.on) this.wing.update(ship, sdb); else if (this.wing.senses(ship)) this.wing.escort(ship, sdb); }       // invented (ownOrders, wingSense)
       if (sdb.mode === SDB.MODE_FLIGHTPATH) this.updateFlightpath(ship, sdb);
+      else if (sdb.mode === SDB.MODE_ATTACK) this.g.fighters.updateAttack(ship, sdb);
+      else this.updateFormation(ship, sdb);
+    }
+    // ---- war_updateship_formation (SF_War.c ~504-552): when somebody of the other side has hit the leader, it goes after them; the
+    // player's wingmen fire when the player fires the laser, every other frame (those before it in the list one frame late)
+    updateFormation(ship, sdb) {
+      const g = this.g, P = g.proxy;
+      const leader = sdb.command = this.g.deref(sdb.command);          // (before the check, which may turn it on the player)
+      if (sdb.dist === 1) this.distanceCheck(ship, sdb);
+      const by = leader && this.firee(leader.whoHit);
+      if (this.g.battle && leader && !leader.alive && !this.g.battle.returns) {          // invented: its leader will not come back
+        if (this.g.fighters.setMultipleTargets(ship, WAR_SR_AREA, sdb.side)) this.setToAttack(ship, ship.target);
+        return;
+      }
+      if (by && this.defendLeader(ship, sdb, leader, by)) { g.fighters.updateAttack(ship, sdb); return; }
+      if (leader === P && g.ship.last_fire_request === W.LASER && this.dock.status === DOCKING.OUT && (g.bonus.clock1 & 1)) ship.fireRequest = W.LASER;
+    }
+    // ---- war_update_defend_leader (SF_War.c ~813-859): 1 = it attacks who hit its leader. (Its `arm_random () & 3 != 3` is `& 0`:
+    // the compiled code has no draw. Where the firer was, a piece of wreck may be by now (raw references): it has no data block, and this
+    // function does not ask: it reads the side at address 2, no friend's)
+    defendLeader(ship, sdb, leader, by) {
+      if (this.wing !== null && this.wing.on && sdb.side === SDB.SIDE_FRIEND) return 0;       // invented: an order of ours decides that
+      if ((by.sdb ? by.sdb.side : SDB.SIDE_ENEMY) === leader.sdb.side) return 0;
+      if (leader === this.g.proxy) {
+        if (this.formationMode === SF.FORMATION_MODE.DEFENSIVE) return 0;
+        if (this.wing !== null && this.wing.senses(ship) && !this.wing.turns(ship, sdb, by, true)) return 0;       // invented (wingSense)
+        if (sdb.formation !== 0) this.leaveFormation(ship, sdb, 'WINGMEN DEFEND YOU');
+      }
+      return this.setToAttack(ship, by);
+    }
+    // ---- war_addshiptoformation (SF_War.c ~1121-1149), war_setformationposition (~1085-1117): the first free place behind the
+    // player, whose offsets replace the file's; 0 = all seven are taken
+    addToFormation(ship, print) {
+      const F = this.formation, k = F.indexOf(null, 1), sdb = ship.sdb;
+      if (k < 0) return 0;
+      F[k] = ship; sdb.formation = k; sdb.offset = PLACES[k];
+      sdb.command = this.g.proxy || null; sdb.mode = SDB.MODE_FORMATION; sdb.dist = 0;       // (null: link() puts the player there)
+      if (print) this.wingman('join', ship, 'WINGMAN JOINS YOU');
+      return 1;
+    }
+    leaveFormation(ship, sdb, text) {
+      this.formation[sdb.formation] = null; sdb.formation = 0;
+      this.wingman('leave', ship, text);
+    }
+    // for the page: every wingman's coming and going, the words once a frame
+    wingman(what, ship, text) {
+      if (!this.events.some((e) => e.type === 'message' && e.text === text)) this.msg(text, 'order');
+      this.events.push({ type: 'wingman', what, ship });
+    }
+    // ---- the orders of the original's pause menu (SF_Menu.c ~1500-1581), given between two frames (SF.giveOrder, sf_wing.js); none draws arm_random. The menu offered
+    // REGROUP and ATTACK in the mode NORMAL only; the functions do not look at the mode. Each returns how many it moved
+    // menu_changeformmode: DEFENSIVE calls everybody back, AGGRESSIVE sends everybody out, NORMAL only sets the mode
+    setFormationMode(mode) {
+      this.formationMode = mode;
+      return mode === SF.FORMATION_MODE.DEFENSIVE ? this.regroup() : mode === SF.FORMATION_MODE.AGGRESSIVE ? this.sendOut() : 0;
+    }
+    // menu_formationgroup: war_squashformationup (the gaps are closed, everybody keeps the order), then every friend who attacks, in list
+    // order, takes the next free place
+    regroup() {
+      const F = this.formation; let n = 0;
+      for (let k = 1, at = 1; k < F.length; k++) {
+        const s = F[k]; if (!s) continue;
+        F[k] = null; F[at] = s; s.sdb.formation = at; s.sdb.offset = PLACES[at]; at++;
+        s.sdb.command = this.g.proxy; s.sdb.mode = SDB.MODE_FORMATION; s.sdb.dist = 0;
+      }
+      for (const s of this.g.ships.items) {
+        const sdb = s.alive && s.sdb;
+        if (sdb && sdb.sdbType === SDB.TYPE_NORMAL && sdb.alive === 1 && sdb.side === SDB.SIDE_FRIEND && sdb.mode === SDB.MODE_ATTACK) n += this.addToFormation(s, false);
+      }
+      return n;
+    }
+    // menu_formationattack: who finds an enemy within 127 cells leaves the formation for it
+    sendOut() {
+      const F = this.formation; let n = 0;
+      for (let k = 1; k < F.length; k++) {
+        const s = F[k];
+        if (s && (this.wing !== null && this.wing.senses(s) ? this.wing.pick(s, WAR_SR_AREA) : this.setMultipleTargets(s, WAR_SR_AREA, s.sdb.side)) === 1 && this.setToAttack(s, s.target) === 1) { s.sdb.formation = 0; F[k] = null; n++; }
+      }
+      return n;
+    }
+    // ---- war_distancecheckwithplayer (SF_War.c ~1166-1212): the player within 8 cells on every axis (whole cells of the signed
+    // positions, no wrap) -> an enemy attacks it; within 4 a friend joins its formation. Once: a friend who finds it full is not
+    // asked again
+    distanceCheck(ship, sdb) {
+      const P = this.g.proxy, friend = sdb.side === SDB.SIDE_FRIEND, r = friend ? 4 : 8;
+      if (friend && this.g.battle) return;              // (nobody follows the pilot of a battle)
+      if (Math.abs((ship.x >> 24) - (P.x >> 24)) > r || Math.abs((ship.y >> 24) - (P.y >> 24)) > r || Math.abs((ship.z >> 24) - (P.z >> 24)) > r) return;
+      sdb.dist = 0;
+      if (friend) this.addToFormation(ship, true); else this.setToAttack(ship, P);
     }
     // ---- war_update_attacked_friend (SF_War.c ~663): a friendly ship was fired upon
     attackedFriend(ship, sdb, by) {
@@ -319,7 +430,7 @@
       if (!fs) return;                                  // "HUTCH BIFF CHECK": the firer has no data block
       if (sdb.override === BIG_CMD.STATIC_FREE) sdb.override = BIG_CMD.NORMAL;
       if (by === g.proxy) {
-        if (++this.friendlyFire > WAR_MFF && (SF.rng.next() & 3) === 0) {
+        if (this.fireCounts() && ++this.friendlyFire > WAR_MFF && (SF.rng.next() & 3) === 0) {
           this.setToAttack(ship, g.proxy);
           sdb.side = SDB.SIDE_ENEMY;
           this.msg('REQUEST TERMINATION OF LEADER', 'warn');
@@ -329,8 +440,20 @@
       if (fs.side !== SDB.SIDE_ENEMY) return;           // a friend firing on a friend: nothing more
       if (ship.type === MOTHER_SHIP) this.msg(ship.shields <= 64 ? 'WARNING ! MOTHERSHIP SHIELDS LOW' : 'WARNING ! MOTHERSHIP UNDER ATTACK', 'warn');
       if (ship.shields <= 32) this.msg('MAYDAY! MAYDAY! REQUEST ASSISTANCE', 'warn');
-      if (sdb.formation === 0) this.setToAttack(ship, by);
-      // (in formation with the player: wingmen, phase 3)
+      if (this.wing !== null && this.wing.hold && this.wing.on && this.wing.takes(ship)) return;       // invented: HOLD FIRE, so he stays
+      if (this.wing !== null && this.wing.senses(ship) && !this.wing.turns(ship, sdb, by, false)) return;       // invented (wingSense)
+      if (sdb.formation !== 0) {                        // in formation with the player
+        if (this.formationMode === SF.FORMATION_MODE.DEFENSIVE) return;
+        this.leaveFormation(ship, sdb, 'WINGMAN UNDER FIRE');
+      }
+      this.setToAttack(ship, by);
+    }
+    // invented (wingCare): stray shots are forgiven. A burst is one mistake, not ten, and every ten seconds one is forgotten; who keeps firing at his own
+    // still finds them against him. In a fight round the labs of H/8 a lab changed sides in every fifth flight, and nobody could tell why
+    fireCounts() {
+      if (!(SF.wingOptions && SF.wingOptions.wingCare)) return true;
+      const t = this.g.ticks, was = this.fireAt === undefined ? -1e9 : this.fireAt; if (t - was < SF.TICK_HZ) return false;
+      this.friendlyFire = Math.max(0, this.friendlyFire - Math.floor((t - was) / (10 * SF.TICK_HZ))); this.fireAt = t; return true;
     }
     // ---- war_update_attacked_enemy (SF_War.c ~777)
     attackedEnemy(ship, sdb, by) {
@@ -357,7 +480,7 @@
     // ---- war_updateship_flightpath (SF_War.c ~558-656)
     updateFlightpath(ship, sdb) {
       if (sdb.side === SDB.SIDE_ENEMY) this.cockpitEnemyBig += 1;
-      // (distance_check with the player: joins the formation or attacks; wingmen and fighters, phase 3)
+      if (sdb.dist === 1) this.distanceCheck(ship, sdb);
       if (sdb.bombs > 0) {
         const t = sdb.bombTimer; sdb.bombTimer = (t - 1) & 255;
         if (t === 0) { sdb.bombTimer = 15; sdb.bombs -= 1; ship.fireRequest = W.MEGA_BOMB; }
@@ -366,6 +489,8 @@
       if (absd(((ship.gotoX - ship.x) | 0) >> 22) > 4) return;
       if (absd(((ship.gotoY - ship.y) | 0) >> 22) > 4) return;
       if (cls(ship) !== CLASS.CAR && absd(((ship.gotoZ - ship.z) | 0) >> 22) > 4) return;
+      // invented guard: it went over to the attack in this very frame; the original then reads its target as a flight path
+      if (sdb.mode !== SDB.MODE_FLIGHTPATH) return;
       if (++sdb.point >= sdb.command.length) {
         if (sdb.kill === SDB.KILL_MUSTSTOPFLIGHT) { this.msg('ENEMY VESSEL HAS LANDED', 'warn'); this.g.combat.gameOver('ENEMY VESSEL HAS LANDED'); }
         if (sdb.kill === SDB.KILL_MUSTSURVIVEFLIGHT) { this.msg('FRIENDLY VESSEL HAS LANDED', 'award'); sdb.kill = SDB.KILL_NULL; this.flagDefendLand -= 1; }
@@ -406,6 +531,7 @@
       ship.px = ship.x; ship.py = ship.y; ship.pz = ship.z; ship.pxr = ship.xr; ship.pyr = ship.yr; ship.pzr = ship.zr; ship.born = false;
       switch (sdb.override) {
         case BIG_CMD.NORMAL: {
+          const hold = SF.spaceOptions && SF.spaceOptions.holdFormation ? this.holdPlace(ship, sdb) : 0;       // invented
           const t = SF.targetFinderFull(ship.x, ship.y, ship.z, ship.gotoX, ship.gotoY, ship.gotoZ, this._tf);
           // the relative rotation to the aim, limited, added to the rates of turn, which centre themselves
           let xa = SF.rotDelta(t[0] - ship.xr), ya = SF.rotDelta(t[1] - ship.yr);
@@ -416,7 +542,7 @@
           ship.xr = (ship.xr + (ship.xc >> 6)) & RL;
           ship.yr = (ship.yr + (ship.yc >> 6)) & RL;
           ship.zr = ((-ship.xc) >> 2) & RL;             // "roll abit based on x rate of change - just for effect"
-          ship.speed = 640;
+          ship.speed = hold || 640;
           const xr = ship.xr >> 10, yr = ship.yr >> 10;
           ship.xv = -Math.imul((sinT(xr) * cosT(yr)) >> 12, ship.speed) | 0;
           ship.yv = -Math.imul((cosT(xr) * cosT(yr)) >> 12, ship.speed) | 0;
@@ -439,6 +565,7 @@
         }
       }
       const nd = this._nd;
+      if (g.raw) for (const k of ['target', 'target2', 'target3']) ship[k] = g.ships.now(ship[k]);
       // lasers: every gun point fires at the nearest of the three targets; power ground_laser_type + gun index
       if (ship.fireRequest === W.LASER && ship.counter === 0 && ship.target != null) {
         const pts = rec.lasers || [], shots = [];
@@ -471,10 +598,85 @@
       }
       // a bomber's mega bomb (flight-path points with a command)
       if (ship.fireRequest === W.MEGA_BOMB) {
-        g.arsenal.addMegaBomb({ entry: ship, x: ship.x, y: ship.y, z: ship.z, xr: ship.xr, yr: ship.yr, zr: ship.zr, xv: ship.xv, yv: ship.yv, zv: ship.zv, counter: 0 });
+        g.arsenal.addMegaBomb(ship);                   // (it fires nothing for the next 16 frames)
       }
-      // (WEAPON_LAUNCH_SHIP: an enemy big ship launches a fighter. invented: no fighters yet, nothing happens)
+      if (ship.fireRequest === WEAPON_LAUNCH_SHIP && ship.counter === 0 && g.fighters) g.fighters.launchFromShip(ship);
       if (ship.counter > 0) ship.counter -= 1;
+    }
+
+    // ---- invented (SF.spaceOptions.holdFormation): in M/6 and H/10 the mission file gives two cruisers a place beside a third one. The original never uses it for a big
+    // ship: both fly to the middle of the map and circle there. Here they fly beside her, whatever they shoot at; when she is gone the first of them takes over her
+    // path and the other one flies beside him. Sets where the ship flies to and returns how fast (0: she has no place). No arm_random
+    holdPlace(ship, sdb) {
+      if (ship.lead === undefined) {
+        const src = this.data.ships[sdb.index], by = src && src.mode === SDB.MODE_FORMATION ? this.entries[src.init] : null; ship.lead = by && cls(by) === CLASS.BIG_SHIP ? by : null;
+        if (ship.lead) {                               // (further out than in the file: the hulls would touch; on the side where he starts: they would fly through each other)
+          const i = by.xr >> 10, side = ((ship.x - by.x) | 0) * SF.cosT(i) - ((ship.y - by.y) | 0) * SF.sinT(i); ship.place = src.offset.map((v) => v / CELL * 1.4); if (side * ship.place[0] < 0) ship.place[0] = -ship.place[0];
+        }
+      }
+      let L = ship.lead; if (!L) return 0;
+      if (!L.alive) {
+        const next = this.entries.find((e) => e && e.alive && e.lead === L);
+        if (next !== ship) { ship.lead = L = next; ship.place = ship.place.map((v, k) => v - next.place[k]); }
+        else {
+          ship.lead = null; if (!Array.isArray(L.sdb.command)) return 0;
+          for (const e of this.entries) if (e && e !== ship && e.alive && e.lead === L) { e.lead = ship; e.place = e.place.map((v, k) => v - ship.place[k]); }
+          sdb.command = L.sdb.command; sdb.point = L.sdb.point; sdb.mode = SDB.MODE_FLIGHTPATH; this.setToFlightPoint(ship, sdb); return 0;
+        }
+      }
+      const i = L.xr >> 10, fx = -SF.sinT(i) / 4096, fy = -SF.cosT(i) / 4096, o = ship.place, x = -fy * o[0] - fx * o[1], y = fx * o[0] - fy * o[1];       // (to the right of her, behind her)
+      const rx = ((L.x - ship.x) | 0) / CELL + x, ry = ((L.y - ship.y) | 0) / CELL + y, along = rx * fx + ry * fy, ahead = Math.max(14, Math.sqrt(rx * rx + ry * ry) * 1.2);
+      ship.gotoX = (L.x + Math.round((x + fx * ahead) * CELL)) >>> 0; ship.gotoY = (L.y + Math.round((y + fy * ahead) * CELL)) >>> 0; ship.gotoZ = (L.z + Math.round(o[2] * CELL)) | 0;
+      const want = Math.max(320, Math.min(1100, L.speed + along * 60)), v = ship.speed || 640; return Math.round(v + Math.max(-10, Math.min(10, want - v))) || 1;
+    }
+
+    // ---- satellite_control (Ship_Control.c ~800-848), in the ships pass: whatever it asks for, a laser, a missile or a launch,
+    // it fires its laser at the ship it attacks, if that is within 32 cells; it spins. (sic: with its target at a greater y the
+    // distance in y is written over the one in x: it then fires however far away the target is in x)
+    satelliteControl(s) {
+      const g = this.g;
+      s.px = s.x; s.py = s.y; s.pz = s.z; s.pxr = s.xr; s.pyr = s.yr; s.pzr = s.zr; s.born = false;
+      if (s.fireRequest !== W.NOTHING) {
+        const t = s.sdb.command = g.deref(s.sdb.command), y = (s.y - t.y) | 0, x = y < 0 ? -y : absd(s.x - t.x);
+        if (Math.max(x, y, absd(s.z - t.z)) < (32 << 24)) {
+          const L = SF.aimLaser(g.lasers, s.x, s.y, s.z, t.x, t.y, t.z, s.xv, s.yv, s.zv, t.xv, t.yv, t.zv, s.perf.weapons[W.LASER], s);
+          this.events.push({ type: 'bigFire', ship: s, shots: [{ x: s.x, y: s.y, z: s.z, laser: L }] });
+        }
+      }
+      s.xr = (s.xr + 32 * 1024) & RL;
+    }
+
+    // ---- car_control (Ship_Control.c ~895-1122), in the ships pass: a truck (type 112) or a tank drives to its next point, whose z it
+    // ignores, on the ground and tilted by it. The truck brakes before a point and in a turn; the tank fires 1 shot in 32 frames at the
+    // player within 32 cells (its laser rate is not read, nor whom it attacks). The roll is drawn for every vehicle, trucks as well
+    carControl(s) {
+      const g = this.g, w = g.world, truck = s.type === CLASS.CAR << 4, sinT = SF.sinT, cosT = SF.cosT;
+      s.px = s.x; s.py = s.y; s.pz = s.z; s.pxr = s.xr; s.pyr = s.yr; s.pzr = s.zr; s.born = false;
+      s.fireRequest = (SF.rng.next() & 31) === 1 ? W.LASER : W.NOTHING;
+      const t = SF.targetFinderFull(s.x, s.y, s.z, s.gotoX, s.gotoY, s.z, this._tf), xa = SF.rotDelta(t[0] - s.xr);
+      s.xr = (s.xr + (xa >> 3)) & RL;
+      if (!truck) s.speed = 512;
+      else {
+        s.speed = t[2] < (4 << 24) ? Math.max(t[2] >> 16, 512) : Math.min(s.speed + 32, 1024);
+        if (xa < -(16 << 10) || xa > (16 << 10)) s.speed = 512;            // "No speed if not on line"
+      }
+      const sx = sinT(s.xr >> 10), cx = cosT(s.xr >> 10), cy = cosT(s.yr >> 10);        // (y_rot of the frame before; z_vel stays 0)
+      s.xv = -Math.imul(Math.imul(sx, cy) >> 12, s.speed) | 0;
+      s.yv = -Math.imul(Math.imul(cx, cy) >> 12, s.speed) | 0;
+      s.x = (s.x + s.xv) >>> 0; s.y = (s.y + s.yv) >>> 0;
+      s.z = w.findHeightFixed(s.x, s.y) | 0;
+      const tilt = (dx, dy, rot) => {                  // a quarter of the way to the slope half a cell on
+        const h = ((w.findHeightFixed((s.x + dx) >>> 0, (s.y + dy) >>> 0) - s.z) | 0) >> 10;
+        return (rot + (SF.rotDelta(SF.findRotation(-h, 1 << 13) - rot) >> 2)) & RL;
+      };
+      s.yr = tilt(-(sx << 11), -(cx << 11), s.yr);
+      s.zr = tilt(-(cx << 11), sx << 11, s.zr);
+      if (truck || s.fireRequest === W.NOTHING) return;
+      const p = g.proxy;
+      if (Math.max(absd(s.x - p.x), absd(s.y - p.y), absd(s.z - p.z)) < (32 << 24)) {
+        const z = (s.z + (1 << 23)) | 0, L = SF.aimLaser(g.lasers, s.x, s.y, z, p.x, p.y, p.z, s.xv, s.yv, s.zv, p.xv, p.yv, p.zv, s.perf.weapons[W.LASER], s);
+        this.events.push({ type: 'bigFire', ship: s, shots: [{ x: s.x, y: s.y, z, laser: L }] });
+      }
     }
 
     // ---- Collision.s big_ship_collision_check(big, small): the small ship's position in the big ship's box frame
@@ -509,13 +711,31 @@
         if (o.sdb.side === SDB.SIDE_ENEMY || (d.status === DOCKING.OUT && d.thisFrame !== 1)) {
           ship.whoHit = o;
           let t = ship.speed < 0 ? -(ship.speed >> 4) : ship.speed >> 4;
-          ship.shields -= t; o.shields -= t;
-          if ((SF.rng.next() & 3) === 0) SF.downgradeShip(g.ship, (t - 16) >> 4);
+          const pt = SF.playerDamage(g.ship, t, true);
+          if (g.ship.god) {
+            ship.shields = g.ship.maxShields;
+            o.shields -= t;
+          } else {
+            ship.shields -= pt; o.shields -= t;
+            if ((pt > 0 || t <= 0) && (SF.rng.next() & 3) === 0) SF.downgradeShip(g.ship, (pt - 16) >> 4);
+          }
           g.combat.events.push({ type: 'thud', ship, o });
-          this.events.push({ type: 'bigBump', ship: o, damage: t });
+          if (g.battle) g.battle.fatal(o, ship);
+          this.events.push({ type: 'bigBump', ship: o, damage: g.ship.god ? 0 : pt, impact: t });
         }
       }
       return cc !== 0;
+    }
+
+    // ---- the same for a fighter: a hit on the hull turns it back and costs both |speed / 16|; no docking, no downgrade
+    fighterHitsBig(ship, o) {
+      if (this.bigShipCollisionCheck(o, ship) === 0) return;
+      ship.speed = -ship.speed;
+      ship.whoHit = o;
+      const t = Math.abs(ship.speed >> 4);
+      ship.shields -= t; o.shields -= t;
+      this.g.combat.events.push({ type: 'thud', ship, o });
+      if (this.g.battle) { this.g.battle.fatal(o, ship); this.g.battle.fatal(ship, o); }
     }
 
     // ---- ship_control's docking branch for the player (Ship_Control.c ~216-224): true = the frame was the docking's
@@ -595,16 +815,35 @@
       this.events.push({ type: 'bigShipDestroyed', ship, x: ship.x, y: ship.y, z: ship.z });
       this.registerDeath(ship);
     }
+    // ---- the same for a satellite (SATELLITE: five rolls for the sections as well, but the bits keep every group, velocity 8,
+    // LOADS_OF_BITS, three passes, as for a small ship); no score, whatever its record says (Explosion.c:322-326)
+    explodeSatellite(s) {
+      const D = this.g.destr, rng = SF.rng, rec = s.rec;
+      for (let k = 0; k < 5; k++) if ((rng.next() & 1) === 0) D.addShipExplosionSection(s, 63 & ~(1 << k), k, rec);
+      for (let loop = 0; loop <= 2; loop++) D.explodeShipFromCollisionBox(s, 8, SF.SHIP_PTR, SF.EXPLOSION_STYLE.LOADS_OF_BITS, 255, loop, rec, 0);
+      this.events.push({ type: 'craftDestroyed', ship: s, x: s.x, y: s.y, z: s.z, score: 0 });
+      this.registerDeath(s);
+    }
+    // ---- and for a vehicle (CAR: no sections, velocity 8, NORMAL style, one pass, its crystals); its score
+    explodeCar(s) {
+      const D = this.g.destr, score = D.shipScores[s.type] || 0;
+      D.explodeShipFromCollisionBox(s, 8, SF.SHIP_PTR, SF.EXPLOSION_STYLE.NORMAL, 255, 0, s.rec, 0);
+      D.addScore(score);
+      this.events.push({ type: 'craftDestroyed', ship: s, x: s.x, y: s.y, z: s.z, score });
+      this.registerDeath(s);
+    }
     // ---- control_registerdeath (SF_Control.c ~165-312) for a mission ship
     registerDeath(ship) {
       const g = this.g, sdb = ship.sdb;
+      if (g.battle && g.battle.lost(ship)) return;      // mission 16 (~199-241): a small ship comes back somewhere else
       if (this.docked === ship) this.docked = null;
       g.ships.remove(ship);                             // armlink_deleteitem
       if (!sdb) return;
-      if (sdb.side === SDB.SIDE_ENEMY) this.enemyAirCount += 1;
+      if (sdb.side === SDB.SIDE_ENEMY) { this.enemyAirCount += 1; if (this.wing !== null) this.wing.fell(ship); }
       else if (sdb.pilot !== 0) this.msg((ship.type === MOTHER_SHIP ? 'MOTHERSHIP' : 'PILOT') + ' LOST IN DUTY !', 'warn');
       if (sdb.sdbType === SDB.TYPE_NORMAL) {
         sdb.alive = 0;
+        if (sdb.formation !== 0) this.formation[sdb.formation] = null;
         if (sdb.kill === SDB.KILL_MUSTSURVIVE || sdb.kill === SDB.KILL_MUSTSURVIVEFLIGHT) {
           const why = ship.type === MOTHER_SHIP ? 'MOTHERSHIP DESTROYED' : 'DEFENCE TARGET DESTROYED';
           this.msg(why, 'warn');

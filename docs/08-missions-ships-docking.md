@@ -110,7 +110,8 @@ on `(clock2 & 7) == 7`, **docked on `(clock2 & 1) == 1`**; `hits_taken` does not
   40 cells per axis) picks up to three targets of the other side; with a target one roll (`& 4095`) against
   `laser_rate`, `missile_rate` and, for enemies, `launch_rate`. `ship_setmultipletargets` never updates its distance
   table, so the result is the last three qualifiers in list order (quirk, kept).
-- Attack mode, formation mode, the distance check, wingmen and their orders: **(not ported)**.
+- Attack mode, formation mode, the distance check and the wingmen's places behind the player are ported
+  (`demo/js/sf_mission.js`, `demo/js/sf_fighters.js`; oracle `tools/fighter_sim.py`). The player's orders to the wingmen are not.
 
 ## 5. Big ships (`Ship_Control.c big_ship_control`)
 
@@ -190,6 +191,62 @@ out of the debris; one pass of bits at velocity 16; its score; `control_register
 | Ships | the mothership on a 13-point loop at 20 cells (must survive); 3 friendly vehicles on a road loop; 2 friendly fighters in formation with her | the mothership on a 13-point loop that starts low next to the player |
 | End | dock (`dock_to_finish`, and "just docking" from the start) | the third target (`dock_to_finish` 0) |
 
-Of the 62 missions only these two need nothing beyond what mission mode has: every other one has hangars that launch
-fighters, enemy fighters or big ships, satellites, vehicles with a role, or is in space (`docs/missions.md` →
-*What each mission needs*).
+These two were the first missions that the page played. What every other one holds, and which ones are open:
+`docs/missions.md` → *What each mission needs*.
+
+## 8. The eleven missions in space
+
+T/8, E/2, E/12, M/2, M/5, M/6, M/11, M/12, H/8, H/10 and H/12 have the planet type `Space`; the demo battle D/1 too.
+
+**What is different there** (`planet_info.space_mission`): no ground and no gravity, so nothing slows a climb and a mega bomb flies straight on
+(`Ship_Control.c` 279, 409, 461; `Weapons.c` 351). The empty map gets its rocks from the setup, one in every eighth free cell, about 2,000, all at
+heights 0 to 7 (`Setup_Tables.c` 590-617): above 10 cells and below 0 the way is free. Guns and missile sites stand on platforms at heights 0, 4
+and 8, only in E/12 (31) and M/2 (256). There are no hangars and no buildings: what is launched comes from stations and cruisers. The world wraps in
+the height as well, at 128 and at -128. A big ship of type 34 is a space station here (a "lab" when it is ours and must live) and a cruiser on a planet.
+
+| Mission | To do | Must live | Begins | Ends |
+|---|---|---|---|---|
+| T/8 The Space Station | the station and 8 satellites | the mothership | in flight, 2 wingmen | in the bay |
+| E/2 Outpost | 10 fighters | 3 labs | in flight, 5 wingmen | with the last target |
+| E/12 Enemy Attack Platform | 2 stations and 4 satellites | | in the bay, 2 wingmen | with the last target |
+| M/2 Tractor Beam Matrix | 8 satellites | 6 pilots and the mothership | in the bay, in a lent ship | in the bay |
+| M/5 Lost in Space | nothing: find the mothership, 145 cells away and below the rocks | the mothership | in flight, alone, scanner dead | in the bay |
+| M/6 Misinformation | a station, 6 cruisers, 3 marked fighters | | in flight, 4 friends, no mothership | with the last target |
+| M/11 Trouble Brewing | 2 cruisers | the mothership | in the bay, 5 wingmen | in the bay |
+| M/12 Trial and Error | 25 fighters | | in flight, 7 wingmen, in a lent ship | with the last target |
+| H/8 Lab Attack | 18 fighters | 3 labs | in flight, 5 wingmen | with the last target |
+| H/10 Military Central | 3 stations, 6 cruisers, 9 satellites, 3 marked fighters | | in flight, 4 friends, no mothership | with the last target |
+| H/12 Cloak and Dagger | 6 cruisers and 15 fighters, nine of the 21 cloaked | 4 motherships | in the bay, 7 wingmen | in the bay of any of the four |
+
+A cloaked ship is not drawn and cannot be locked, except in the frame in which it is hit (`Draw_Land.c` 158-167); the scanner shows it all the same.
+
+**How often they are won**, out of 12 flights (and how long a flight takes) of the test's pilot (`tests/pilot.js`: a person's hands on the page's own controls, somebody who has
+played for an hour; the bare ship, three lives; `node tools/aid_metrics.js`), 2026-12-23. *Step 1, step 2*: the help the page offers after failing
+twice (MODERN only; in CLASSIC the columns say what it would be worth). Counted again with the game of that morning; the three columns on
+the right are some hours older. Twelve flights are few: H/8 in MODERN was at 51 of 100 when it was flown 400 times.
+
+| Mission | MODERN | step 1 | step 2 | CLASSIC | step 1 | step 2 | CLASSIC, ship of level 2 | 4 | 6 |
+|---|---|---|---|---|---|---|---|---|---|
+| T/8 | 12 (127 s) | 12 (124 s) | 12 (70 s) | 6 (212 s) | 7 (207 s) | 12 (86 s) | 10 (245 s) | 12 (168 s) | 12 (162 s) |
+| E/2 | 11 (22 s) | 12 (27 s) | 12 (28 s) | 10 (28 s) | 12 (29 s) | 12 (30 s) | 11 (27 s) | 12 (28 s) | 11 (29 s) |
+| E/12 | 12 (136 s) | 12 (104 s) | 12 (71 s) | 0 (50 s) | 2 (95 s) | 11 (109 s) | 0 (104 s) | 9 (159 s) | 11 (169 s) |
+| M/2 | 12 (45 s) | 12 (45 s) | 12 (46 s) | 12 (44 s) | 12 (44 s) | 12 (47 s) | lent ship |  |  |
+| M/5 | 12 (39 s) | 12 (32 s) | 12 (33 s) | 11 (34 s) | 12 (34 s) | 12 (37 s) | 12 (45 s) | 12 (54 s) | 12 (30 s) |
+| M/6 | 12 (178 s) | 12 (174 s) | 12 (101 s) | 0 (63 s) | 0 (190 s) | 12 (197 s) | 0 (211 s) | 11 (283 s) | 12 (213 s) |
+| M/11 | 12 (98 s) | 12 (110 s) | 12 (76 s) | 11 (139 s) | 12 (143 s) | 12 (102 s) | 12 (134 s) | 12 (89 s) | 12 (82 s) |
+| M/12 | 12 (138 s) | 12 (138 s) | 12 (123 s) | 12 (87 s) | 12 (93 s) | 12 (107 s) | lent ship |  |  |
+| H/8 | 5 (26 s) | 12 (44 s) | 12 (35 s) | 0 (23 s) | 12 (53 s) | 12 (45 s) | 1 (27 s) | 0 (26 s) | 1 (24 s) |
+| H/10 | 12 (370 s) | 12 (449 s) | 12 (189 s) | 0 (68 s) | 0 (153 s) | 7 (373 s) | 0 (205 s) | 7 (690 s) | 12 (592 s) |
+| H/12 | 12 (361 s) | 12 (383 s) | 12 (230 s) | 0 (70 s) | 0 (143 s) | 5 (211 s) | 0 (115 s) | 1 (235 s) | 7 (260 s) |
+| all | 124 of 132 | 132 | 132 | 62 of 132 | 81 | 119 | 46 of 108 | 76 | 90 |
+
+**H/8 and what decides it.** Eighteen fighters are at three labs of 2,400 shields after five seconds, and one lab falls after 15 to 25 seconds. With the
+wingmen of 1995 nothing the player does changes that: hands off 2 to 15 of 100 flights are won, with a ship of level 7 15. Two fifths of what a lab loses are
+fighters that fly into it, and in every fifth flight a lab turned against the player, because fifteen of his shots had hit friends. Two things of MODERN
+make it a fair fight: WINGMEN CHOOSE WELL sends the five wingmen first at whoever hunts a ship that must live, and with WINGMEN TAKE CARE a burst that hits a
+friend counts as one mistake, and one is forgotten every ten seconds (`fireCounts` in `sf_mission.js`). Of 100 flights are won (400 each): hands off 46,
+with the bare ship 51, with a ship of level 4 58; no order to the wingmen changes that for certain. In CLASSIC and ORIGINAL 1995 it is as hard as it was: with every option off and a ship of level 7 the pilot
+wins 56 of 66 flights in the eleven, and in H/8 none of six.
+
+**The ship.** In MODERN every one of the eleven is won with the bare ship, also by a pilot who flies for the first time (`--skill=0`: 121 of 132). With the full
+damage of CLASSIC five of them ask for a better one, and the briefing says so (`SF.hangar.FULL`).

@@ -1,53 +1,45 @@
-# CREDITS — where the demo's look comes from
+# CREDITS — where the look and the sound of the game come from
 
-idleStarF is a non-commercial study demo of Star Fighter (3DO, 1995). The game logic is ported from the original
-source (trapexit/3do-star-fighter); everything listed here is **invented look**, not original game data.
+Starfighter WebGL is a non-commercial study of Star Fighter (3DO, 1995). The game's logic is ported from the original's source
+([trapexit/3do-star-fighter](https://github.com/trapexit/3do-star-fighter)); everything on this page is **invented look and sound**, none
+of it is data of the original. Who made the original, and what came from its release: `CREDITS.md` in the root of the repository.
 
-## Antigravity build (M1.5 "Art")
+## The first art build (December 14, 2026)
 
-Source: `source/antigravity/` — a separate WebGL2 take on the same idea, made in Google Antigravity for this
-project (zero dependencies, all assets procedural). Reused under the project's own terms. What came from it, and
-what changed (details: `docs/ANTIGRAVITY_ANALYSIS.md`):
+The look began with a separate WebGL2 take on the same idea, made with Google Antigravity for this project (no dependencies, everything
+generated). Most of it has been replaced since. What is still in the game today:
 
-| Demo file | From | How |
+| File | From the first build | Today |
 |---|---|---|
-| `js/sf_ag.js` | `src/math.js` (clamp, lerp, smoothstep, mulberry32, mat4 create/multiply) | copied |
-| `js/sf_textures.js` | `src/textures.js` (9 procedural 512² materials + Sobel normal/roughness maps) | generators copied; upload rewritten for three.js; `genPad` added |
-| `js/sf_meshbuilder.js` | `src/mesh_builder.js` | copied; `upload(gl)` → `toGeometry()` |
-| `js/sf_gfx.js` | `src/shaders.js` (common light/fog/PCF chunk, sky, model), `src/postfx.js` (bloom + ACES), `src/main.js` (texel-snapped shadow pass), `src/config.js` (`ATMOS`, `SHADOWS`) | ported to three.js `ShaderMaterial`s / render targets; heights shifted to our floor; suns turned to the spawn view |
-| `js/sf_terrain_shader.js` | `src/shaders.js` (terrain, water) | ported; periodic UVs for the wrap; magma from the burn map; S_MAP pads instead of roads |
-| `js/sf_models_ship.js` | `src/models_ship.js` (fighter, exhaust plume, missile, hardpoints) | copied; scaled to the M1 ship size |
-| `js/sf_models_buildings.js`, `js/sf_objects.js` | `src/models_buildings.js` (pyramid dome, highrise, radar bunker, power core, rubble, apron) | copied + procedural stand-ins in the same style for the other `EL_*` types; placed from `P_MAP` |
-| `js/sf_fx.js` | `src/particles.js`, `src/shaders.js` (billboard, beam), `src/weapons.js` (laser look), `src/ship.js` (contrails) | ported to three.js |
-| `js/sf_audio.js` | `src/audio.js` (Web Audio synth) | copied |
-| `js/sf_ui.js`, `css/sf_ui.css` | `src/ui.js`, `src/styles.css`, `index.html` (HUD, compass, tactical map) | look ported, fed with our data |
-| `js/sf_game.js` `undermine()` (M6 director's cut, off by default) | `src/buildings.js` `onTerrainCarved`, `src/config.js` `UNDERMINE_THRESHOLD` 6 | the rule and threshold only, re-implemented on the original map heights |
+| `js/sf_ag.js` | small maths helpers | as they were |
+| `js/sf_meshbuilder.js` | the mesh builder | the core of it, with levels of detail and more tools on top |
+| `js/sf_models_ship.js` | the fighter, its exhaust, a missile | the hull that the quality LOW draws; HIGH and ULTRA have a new ship on the same outline |
+| `js/sf_audio.js` | a Web Audio synthesiser | the sound set SYNTH in the options, unchanged |
+| `js/sf_ui.js`, `css/sf_ui.css` | layout of the display and the tactical map | the display of ORIGINAL 1995 and the OLD CABIN; the other looks are new |
+| `js/sf_terrain_shader.js` | the idea of a map of heat that glows and cools where one digs | the idea |
+| `js/sf_game.js` `undermine()`, `js/sf_assist.js` | two rules (objects fall when their ground sinks; the wings come level) | written anew for the ported simulation, both are options |
 
-### After the look polish run (2026-12-15)
+## Made here
 
-Most of the M1.5 look was rewritten for the project (no new assets, nothing downloaded). Still from Antigravity: `sf_ag.js`,
-`sf_meshbuilder.js`, the fighter's geometry, the audio synth, the HUD and tactical-map layout, the burn map idea, and the
-structure of the model material, light camera and particle pools. New and made here: `sf_matgen.js`, `sf_fields.js`,
-`sf_post.js`, `sf_scatter.js`, the sky, water, terrain and model shading, `sf_fx.js`, `sf_textures.js` and every building
-model (built on the collision boxes decoded from the original's data files).
+- **Picture:** the renderer, light, skies, clouds, weather, land, sea, plants, effects, all materials and every model but the ones above
+  (`js/sf_*.js`; how: `docs/ART_DIRECTION.md`). The models stand on the collision boxes of the original's data, their shapes are our own.
+- **Display and menu:** the cockpits, their letters, the menu, the briefings, the help. The menu uses fonts of the system (Bahnschrift,
+  Segoe UI, or what the browser has); no font file is shipped.
+- **Pictures in the game:** the four cards of the first screen and the picture that stands on the page while it starts are photographs of
+  the game itself (`tools/menu_pictures.js`).
+- **Sound:** 135 sounds in 238 files, `data/sfx_*.js`, generated by our own scripts (`tools/make_sounds.py` with the
+  recipes in `tools/sound_recipes.py`; one seeded generator per sound) and packed as Ogg Opus. No sample of the original game or of any sound pack is used. 145 of the files were
+  remastered with Platinum Notes 4 (Mixed In Key), which adds no sound of its own. All of it, with pictures and a page to listen:
+  `workshop/sounds/`. Licence: MIT, as the code.
 
-Published formulas used (look 3 added AgX by Troy Sobotka in the short fit by Benjamin Wrensch, for the optional
-"cinematic" grade, and interior mapping after Joost van Dongen, 2008, for the lit rooms): the ACES fit by Stephen Hill (RRT + ODT approximation), the oblique near plane by Eric Lengyel,
-GGX, interleaved gradient noise (Jorge Jimenez), the 13-tap bloom downsample (Jimenez, 2014), "Hash without Sine"
-(David Hoskins, 2014, MIT licence: the hashes in the model and scatter shaders).
+## Published formulas in the shaders
 
-### After the phase 2 run (2026-12-20): the menu, the mothership
+ACES fit by Stephen Hill (RRT and ODT) · AgX by Troy Sobotka in the short fit by Benjamin Wrensch (the optional cinematic grade) · interior
+mapping after Joost van Dongen (rooms behind windows) · oblique near plane by Eric Lengyel (the water's mirror) · GGX highlights ·
+interleaved gradient noise and the 13-tap bloom downsample by Jorge Jimenez · "Hash without Sine" by David Hoskins (2014, MIT licence).
 
-Our own, nothing reused or downloaded: the front end (`js/sf_frontend.js`, `css/sf_menu.css`: layout, wording and the
-briefing texts are written for this demo; the mission titles and the menu's flow are the original game's), the
-briefing map (drawn at runtime from the height map), and the mothership's model (`js/sf_bigship_view.js`, built on
-the collision boxes of the original's ships record 33, like the buildings; shapes, colours and lights invented). The
-fonts are the system's (Bahnschrift / Segoe UI / the browser's sans-serif fallback): no font file is shipped.
+## Third-party software
 
-## Third-party
-
-| Asset | Author | Licence | Notes |
+| | Author | Licence | |
 |---|---|---|---|
 | three.js r158 (`vendor/three.min.js`) | three.js authors | MIT (`vendor/three.LICENSE.txt`) | UMD build, unchanged |
-
-No image, model, font or sound files are used: every texture, model and sound is generated at runtime.

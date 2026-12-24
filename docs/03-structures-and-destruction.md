@@ -33,7 +33,7 @@ case EL_GUN1:
 Ported 1:1 and checked tick by tick against an independent Python port (`tools/destr_sim.py`, `tests/destr_test.js`):
 `setup_tables` (collision map, pointers, clouds, tall trees, load-time draws), the object part of `check_collision`,
 `static_explode`, the chain queue (31 pending, 2–9 frames), the recipes of **all six graphics sets**
-(`tools/export_recipes.py` → `demo/data/recipes.js`; the Death Star towers and links use `STATIC_EXPLODE_NOT` = back to
+(`tools/export_recipes.py` → `demo/data/recipes.js`; Darkworld towers and links use `STATIC_EXPLODE_NOT` = back to
 255 hits, never die; the space set has no neighbour checks), `explode_static_graphic`, the collision-box explosion,
 debris bits (63), sections, ramming. Only the Earth land recipes call the destroy-order tracker.
 

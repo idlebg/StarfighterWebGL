@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How do I play?
+    url: https://github.com/idlebg/StarfighterWebGL/blob/main/guide/README.md
+    about: The guide with pictures. It starts with the first five minutes.
