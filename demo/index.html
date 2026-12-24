@@ -10,7 +10,7 @@
 <meta property="og:title" content="Starfighter WebGL">
 <meta property="og:description" content="All 60 missions of the 1995 3DO game Star Fighter, rebuilt for your browser: six planets and space, battles, wingmen, a ship that grows. Free, nothing to install. A fan project.">
 <meta property="og:url" content="https://idlebg.com/StarfighterWebGL/">
-<meta property="og:image" content="https://idlebg.com/StarfighterWebGL/preview.jpg">
+<meta property="og:image" content="https://idlebg.com/StarfighterWebGL/preview.jpg?v=20261224-a59d330">
 <meta name="twitter:card" content="summary_large_image">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1420; color: #dfe9f3;
@@ -69,11 +69,12 @@
 <div id="sf-fps"></div>
 
 <!-- classic scripts only: works from file:// (no modules, no fetch) -->
-<script>/* A script that does not arrive (a weak line, a busy server) would leave the game without one of its parts, and nobody would know why it is odd. The page loads itself again then, once; if that does not help, it says what is missing. */
+<script>/* A script that does not arrive (a weak line, a busy server) would leave the game without one of its parts, and nobody would know why it is odd. The page loads itself again then, once; if that does not help, it says what is missing.
+   Only the game's own scripts count: servers and browser extensions put theirs into the page too, and when one of those is refused the game has lost nothing. */
 (function () {
   var gone = [], key = 'sf-again.part', store; try { store = window.sessionStorage; } catch (e) { store = null; }
-  window.addEventListener('error', function (e) { var t = e.target, f = t && t.tagName === 'SCRIPT' && t.getAttribute('src'); if (f) gone.push(f.split('?')[0]); }, true);
-  window.addEventListener('DOMContentLoaded', function () {
+  window.addEventListener('error', function (e) { var t = e.target, f = t && t.tagName === 'SCRIPT' && t.getAttribute('src'); if (f && /^(?:js|data|maps|vendor)\//.test(f)) gone.push(f.split('?')[0]); }, true);
+  window.addEventListener('sf-ready', function () {
     var again = store && store.getItem(key); if (!gone.length) { if (again) store.removeItem(key); return; }
     if (store && !again) { store.setItem(key, '1'); window.location.reload(); return; }
     var head = 'A PART OF THE GAME DID NOT ARRIVE', text = 'Load the page again (F5). If it stays like this, something between you and the page holds back: ' + gone.join(', ') + '.', el = document.getElementById('msg');
@@ -260,5 +261,6 @@
 <script src="js/sf_killcam.js"></script>
 <script src="js/sf_clips.js"></script>
 <script src="js/sf_main.js"></script>
+<script>/* Everything of the game is here: it starts. The browser's own signals (DOMContentLoaded, load) wait for whatever a server or an extension puts into the page as well, for many seconds when that hangs. */ window.dispatchEvent(new Event('sf-ready'));</script>
 </body>
 </html>

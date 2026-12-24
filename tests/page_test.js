@@ -34,13 +34,23 @@ ok(new Set(srcs).size === srcs.length, 'no script is loaded twice');
     const on = {}, said = [], el = { style: {} }; let reloads = 0;
     const w = { addEventListener: (n, f) => { on[n] = f; }, location: { reload: () => { reloads++; } }, sessionStorage: { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = v; }, removeItem: (k) => { delete saved[k]; } } };
     w.window = w; w.document = { getElementById: () => el }; if (panel) w.SF = { guard: { panel: (a, b) => said.push(a + ' ' + b) } }; vm.runInNewContext(m[1], w);
-    on.error({ target: w }); on.error({ target: { tagName: 'IMG', getAttribute: () => 'x.png' } }); for (const f of gone) on.error({ target: { tagName: 'SCRIPT', getAttribute: () => f } }); on.DOMContentLoaded(); if (el.textContent) said.push(el.textContent); return { reloads, said: said.join('|') };
+    on.error({ target: w }); on.error({ target: { tagName: 'IMG', getAttribute: () => 'x.png' } }); for (const f of gone) on.error({ target: { tagName: 'SCRIPT', getAttribute: () => f } }); on['sf-ready'](); if (el.textContent) said.push(el.textContent); return { reloads, said: said.join('|') };
   };
   const mem = {}; let r = visit(mem, [], true); ok(!r.reloads && !r.said && !Object.keys(mem).length, 'every script is there: nothing happens');
+  r = visit(mem, ['https://static.cloudflareinsights.com/beacon.min.js/v1', '/cdn-cgi/scripts/x.js', 'chrome-extension://abc/js/x.js'], true); ok(!r.reloads && !r.said && !Object.keys(mem).length, 'a script of the server or of an extension that is blocked is no part of the game: nothing happens');
+  const own = new RegExp((/if \(f && \/(.*?)\/\.test\(f\)\)/.exec(m[1]) || [])[1] || '^$'), strange = srcs.concat([...late.matchAll(/src="([^"]+)"/g)].map((x) => x[1])).filter((s) => !own.test(s)); ok(!strange.length, 'the watch knows every script of the page as its own: ' + strange.join(' '));
   r = visit(mem, ['js/sf_space.js?v=1'], true); ok(r.reloads === 1 && !r.said, 'one is missing: the page loads itself again');
   r = visit(mem, ['js/sf_space.js?v=1'], true); ok(!r.reloads && /DID NOT ARRIVE/.test(r.said) && /js\/sf_space\.js\./.test(r.said), 'still missing: it says so and names it: ' + r.said);
   r = visit(mem, ['js/sf_guard.js'], false); ok(!r.reloads && /js\/sf_guard\.js/.test(r.said), 'also when the script that draws the sentence is the missing one');
   visit(mem, [], true); ok(!Object.keys(mem).length, 'all there again: forgotten, the next time it tries again');
+}
+{ // the game starts on the page's own signal behind its last script: the browser's signals wait for what a server or an extension puts into the page, for many seconds when that hangs
+  const end = html.slice(html.indexOf('<script src="js/sf_main.js">')); ok(/^<script src="js\/sf_main\.js"><\/script>\n<script>[^<]*window\.dispatchEvent\(new Event\('sf-ready'\)\);<\/script>\n<\/body>\n<\/html>\s*$/.test(end), 'the signal is the last line of the page, right behind sf_main.js');
+  const waits = srcs.filter((s) => /^js\//.test(s)).filter((s) => /addEventListener\('DOMContentLoaded'|readyState/.test(fs.readFileSync(path.join(ROOT, 'demo', s), 'utf8'))); ok(!waits.length && !/addEventListener\('(DOMContentLoaded|load)'/.test(html), 'nothing of the game waits for the browser\'s signal: ' + waits.join(' '));
+  const on = {}, sent = [], files = ['ui', 'wpn', 'exp', 'ship', 'amb'].map(() => ({})); let put = 0; const w = { console, Math, addEventListener: (n, f) => { on[n] = f; }, Event: function (n) { this.type = n; }, dispatchEvent: (e) => { sent.push(e.type); }, SF: {} };
+  w.window = w; w.document = { getElementById: (id) => (id === 'sf-late' ? { content: { cloneNode: () => ({ querySelectorAll: () => files }) } } : null), body: { appendChild: () => { put++; } } }; vm.createContext(w); vm.runInContext(fs.readFileSync(path.join(ROOT, 'demo', 'js', 'sf_audio.js'), 'utf8'), w);
+  const A = w.SF.AudioEngine; ok(!A.waits, 'without the page nobody waits for sounds'); on['sf-ready'](); ok(put === 1 && A.waits, 'the sounds are asked for, and waited for'); for (const f of files.slice(0, 4)) f.onload(); ok(A.waits && !sent.length, 'four of five are there: still waiting');
+  files[4].onerror(); ok(!A.waits && sent.join() === 'sf-sounds', 'the last one is through, even if it did not arrive: whoever waits is told, once');
 }
 const at = (s) => srcs.indexOf(s);
 ok(at('data/recipes.js') >= 0 && at('data/recipes.js') < at('js/sf_main.js'), 'recipes.js is loaded before sf_main.js');

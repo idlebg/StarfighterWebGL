@@ -115,5 +115,5 @@
     relabelMaps();
   }
   SF.panels = { toggleBook, bookOn: () => !!(book && book.classList.contains('sf-on')), refill, recipeRows, headText, bugText };
-  root.addEventListener('DOMContentLoaded', () => setTimeout(init, 0));
+  root.addEventListener('sf-ready', () => setTimeout(init, 0));
 })(window);

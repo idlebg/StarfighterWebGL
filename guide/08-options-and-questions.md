@@ -73,7 +73,7 @@ The measure of this world. The whole map is 256 cells wide, and one field of the
 You are meant to see it. A LOOK AT BIG EXPLOSIONS on the page **ADVANCED** switches it off.
 
 **What is kept, and where?**
-Your progress, your ship, your career, your settings, keys and battles stay in the browser on your computer. Nothing is sent anywhere, and there is no account. When you clear the browser's data for the page, they are gone. A private window forgets them when you close it. The addresses do not know of each other: what you win on idlebg.com is not there in the file on your disk. **SAVE / LOAD** carries it over; the page [Free roam, your ship, photos](07-free-roam-ship-photos.md) tells how.
+Your progress, your ship, your career, your settings, keys and battles stay in the browser on your computer. The game sends none of it anywhere, and there is no account. When you clear the browser's data for the page, they are gone. A private window forgets them when you close it. The addresses do not know of each other: what you win on idlebg.com is not there in the file on your disk. **SAVE / LOAD** carries it over; the page [Free roam, your ship, photos](07-free-roam-ship-photos.md) tells how.
 
 **Can I play without the internet?**
 Yes. Download [StarfighterWebGL.html](../StarfighterWebGL.html), the whole game in one file, and open it with a double click. It needs nothing else.

@@ -44,7 +44,7 @@ code wins: fix this file.
 | 14 | `sf_camera.js`, `sf_freecam.js`, `sf_controls.js`, `sf_steer.js`, `sf_view.js`, `sf_hints.js`, `sf_assist.js`, `sf_cockpit.js` | fixed, world |
 | 15 | `sf_hud.js`, `sf_ui.js`, `sf_letters.js`, `sf_pen.js`, `sf_glass.js`, `sf_labels.js`, `sf_visor_draw.js`, `sf_visor.js`, `sf_visor_show.js`, `sf_map.js`, `sf_minimap.js`, `sf_panels.js`, `sf_battle_view.js`, `sf_calm_cam.js`, `sf_battle_marks.js`, `sf_observer.js`, `sf_battle_page.js`, `sf_briefs.js`, `sf_help.js`, `sf_frontend.js`, `sf_menu_title.js`, `sf_menu_stage.js`, `sf_menu_options.js`, `sf_menu_battle.js`, `sf_menu_ship.js`, `sf_menu_pilot.js`, `sf_save.js` | DOM (`sf_panels.js` installs on load; the front end is built by `sf_main.js`; the `sf_menu_*` files and `sf_save.js` add pages to `SF.FrontEnd.prototype`: a method name must be new there, C66) |
 | 16 | `sf_goal.js`, `sf_aim.js`, `sf_docking.js`, `sf_aid.js`, `sf_rumble.js`, `sf_orders.js`, `sf_space_rocks.js`, `sf_space_belt.js`, `sf_space_marks.js`, `sf_space.js`, `sf_pilot.js`, `sf_photo.js`, `sf_killcam.js`, `sf_clips.js` | core (`SF.addPart`); what they use of the rest they ask for at run time |
-| 17 | `sf_main.js` | everything; boots on load |
+| 17 | `sf_main.js` | everything; boots on the page's own signal `sf-ready`, the last line of `index.html` (C106) |
 
 A new script goes in at the right spot in this table **and** in `index.html`; nothing may depend on a later script at
 load time (constructors may: `SF.Game` builds `SF.Ship`, `SF.Combat`, `SF.LockOn` when a map loads).

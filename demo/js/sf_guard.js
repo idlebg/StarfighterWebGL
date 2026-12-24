@@ -19,7 +19,7 @@
     let el = doc.getElementById('sf-guard');
     if (!el) {
       el = doc.createElement('div'); el.id = 'sf-guard'; el.setAttribute('role', 'alert'); doc.body.appendChild(el);
-      el.style.cssText = 'position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:9999;max-width:min(560px,86vw);padding:26px 34px;box-sizing:border-box;background:rgba(6,14,24,0.94);border:1px solid rgba(120,215,255,0.55);color:#dff3ff;font:16px/1.55 system-ui,"Segoe UI",sans-serif;text-align:center';
+      el.style.cssText = 'position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:9999;max-width:min(560px,86vw);padding:26px 34px;box-sizing:border-box;background:rgba(6,14,24,0.94);border:1px solid rgba(120,215,255,0.55);color:#dff3ff;font:16px/1.55 system-ui,"Segoe UI",sans-serif;text-align:center;overflow-wrap:anywhere';
     }
     el.innerHTML = '<div style="font-size:20px;letter-spacing:0.12em;margin-bottom:10px;color:#8fe3ff"></div><div></div>'; el.firstChild.textContent = title; el.lastChild.textContent = text; return el;
   };

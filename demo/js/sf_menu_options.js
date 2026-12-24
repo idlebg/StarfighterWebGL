@@ -207,7 +207,7 @@
   });
 
   // mouse buttons and the wheel light up on the CONTROLS page too
-  root.addEventListener('DOMContentLoaded', () => {
+  root.addEventListener('sf-ready', () => {
     const F = () => SF.app && SF.app.front, press = (c, on) => { const f = F(); if (f && f.screen === 'options' && f.heldCodes) f.held(c, on); };
     document.addEventListener('mousedown', (e) => press('Mouse' + e.button, true)); document.addEventListener('mouseup', (e) => press('Mouse' + e.button, false));
     document.addEventListener('contextmenu', (e) => { const f = F(); if (f && f.screen === 'options') e.preventDefault(); });

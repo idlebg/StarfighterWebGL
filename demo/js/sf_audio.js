@@ -275,9 +275,9 @@
         this.mixer.setMuted(this.muted);
         this.unlocked = true;
         // a set the browser cannot decode (an old Safari without Ogg Opus) falls back to the classic synth. On a slow line the sounds may still be on their way (they come
-        // last, see the end of this file): what is there plays, the rest is asked for once more when the page has everything
+        // last, see the end of this file): what is there plays, the rest is asked for once more when all five files are through
         const first = () => { if (this.bank) this.bank.load('ui.move').catch(() => this.fallback('Ogg Opus decoding failed')); }; first();
-        if (document.readyState !== 'complete') window.addEventListener('load', () => { first(); if (this.director) this.director.preload(); }, { once: true });
+        if (AudioEngine.waits) window.addEventListener('sf-sounds', () => { first(); if (this.director) this.director.preload(); }, { once: true });
       } catch (e) { this.fallback(String(e && e.message || e)); }
     }
     fallback(why) {
@@ -365,7 +365,13 @@
   window.addEventListener('pointerdown', early, true);
 
   // the sounds are asked for last: everything else of the page is there and has begun. They write themselves into window.SF_SFX. (The one-file version has them in place, without the template.)
-  window.addEventListener('DOMContentLoaded', () => { const t = document.getElementById('sf-late'); if (t && t.content) document.body.appendChild(t.content.cloneNode(true)); });
+  // The page's 'load' does not say when they are there: it waits for the scripts of the server and of extensions too.
+  window.addEventListener('sf-ready', () => {
+    const t = document.getElementById('sf-late'), c = t && t.content && t.content.cloneNode(true); if (!c) return;
+    const files = [...c.querySelectorAll('script')]; let left = files.length; AudioEngine.waits = left > 0;
+    for (const s of files) s.onload = s.onerror = () => { if (--left) return; AudioEngine.waits = false; window.dispatchEvent(new Event('sf-sounds')); };
+    document.body.appendChild(c);
+  });
 
   SF.AudioEngine = AudioEngine;
   SF.ClassicSynth = ClassicSynth;

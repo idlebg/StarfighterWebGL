@@ -1580,5 +1580,5 @@
     },
   };
 
-  root.addEventListener('DOMContentLoaded', boot);
+  root.addEventListener('sf-ready', boot);      // the last line of index.html says it
 })(window);

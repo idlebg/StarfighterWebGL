@@ -134,7 +134,7 @@ keyboard, mouse and gamepad. HELP has nine pages. SAVE / LOAD puts everything yo
 ### How it is checked
 
 The rules are held to the old game by numbers, not by feeling. Reference programs written from the original's code replay 386 flights, fights and whole missions, and all
-708,744 frames equal what the original's own compiled code computes. The game in the browser has to give the same numbers. All in all 30,173 checks run before a version goes
+708,744 frames equal what the original's own compiled code computes. The game in the browser has to give the same numbers. All in all 30,181 checks run before a version goes
 out. How: [workshop/exact](workshop/exact/README.md).
 
 ### For everybody who wants to build on it
@@ -148,6 +148,11 @@ two ZIPs with this release.
 - Your settings and finished missions are still there. MODERN is new: QUICK SETUP on the title page takes you to it.
 - Earlier builds had one god mode for everything. If yours was on, nothing can hurt you in missions either. The title page says so once and switches it off with one click.
 - The brake is on `X` now. It was on `Ctrl`, and `Ctrl` + `W` closes the browser's tab.
+
+### Mended the same evening
+
+The server of idlebg.com adds a script of its own to the page, and the site's security rules refuse it. The game took that for a missing part of itself: it loaded twice and said "A part of the game did not
+arrive", though everything was there. Now it looks only at its own parts and waits for nobody else's. The tag and the files on the release page are from an hour before; the fault shows only on such a server, not in the file on your disk.
 
 ### Not tried yet
 
