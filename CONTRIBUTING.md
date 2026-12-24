@@ -23,7 +23,7 @@ Fork, change, open a pull request. Good to know before you start:
   your pull request is not merged with the button: I bring the change over, run all tests, put your name into the changelog and into
   `CREDITS.md`, and close the request with a link to the release that has it.
 - One subject for each request, and a sentence that says why.
-- `node tests/run_all.js` should end with `0 failed`. In a fork, GitHub runs it for every push by itself (tab *Actions*, switch it on once).
+- `node tests/run_all.js` should end with `0 failed`. In your fork GitHub can run it too, when you start it: tab *Actions*, *tests*, *Run workflow*.
 - The rules of the old game stay exact. What plays differently becomes an option. The short list of rules is in [AGENTS.md](AGENTS.md).
 - Only your own work, or work under a free licence with its author named. **Nothing of the original game's art, sound or texts.** Your change
   comes under the [MIT licence](LICENSE), like the rest of the new code.

@@ -1,9 +1,8 @@
-# All tests, for every push and every pull request, in this repository and in every fork (switch it on once in the tab Actions).
+# All tests, when somebody starts them: tab Actions, "tests", "Run workflow". Nothing starts by itself.
+# Whoever wants them after every push to a fork writes "push:" in a line of its own under "on:".
 # The original's files are not here, so the parts that compare with them say "skipped".
 name: tests
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
