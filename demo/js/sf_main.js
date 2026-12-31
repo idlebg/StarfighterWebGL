@@ -47,13 +47,15 @@
     // every picture is made in linear light and turned into the screen's own by the last pass (sf_post.js): with three's default each shader is built twice,
     // once for the screen (never used) and once for our own picture
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    renderer.setPixelRatio(Math.min(2, root.devicePixelRatio || 1));
+    renderer.setPixelRatio(SF.gfx.ratio(SF.gfx.quality.id));
     const scene = app.scene = new THREE.Scene();
     // three's own lights only light the debug materials (object markers); the look is in SF.gfx shaders
     scene.add(new THREE.HemisphereLight(0xdcecff, 0x5a4a35, 1.1));
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sun.position.set(0.55, 0.75, -0.35);
     scene.add(sun);
+    // the quality is known before anything is made. (Everything used to be made for HIGH first and for LOW a moment later: the smoke was marched twice, shadow maps and pictures were asked for twice)
+    SF.gfx.quality = SF.gfx.presets[firstQuality(new URLSearchParams(root.location.search))] || SF.gfx.quality;
     SF.gfx.init(renderer, scene);
 
     app.persp = new THREE.PerspectiveCamera(70, 1, 0.02 * CELL, SF.ATMOS.FOG_FAR + 40);
@@ -71,7 +73,7 @@
     app.fx = new SF.FX(scene);
     app.scatter = new SF.Scatter(scene);
     SF.gfx.noReflect = [];      // the cockpit, below; what grows close by (sf_flora.js)
-    SF.gfx.onQuality = (Q) => { app.resScale = 1; app.renderer.setPixelRatio(Math.min(Q.dpr, root.devicePixelRatio || 1)); if (app.patch) app.patch.setStep(Q.patch); resize(); };
+    SF.gfx.onQuality = (Q) => { app.resScale = 1; app.renderer.setPixelRatio(SF.gfx.ratio(Q.id)); SF.gfx.ladder.reset(Q.id, app.sceneRunning || app.freeze); if (app.patch) app.patch.setStep(Q.patch); resize(); };
     app.audio = new SF.AudioEngine();
     app.ui = SF.UI ? new SF.UI() : null;
     app.minimap = SF.Minimap ? new SF.Minimap() : null;
@@ -166,8 +168,7 @@
     app.lookQ = qs.get('look'); if (qs.get('cam') === 'cockpit') app.cam = app.camQ = 'cockpit';                      // ?look=glass|clean|tactical|slim|cabin&cam=cockpit: for captures
     app.gradeQ = SF.GRADES && SF.GRADES[qs.get('grade')] ? qs.get('grade') : null;                // ?grade=natural|cinematic: for captures
     if (sceneName) app.scripted = true; if (sceneName || app.gradeQ) applyOptions();
-    let q0 = qs.get('quality'); if (!q0 && !sceneName) { try { q0 = root.localStorage.getItem('idleStarF.quality'); } catch (e) { q0 = null; } }
-    if (q0 && SF.gfx.presets[q0] && q0 !== SF.gfx.quality.id) SF.gfx.applyQuality(q0);
+    SF.gfx.onQuality(SF.gfx.quality);
     if (app.ui) { app.ui.onControls = openControls; app.ui.onFullscreen = fullscreen; }
     document.addEventListener('fullscreenchange', fullscreenKeys);
     const sc0 = sceneName && SCENES[sceneName] ? SCENES[sceneName] : null, sceneMap = sc0 ? sc0.map : null;
@@ -183,7 +184,7 @@
     // screenshots, shared links); everything else opens on the title menu over the default map
     // (?battle= is looked at first: its map= is the battle's)
     const mid = qs.get('mission'), mdata = mid && SF.missionById ? SF.missionById(mid) : null, battle = !sceneName && app.front && SF.battleFromQuery ? SF.battleFromQuery(root.location.search) : null;
-    SF.gfx.handOver([app.scatter, app.visor, app.ui, app.minimap], app.persp);      // what is known before the map is: the browser translates while the map is made
+    if (app.scripted) SF.gfx.handOver([app.scatter, app.visor, app.ui, app.minimap]); else SF.shaders.want([SF.gfx.air.mNoise]);      // (the noise of the clouds: whoever hands the rest over draws with it at once)
     // the picture that stood there before the scripts (index.html, sf_splash.css): its words go now, the picture when the first world is up
     const splash = $('sf-splash'), away = () => { if (splash) splash.remove(); }; if (splash) splash.classList.add('sf-quiet'); if (battle) away();
     if (battle) SF.startBattle(battle, { link: true });
@@ -197,6 +198,11 @@
       const up = app.front.nextUp(); canvas.style.opacity = '0'; setMap(up ? up.map : DEFAULT_MAP, { quiet: true, fresh: true, mission: up }).then(() => { canvas.style.transition = 'opacity 1.1s ease'; canvas.style.opacity = '1'; root.setTimeout(away, 1300); });      // the menu is there at once, the world comes up behind it
     }
     app.loop.start();
+  }
+
+  // the quality a visit begins with: the address, what was chosen last, else LOW (what this device could do says sf_fit.js); a scripted scene without a word about it: null, the pictures' own default
+  function firstQuality(qs) {
+    let q = qs.get('quality'); if (qs.get('scene')) return SF.gfx.presets[q] ? q : null; if (!q) { try { q = root.localStorage.getItem('idleStarF.quality'); } catch (e) { q = null; } } return SF.gfx.presets[q] ? q : SF.optionDefault('quality');
   }
 
   // ---- battles (sf_battle_page.js). cfg: SF.battleConfig, o: { idle (started by the menu's idle count), link (from the address) }
@@ -302,17 +308,26 @@
 
   // o: { mission (a record of demo/data/missions.js: mission mode), battle (SF.battleConfig: battle mode), fresh (a new game: nothing carries over), quiet
   //   (the menu's backdrop: no message, no address change), progress (f, label) (the loading screen: the stages
-  //   yield a frame so the bar is drawn; without it the change runs in one go, as it always did), soft (behind an open page: keys are heard between the stages) }
+  //   yield a frame so the bar is drawn) }
+  // The page stays awake while a world is made: after every dozen ms of work the browser gets its turn (breathe). In one go, as it used to be, an old desktop stood still for two and
+  // a half seconds behind the menu. What brings shaders is made first, and the models are built while the browser translates them. A scripted scene is still made in one go
   async function setMap(name, o) {
     o = o || {}; const began = performance.now();
     if (app.loading) return;
     endFlight(); app.still = false; app.wingmen = 0; app.keeper.stop(); app.loading = true; if (!o.quiet) status('loading ' + name + ' ...');
+    const covered = app.loadScreen, awake = !app.scripted; let last = began; const breathe = (ms) => { if (!awake || performance.now() - last < (ms === undefined ? 12 : ms)) return null; SF.shaders.step(2, true); ground(); paint(); return new Promise((r) => turn(() => { last = performance.now(); r(); })); };
+    // the pictures of the materials between the pieces of the models: painting asks the card questions, building does not
+    // (those of the ground first: relief and ground wait for them)
+    const paint = () => { const S = SF.shaders, I = app.renderer.info.render, f = I.frame; if (!S.idle) return false; const all = SF.matgen.step(6) && SF.textures.step(6); if (I.frame !== f) S.busy(); return all; };
+    // relief and ground of the whole world: a second of work for a small card. It gets it as soon as those shaders and the pictures of the ground's materials are there, while others are still translated and the
+    // models are built. (Without the pictures an old desktop and every phone baked their only ground from half of them: dark rock, snow in the meadows, no grass)
+    let land = null; const ground = () => { if (!land || !SF.matgen.whole() || !land.every(SF.shaders.here)) return; land = null; SF.gfx.fields.update(SF.gfx.U.uSun1Dir.value, SF.burn); SF.shaders.busy(); }; if (awake) app.loadScreen = true;      // (no picture of half a world)
     // (a frame so the bar is painted; the timer is the way on when the tab is in the background and frames stand still)
-    const step = o.progress ? (f, label) => { o.progress(f, label); return new Promise((r) => { root.requestAnimationFrame(() => root.setTimeout(r, 0)); root.setTimeout(r, 120); }); } : o.soft ? () => new Promise((r) => root.setTimeout(r, 0)) : null; if (o.soft) app.loadScreen = true;
+    const step = o.progress ? (f, label) => { o.progress(f, label); return new Promise((r) => { root.requestAnimationFrame(() => root.setTimeout(r, 0)); root.setTimeout(r, 120); }); } : () => breathe(0);
     try {
-      if (step) await step(0.06, 'map data');
+      await step(0.06, 'map data');
       const world = await SF.loadMap(name);
-      if (step) await step(0.2, 'simulation');
+      await step(0.2, 'simulation');
       // control_startgame: player_performance = player_resetperformance (engine 0, control 0, shields 2, laser 2,
       // ATG 10, ATA 10, ECM 3). A map change is the next mission of the same game: player_performance (the
       // normal block, also during a megaship), lives and the status block carry over (SF.Game opts.carry)
@@ -330,8 +345,7 @@
       // (the mission's ships, flags and status, sf_mission.js); without it a free flight
       // (fighters: always in a mission; a free flight asks SF.combatOptions.fighters, a scripted scene its own entry)
       const game = app.game = o.battle ? new SF.Game(world, { battle: o.battle, perf }) : new SF.Game(world, { perf, god, carry, mission: o.mission || null, fighters: o.fighters ? true : undefined });
-      app.kills = 0; app._freeFighters = false; if (!app.scripted && app.opts.fighters) freeFighters(); else app.fighterView.prepare(game);
-      app.bigships.prepare(game); app.crafts.prepare(game);
+      app.kills = 0; app._freeFighters = false; if (!app.scripted && app.opts.fighters) freeFighters();
       document.body.classList.toggle('sf-mission', !!game.mm);
       app.lasers = game.lasers; app.ships = game.ships; app.destr = game.destr;
       app.bonus = game.bonus; app.ship = game.ship; app.proxy = game.proxy; if (own) app.keeper.start(game);
@@ -343,15 +357,20 @@
       app.lastCam = null;
       const showObjects = app.objects ? app.objects.visible : true;
       const palette = app.terrain ? app.terrain.palette : 'natural';
-      if (step) await step(0.34, 'terrain and materials');
+      await step(0.34, 'terrain and materials');
       if (app.terrain) app.terrain.dispose();
       if (app.objects) app.objects.dispose();
       app.world = world; app.watching = false;
       if (o.battle) app.battle.prepare(game);
       SF.burn.reset();
       app.fx.clear();
-      app.terrain = new SF.Terrain(world, app.scene);
+      app.terrain = new SF.Terrain(world, app.scene); await breathe();
+      { const F = app.scatter.flora; if (awake && F && !F.atlas && SF.PLANTS && SF.PLANTS.makeAtlas) { F.atlas = SF.PLANTS.makeAtlas(app.renderer); await breathe(); } }      // (the leaves of all plants, once a visit. Before the others go: whoever draws at once waits for his small shader behind every large one that is under way)
       app.scatter.setLook(SF.gfx.look);
+      // every shader of the first pictures goes to the browser as early as it is known, the ones that make the ground before all others; then the models are built, then the page looks how far it is, and stays
+      // awake meanwhile: the bar moves, the menu answers. (One after the other, each when it was first drawn with, they cost 8.7 of 12.5 s on HIGH)
+      app.objects = SF.ObjectLayer ? new SF.ObjectLayer(world, app.scene, true) : new SF.ObjectMarkers(world, app.scene); app.objects.visible = showObjects;
+      if (awake) { const S = SF.shaders, L = [SF.gfx.fields, SF.geology(), SF.lowland && SF.lowland()]; for (const m of S.under(L, true)) m._soonest = true; if (SF.sea && app.terrain.water && !world.space) SF.sea().ready(app.terrain.water); shaders(); land = S.under(L); for (let t = performance.now(); S.first.length && performance.now() - t < 3000;) { S.step(10, true); await breathe(0); if (S.full) break; } }
       // M2: dug ground -> terrain vertices (1-cell border inside fillRect), minimap; once per tick (flushDirty)
       world.onChange((x0, y0, x1, y1) => {
         const t0 = performance.now();
@@ -362,9 +381,6 @@
       world.onBurn = onBurn;
       if (app.minimap) app.minimap.setWorld(world);
       if (palette !== 'natural') setPalette(palette);
-      if (step) await step(0.6, 'objects');
-      app.objects = SF.ObjectLayer ? new SF.ObjectLayer(world, app.scene) : new SF.ObjectMarkers(world, app.scene);
-      app.objects.visible = showObjects;
       if (app.crystals) app.crystals.dispose();
       app.crystals = new SF.CrystalView(app.scene, SF.gfxFor(world));
       app.pose.reset(); app.pose.push(app.ship); app.chase.reset(); app.mouse.align(app.ship); app.steer.reset(app.ship);
@@ -374,28 +390,47 @@
       $('mapsel').value = name;
       // the address names the map of a free flight (a shared link starts there); a mission or the menu: no map name
       if (history.replaceState && !o.quiet) history.replaceState(null, '', game.mm ? root.location.pathname + root.location.search : '#' + name);
-      SF.callParts('map', app, game, o);
-      if (step) await step(0.78, 'shaders');
-      // every shader of the first pictures is handed to the browser at once, then the page looks how far it is, and stays awake meanwhile: the bar moves, the menu
-      // answers. (One after the other, each when it was first drawn with, they cost 8.7 of 12.5 s on HIGH)
       if (SF.sea && app.terrain.water && !world.space) SF.sea().ready(app.terrain.water);
-      shaders();
-      if (!app.scripted) {
-        app.translating = true; const t0 = performance.now();
-        for (let k = SF.gfx.translated(); k < 1 && performance.now() - t0 < 60000; k = SF.gfx.translated()) { if (step) await step(0.78 + 0.14 * k, 'shaders'); else await new Promise((r) => root.setTimeout(r, 15)); }
-        app.translating = false;
-      }
-      if (o.progress) {                                // the first frames behind the loading screen: textures, the fields
-        await step(0.92, 'first frame'); app.loading = false; app.loadScreen = false;
-        try { render(1, 0); render(1, 0); } catch (e) { console.error(e); }
-        app.loadScreen = true; app.loading = true; await step(1, 'ready'); if (performance.now() - began > 900) await new Promise((r) => root.setTimeout(r, 160));      // (a bar that was seen is seen full)
+      await step(0.6, 'objects');
+      if (app.objects.rest) for (const G = app.objects.rest(); !G.next().done;) await breathe();
+      await fleet(game, breathe);
+      SF.callParts('map', app, game, o); await step(0.78, 'shaders'); shaders();
+      if (awake) {
+        app.translating = true; const t0 = performance.now(); if (!SF.shaders.can) SF.shaders.all();      // (a browser that translates only when somebody waits, on every phone: then everything now, not in the flight)
+        for (;;) {      // meanwhile the pictures of the materials are drawn, each as soon as its own small shader is there
+          const k = SF.gfx.translated(8); ground(); if ((paint() && k >= 1 && !land) || performance.now() - t0 > 60000) break;
+          if (o.progress) await step(0.78 + 0.14 * k, 'shaders'); else await new Promise((r) => root.setTimeout(r, 8)); last = performance.now();
+        }
+        await drained();
+        { const V = app.visor; if (V && V.cv && !V.pen && !o.quiet && SF.Pen && SF.uiOptions && SF.uiOptions.newHud) { V.pen = new SF.Pen(V.cv); const g = SF.Visor.gemRow && SF.Visor.gemRow(); if (g) V.pen.setGems(g); await breathe(0); } }      // (the display has a card's context of its own: a fifth of a second)
+        app.translating = false; await step(0.92, 'first frame'); for (const t1 = performance.now(); !whole() && performance.now() - t1 < 20000;) await new Promise((r) => root.setTimeout(r, 8)); if (o.progress) { await step(1, 'ready'); if (performance.now() - began > 900) await new Promise((r) => root.setTimeout(r, 160)); }      // (a bar that was seen is seen full)
       }
       status('');
       if (app.audio && !o.quiet) app.audio.playChime(false);
     } catch (e) {
       console.error(e); status(String(e.message || e), true);
     }
-    if (o.soft) app.loadScreen = false; app.loading = app.translating = false; letGo();
+    app.loadScreen = covered; app.loading = app.translating = false; letGo();
+  }
+  // the browser's turn, without the four ms a timer waits
+  const turn = (f) => { if (!root.MessageChannel) { root.setTimeout(f, 0); return; } const c = new root.MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); };
+  // until the card has done what it was given. Whoever reads a picture back (where plants may stand) stands still for as long as the card has work, and a small card that gets everything at once may give up
+  async function drained() {
+    const gl = app.renderer.getContext(), s = gl.fenceSync && gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!s) return; gl.flush();
+    for (const t = performance.now(); performance.now() - t < 8000 && gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.UNSIGNALED;) await new Promise((r) => root.setTimeout(r, 8)); gl.deleteSync(s);
+  }
+  // the ships this game can meet, one model after the other: fighters that are in the mission's list, and all of the enemy's where a hangar or a large ship can send some (the view builds one at once if it
+  // meets it all the same). The big ships' own prepare() finds hers built
+  async function fleet(game, breathe) {
+    const V = app.fighterView, B = app.bigships, G = game.gfx && game.gfx.ships, items = (game.ships && game.ships.items) || [], list = ((game.mission && game.mission.ships) || []).concat(items), side = (q) => ((q.sdb && q.sdb.side !== undefined ? q.sdb.side : q.side) === 1 ? 1 : 0), foes = app.hangars > 0 || !!(game.mission && game.mission.hangarCapacity > 0) || items.some((q) => q.kind === 'big' && !B._side(q)), wanted = (t, s) => !!game.battle || (!s && foes) || list.some((q) => q.type === t && side(q) === s);
+    if (app.scripted) V.prepare(game); else { V.bySection.clear(); V.state.clear(); if (game.fighters && G) for (const t of [16, 17, 18, 19]) { const r = G[String(t)]; if (r && r.boxes && r.boxes.length) for (const s of [0, 1]) if (wanted(t, s)) { V._set(r, s); await breathe(); } } }
+    const e = game.ships && game.ships.items.find((x) => x.kind === 'big' && x.type === SF.MOTHER_SHIP && x.rec); if (e) { const M = B._mothers(), side = B._side(e); for (const l of [3, 4]) for (let g = 0; g < 6; g++) { M.part(e.rec, side, g, l); await breathe(); } }      // (her two far levels: sf_mother_view.js)
+    B.prepare(game); await breathe(); app.crafts.prepare(game); await breathe();
+  }
+  // one picture that nobody sees yet, behind the loading screen or the last picture: is everything in it there? It may ask for a shader nobody foresaw: that one is waited for now and not in the flight
+  function whole() {
+    const S = SF.shaders; if (S.strange.size || S.open.size) S.step(8, true); if (S.strange.size || S.open.size) return false; const was = [app.loading, app.loadScreen, app.translating];
+    app.loading = app.loadScreen = app.translating = false; try { render(1, 0); } catch (e) { console.error(e); } [app.loading, app.loadScreen, app.translating] = was; return !S.wanted.size;
   }
 
   // ---- scripted scenes (?scene=name): reproducible screenshots (tools/screens.py). invented.
@@ -867,7 +902,7 @@
     const w = root.innerWidth, h = root.innerHeight;
     app.renderer.setSize(w, h, false);
     const pr = app.renderer.getPixelRatio();
-    SF.gfx.resize(Math.floor(w * pr), Math.floor(h * pr));
+    const k = app.resScale = SF.gfx.ease.scale; SF.gfx.resize(Math.floor(w * pr * k), Math.floor(h * pr * k));      // (a smaller picture is enlarged by the last pass; the canvas and the display over it keep their size)
     if (app.ui) app.ui.resize(w, h);
     app.persp.aspect = w / h; app.persp.updateProjectionMatrix();
     // top view: whole 256x256 tile, square, centred on tile (0,0), north up
@@ -1011,22 +1046,15 @@
     P.exposure += (want - P.exposure) * (app.sceneRunning || app.freeze ? 1 : 1 - Math.exp(-dt * 1.4));
   }
 
-  // keeps the GPU under 13 ms (ULTRA: 30 ms, the picture goes before the rate) by lowering the render resolution in steps, and raises it again when there is room
-  let resT = 0, still = 0; app.resScale = 1; const MS = { low: [13, 7], high: [13, 7], ultra: [30, 16] }, COST = { low: 0.65, high: 1, ultra: 2.1 };      // COST: of a picture against HIGH (tools/frame_times.js)
-  // which quality fits this graphics card, from the same measurement while the menu shows the world; '' = not known (yet, or a browser without the timer)
-  SF.cardFit = () => { const t = SF.gfx.timer, k = app.resScale, high = t.ms / (0.3 + 0.7 * k * k) / COST[SF.gfx.quality.id]; if (t.ms && still > 4 && !app.loading) app._fit = high * COST.ultra < 24 ? 'ultra' : high > 15 ? 'low' : 'high'; return app._fit || ''; };
-  function autoResolution(dt) {
-    const t = SF.gfx.timer; if (app.loading || app._quality !== SF.gfx.quality.id) { still = 0; app._quality = SF.gfx.quality.id; } still += Math.min(dt, 0.25); if (still < 2.5) { t.ms = 0; resT = 0; return; }      // (a new world, a new quality: the first pictures build shaders and measure nothing)
-    resT += dt; if (!t.ms || resT < 2.5 || app.sceneRunning || app.freeze || app.holdRes) return;
-    const m = MS[SF.gfx.quality.id] || MS.high; let k = app.resScale; if (t.ms > m[0] && k > 0.5) k = Math.max(0.5, k * 0.85); else if (t.ms < m[1] && k < 1) k = Math.min(1, k / 0.85); if (Math.abs(k - app.resScale) < 0.01) return;
-    resT = 0; t.ms = 0; app.resScale = k; app.renderer.setPixelRatio(Math.min(SF.gfx.quality.dpr, root.devicePixelRatio || 1) * k); resize();
-  }
+  // when a picture takes too long the quality gives way step by step, and comes back when there is room: sf_ladder.js (which quality fits this card: sf_fit.js)
+  app.resScale = 1;
 
   let hudT = 0, lastFrame = 0; const NO_SHIPS = { items: [] };
   const camGround = (x, z) => (app.world.space ? -1e9 : app.world.meshHeight(-x / SF.CELL, z / SF.CELL));      // what a camera must stay above; space has none
   function render(alpha, frameMs, realMs) {
     if (!app.terrain || !app.ship) return;
     if (app.translating || (app.loading && app.loadScreen)) return;         // the loading screen covers a half-built map; a picture now would wait for its shaders
+    { const E = SF.gfx.ladder, go = app.holdRes || app.sceneRunning ? [frameMs, realMs == null ? frameMs : realMs] : E.skip(frameMs, realMs == null ? frameMs : realMs); if (!go) return; frameMs = go[0]; realMs = go[1]; if (E.step(app, realMs)) resize(); }      // (a card that cannot hold sixty draws every second picture: sf_ladder.js)
     // nothing flies on between two ticks (pause, end, photo mode), and it goes on from this very moment
     const stands = !!(app.paused || app.ended || app.still || app.photo); if (stands) { alpha = (app.photo ? app.photo.alpha : app._alpha) || 0; app.loop.acc = alpha * SF.TICK_MS; } else app._alpha = alpha;
     const dt = stands ? 0 : Math.min(0.1, frameMs / 1000), real = Math.min(0.1, (realMs == null ? frameMs : realMs) / 1000);      // paused: a still picture
@@ -1107,7 +1135,7 @@
     app.fighterView.update(ships, alpha, app.refX, app.refY, app.time, dt, dt > 0 ? vfx : null, app.world, camera.position);
     camera.updateMatrixWorld();
     if (!app.top) { const d = SF.gfx.U.uSun1Dir.value, c = camera.position; let clear = true; for (let t = 12; t < 900 && clear; t *= 1.22) if (app.world.meshHeight(-(c.x + d.x * t) / C, (c.z + d.z * t) / C) > c.y + d.y * t) clear = false; SF.gfx.sunClear = clear; adapt(c, dt); }
-    const land = !app.top && app.terrain.palette === 'natural' && !app.world.space; app.patch.update(camera.position, land); if (!mapOpen && !app.top) airFx(dt, s); autoResolution(dt); SF.gfx.post.dt = dt || 1 / 60;
+    const land = !app.top && app.terrain.palette === 'natural' && !app.world.space; app.patch.update(camera.position, land, app.world.space ? null : app.terrain.group); if (!mapOpen && !app.top) airFx(dt, s); SF.gfx.post.dt = dt || 1 / 60;
     app.scatter.update(land);
     app.fx.prepare(camera.position.x, camera.position.y, camera.position.z);
     const fo = app.watching && app.mode !== 'free' && !app.attract ? app.battleCam.at : app.mode === 'free' || app.proxy.suspended || inside ? camera.position : v.pos;
@@ -1279,7 +1307,7 @@
   function saveOptions() { try { root.localStorage.setItem('idleStarF.options', JSON.stringify(Object.assign({ v: SF.OPTION_VERSION }, app.opts))); } catch (e) { /* ignore */ } }
   // the free-roam switch: fills or empties the hangars of a free flight (SF.Game.setFighters); a mission has its own
   function freeFighters() {
-    const on = !!app.opts.fighters; app._freeFighters = on; app.hangars = app.game.setFighters(on); app.fighterView.prepare(app.game);
+    const on = !!app.opts.fighters; app._freeFighters = on; app.hangars = app.game.setFighters(on); if (!app.loading) app.fighterView.prepare(app.game);      // (while a map is made: fleet() does it)
   }
   function applyOptions() {
     const k = app.opts.size === 'small' ? SMALL : 1; app.shipMesh.scale.setScalar(k); app.shipMesh.userData.size = k; app.chase.size = k; app.weapons.podScale = k;
@@ -1357,14 +1385,20 @@
     const c = app.renderer.domElement; if (kept || app.translating || !c.width || !c.parentNode) return; render(app._alpha || 0, 0);
     kept = document.createElement('canvas'); kept.width = c.width; kept.height = c.height; kept.getContext('2d').drawImage(c, 0, 0); kept.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none'; c.after(kept);
   }
-  // the shaders of the first pictures, all together (setMap and a change of quality)
-  const shaders = () => SF.gfx.handOver([SF.geology && SF.geology(), SF.sea && SF.sea(), app.terrain, app.scatter, app.visor, app.ui, app.minimap], app.persp);
+  // the shaders of the first pictures, all together (setMap and a change of quality). soon: what will be in the first picture though nothing shows it yet: houses, crystals, stones and far
+  // trees, what stands on wheels or flies when the game begins
+  const soon = (o) => {
+    const A = app.objects, C = app.crystals, at = (g) => { for (let q = o; q; q = q.parent) if (q === g) return true; return false; }, is = (...k) => !!app.ships && app.ships.items.some((e) => e.alive && k.includes(e.kind));
+    return !!(A && o.material === A.matOpaque) || !!(C && C.meshes && C.meshes.includes(o)) || /^flora (stone|far)/.test(o.name) || (at(app.crafts.group) && is('car', 'sat')) || (at(app.fighterView.group) && is('fighter')) || (!!o.material.uniforms && !!o.material.uniforms.uHinge && is('fighter', 'car', 'sat'));      // (the last: the skin of all ships, known before the first of them is built)
+  };
+  const shaders = () => { const W = app.world, T = app.terrain; app.patch.update(app.persp.position, T.palette === 'natural' && !W.space, W.space ? null : T.group);      // (which of the ground's meshes this quality shows)
+    SF.gfx.handOver([SF.geology && SF.geology(), SF.lowland && SF.lowland(), SF.sea && SF.sea(), app.terrain, app.scatter, app.visor, app.ui, app.minimap], soon); if (!app.scripted) SF.shaders.busy(); };      // (the mark: handOver has let the card draw the noise of the clouds)
   // what else is made anew at the first picture after a change of quality is made now: handOver looks for materials that are there
   function makeNow() {
     const Q = SF.gfx.quality, G = SF.geology && SF.geology(), W = app.world, F = app.scatter.flora; if (SF.textures && SF.textures.follow) SF.textures.follow(); if (F && F.setTier) F.setTier(Q.ground);
-    if (SF.sea && app.terrain.water && !W.space) SF.sea().ready(app.terrain.water); if (G && G.W && G.mat) G.mat(G.W.style, Q.ground > 1 ? 5 : 4); if (SF.gfx.air && SF.gfx.air.quality) SF.gfx.air.quality(app.renderer); shaders();
+    if (SF.sea && app.terrain.water && !W.space) SF.sea().ready(app.terrain.water); if (G && G.W && G.mat) G.mat(G.W.style, Q.ground > 1 ? 5 : 4); if (SF.lowland && G && G.W && !W.space) SF.lowland().ready(G.W.style); if (SF.gfx.air && SF.gfx.air.quality) SF.gfx.air.quality(app.renderer); shaders();
   }
-  const switchOver = new SF.QualitySwitch({ make: makeNow, ready: () => SF.gfx.translated(8), busy: () => !!app.loading, show: (t) => { status(t); const e = $('sf-getready'); if (e) e.textContent = t; }, hold: (on) => { app.translating = on; if (!on) root.requestAnimationFrame(() => root.requestAnimationFrame(letGo)); } });      // (sf_switch.js)
+  const switchOver = new SF.QualitySwitch({ make: makeNow, ready: () => { const k = SF.gfx.translated(8); return k < 1 ? k : whole() ? 1 : 0.995; }, busy: () => !!app.loading, show: (t) => { status(t); const e = $('sf-getready'); if (e) e.textContent = t; }, hold: (on) => { app.translating = on; if (!on) root.requestAnimationFrame(() => root.requestAnimationFrame(letGo)); } });      // (sf_switch.js)
   // the whole screen (the browser wants a key or a click for it). There some browsers hand Ctrl + W to the page: only then
   // is Ctrl a second brake (SF.keymap.locked)
   function fullscreen() {
@@ -1518,10 +1552,10 @@
     // vertices, then classifies every pixel (sea bed / floor / land) and compares with H_MAP.
     checkTopView() {
       const t = app.terrain, w = app.world, r = app.renderer, C = SF.CELL;
-      const hide = [app.objects, t.water, app.shipMesh, app.topMarker, SF.gfx.sky, app.fx.debrisMesh, ...app.scatter.meshes, ...app.bigships.meshes, ...app.crafts.meshes, app.fighterView.group, app.cockpit.group, app.patch.mesh, app.debris.bitMesh, app.debris.boxMesh, app.crystals.chute,
+      const hide = [app.objects, t.water, app.shipMesh, app.topMarker, SF.gfx.sky, app.fx.debrisMesh, ...app.scatter.meshes, ...app.bigships.meshes, ...app.crafts.meshes, app.fighterView.group, app.cockpit.group, app.patch.mesh, app.patch.rings, app.debris.bitMesh, app.debris.boxMesh, app.crystals.chute,
         app.weapons.missile, app.weapons.sam, app.weapons.bomb, app.weapons.mine, app.weapons.pod].concat(app.crystals.meshes.slice(1));
-      const prev = { pal: t.palette, vis: hide.map(o => o.visible) };
-      t.setPalette('preview'); for (const o of hide) o.visible = false;
+      const prev = { pal: t.palette, vis: hide.map(o => o.visible), tiles: t.group.visible };
+      t.setPalette('preview'); for (const o of hide) o.visible = false; t.group.visible = true;      // (LOW draws its rings instead: checkRings)
       const rt = new THREE.WebGLRenderTarget(256, 256);
       // camera x = map x (scene -X), camera y = map y (scene +Z); pixel centres on vertices
       const cam = new THREE.OrthographicCamera(-0.5 * C, 255.5 * C, 255.5 * C, -0.5 * C, 1, 4000 * C);
@@ -1530,7 +1564,7 @@
       const px = new Uint8Array(256 * 256 * 4);
       r.readRenderTargetPixels(rt, 0, 0, 256, 256, px);
       rt.dispose();
-      t.setPalette(prev.pal); hide.forEach((o, i) => { o.visible = prev.vis[i]; });
+      t.setPalette(prev.pal); hide.forEach((o, i) => { o.visible = prev.vis[i]; }); t.group.visible = prev.tiles;
       // render targets hold linear values (only the canvas gets the sRGB output transform): convert back
       const l2s = (v) => { v /= 255; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); };
       let bad = 0; const firstBad = [];
@@ -1542,6 +1576,21 @@
         if (got !== want) { bad++; if (firstBad.length < 5) firstBad.push({ x, y, h, rgb: [R, G, B] }); }
       }
       return { map: w.name, mismatches: bad, total: 65536, firstBad };
+    },
+    // the rings of LOW and HIGH (sf_lowland.js), looked at from right above with the depth written out: every corner of the map within 380 units of the camera must stand where H_MAP has it (the sea bed: where sf_fields.js draws it)
+    checkRings() {
+      const P = app.patch, w = app.world, r = app.renderer, F = SF.gfx.fields, C = SF.CELL; if (SF.gfx.quality.ground > 1 || w.space) return 'only on LOW and HIGH, over land'; const n = 95, m = P.rings, all = m.material, was = all[1], vis = m.visible, c = app.persp.position, x0 = Math.round(-c.x / C), y0 = Math.round(c.z / C); app.patch.update(c, true, null);
+      const mat = new THREE.ShaderMaterial({ uniforms: was.uniforms, defines: was.defines, vertexShader: was.vertexShader, fragmentShader: 'varying vec3 vWorldPos; void main() { gl_FragColor = vec4(vWorldPos.y, 0.0, 0.0, 1.0); }' }), rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), h = n / 2 * C, cam = new THREE.OrthographicCamera(-h, h, h, -h, 1, 4000), s = new THREE.Scene(), at = m.parent;
+      cam.up.set(0, 0, 1); cam.position.set(-x0 * C, 2000, y0 * C); cam.lookAt(-x0 * C, 0, y0 * C); m.visible = true; m.material = [mat, mat]; s.add(m); r.setRenderTarget(rt); r.clear(); r.render(s, cam); const px = new Float32Array(n * n * 4); r.readRenderTargetPixels(rt, 0, 0, n, n, px); r.setRenderTarget(null); at.add(m); m.material = all; m.visible = vis; mat.dispose(); rt.dispose();
+      let bad = 0, worst = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const e = Math.abs(px[(j * n + i) * 4] - F.renderY(x0 + i - 47, y0 + j - 47)); if (e > 0.02) bad++; worst = Math.max(worst, e); } return { corners: n * n, wrong: bad, worst: +worst.toFixed(3) };
+    },
+    // relief and ground of a world are painted once, at its start, from the pictures of the materials (sf_matgen.js). Painted again now they must be the same: off is how far the worst of them was away, on
+    // average over the world, 0..1. (A slow start once painted them before the materials were whole: dark rock, snow in the meadows; no scripted scene shows that, they are made in one go)
+    checkBake() {
+      const L = SF.lowland(), G = SF.geology(), F = SF.gfx.fields, r = app.renderer, n = 64; if (app.world.space) return { pictures: 0, off: 0 };
+      const rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), u = { uT: { value: null } }, m = new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 vUv; uniform sampler2D uT; void main() { gl_FragColor = textureLod(uT, vUv, log2(float(textureSize(uT, 0).x) / ' + n + '.0)); }' }), s = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), cam = new THREE.Camera(); q.frustumCulled = false; s.add(q);
+      const look = () => [L.on && L.rt, G.rt].flatMap((x) => (x ? [].concat(x.texture) : [])).map((t) => { u.uT.value = t; r.setRenderTarget(rt); r.render(s, cam); const px = new Float32Array(n * n * 4); r.readRenderTargetPixels(rt, 0, 0, n, n, px); r.setRenderTarget(null); return px; });
+      const was = look(); F.onRect(0, 0, 256, 256); F.after(); const now = look(); let off = 0; was.forEach((a, k) => { let d = 0, size = 0; for (let i = 0; i < a.length; i++) { d += Math.abs(a[i] - now[k][i]); size += Math.abs(now[k][i]); } off = Math.max(off, d / Math.max(size, 1)); }); rt.dispose(); m.dispose(); q.geometry.dispose(); return { pictures: was.length, off: +off.toFixed(4) };
     },
     seamError() { return app.terrain.seamError(); },
     // finding A: every cell dent_ground assigned has all 8 neighbours <= its height + 16, untouched cells kept
@@ -1562,7 +1611,7 @@
     // cost of a rendered frame with the GPU drained after every frame (readPixels), and per pass: { avg, p99, max } ms.
     // passes: true also times the stages one by one (each drained, so they add up to a little more than a frame)
     bench(n, passes) {
-      app.holdRes = true; app.resScale = 1; app.renderer.setPixelRatio(Math.min(SF.gfx.quality.dpr, root.devicePixelRatio || 1)); resize();
+      app.holdRes = true; SF.gfx.ladder.reset(SF.gfx.quality.id, true); app.renderer.setPixelRatio(SF.gfx.ratio(SF.gfx.quality.id)); resize();
       const gl = app.renderer.getContext(), px = new Uint8Array(4), G = SF.gfx, drain = () => { app.renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }, t = [], out = {};
       for (let i = 0; i < (n || 120) + 5; i++) { drain(); const a = performance.now(); render(1, 1000 / 60); drain(); if (i >= 5) t.push(performance.now() - a); }
       t.sort((a, b) => a - b); out.avg = +(t.reduce((a, b) => a + b, 0) / t.length).toFixed(2); out.p99 = +t[Math.floor(t.length * 0.99)].toFixed(2); out.max = +t[t.length - 1].toFixed(2);

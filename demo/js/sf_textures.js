@@ -7,12 +7,12 @@
 //   drawn here on canvases: 1 facade with windows, 2 glass panes, 3 armour plating, 4 ship hull, 5 bare concrete, 7 dressed stone, 8 roof tiles,
 //   9 machine decks, 10 ribbed cladding, 11 rough natural stone (7 to 11 for the other planets' buildings, sf_models_sets.js); 6 is foliage: no picture
 //   sf_model_mats.js: 12 paint, 13 steel, 14 composite, 15 rubber, 16 tread, 17 machine, 18 grille, 19 heat, 20 window, 21 sign, 22 stripes, 23 cast concrete
-// 1024 pixels a layer, 2048 on ULTRA (made again when the quality is switched: SF.textures.follow). Canvases are drawn on, everything else happens on the card.
+// 1024 pixels a layer, 512 on LOW, 2048 on ULTRA (made again when the quality is switched: SF.textures.follow). Canvases are drawn on, everything else happens on the card.
 // Recipes (window grid, geodesic glass, plating with seams and rivets, hull panels) start from antigravity/src/textures.js; redrawn for the polish run
 // (neutral tint, lamp mask, wear). Terrain layers: sf_matgen.js. invented look.
 (function (SF) {
   'use strict';
-  const SIZE = 1024;                                           // the drawings count in these; on ULTRA a canvas has twice as many pixels
+  const SIZE = 1024;                                           // the drawings count in these; on ULTRA a canvas has twice as many pixels, on LOW half as many (the two arrays: 61 MB of the card, 245 on HIGH, 981 on ULTRA)
   let scale = 1, used = 0; const pool = [];
 
   // the next of three canvases that every layer uses again: colour, height, mask
@@ -228,52 +228,59 @@
       vec3 n = normalize(vec3((l - r) * uStr, (d - u) * uStr, 1.0)); gl_FragColor = vec4(n.xy * 0.5 + 0.5, c.g, clamp(c.r, 0.0, 1.0));
     }`;
 
-  // In two steps: start() asks for the programs, finish() draws. The driver translates them on other threads meanwhile (the ground's pictures are made in between)
+  // In two steps: start() asks for the programs, draws() draws. The driver translates them on other threads meanwhile (the ground's pictures are made in between)
   function start(renderer, N) {
-    const t0 = performance.now(), MM = SF.modelMats, LAYERS = MM.LAYERS, cam = new THREE.Camera(), prev = renderer.getRenderTarget();
+    const t0 = performance.now(), MM = SF.modelMats, LAYERS = MM.LAYERS, cam = new THREE.Camera();
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const quad = new THREE.Mesh(tri); quad.frustumCulled = false;
     const mk = (fs, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: Object.assign({ uOut: { value: 0 } }, u), depthTest: false, depthWrite: false });
     const arr = () => {
-      const a = new THREE.WebGLArrayRenderTarget(N, N, LAYERS, { depthBuffer: false }), t = a.texture; t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      const a = new THREE.WebGLArrayRenderTarget(N, N, LAYERS), t = a.texture; a.depthBuffer = false; t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = false; t.anisotropy = Math.min(N > 1024 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); return a;
     };
     const A = arr(), B = arr(), tmp = new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const bodies = {}; for (const id in MM.BODY) bodies[id] = mk(HEAD + MM.NOISE + MAIN + MM.BODY[id].body + TAIL);
     const tex = [0, 1, 2].map(() => { const t = new THREE.Texture(); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; return t; });
     const sheet = mk(HEAD + MM.NOISE + SHEET, { tC: { value: tex[0] }, tH: { value: tex[1] }, tM: { value: tex[2] }, uRough: { value: new THREE.Vector4() }, uWear: { value: 0 } }), normal = mk(NORMAL, { tH: { value: tmp.texture }, uE: { value: 1 / N }, uStr: { value: 1 } });
-    { const all = new THREE.Scene(); for (const m of [...Object.values(bodies), sheet, normal]) { const q = new THREE.Mesh(tri, m); q.frustumCulled = false; all.add(q); } renderer.setRenderTarget(tmp); renderer.compile(all, cam); renderer.setRenderTarget(prev); }
+    SF.shaders.want([...Object.values(bodies), sheet, normal]);
     return { renderer, size: N, A, B, tmp, bodies, tex, sheet, normal, quad, tri, cam, ms: performance.now() - t0, done: false };
   }
-  function finish(job) {
-    if (!job || job.done) return; job.done = true;
-    const t0 = performance.now(), { renderer, size: N, A, B, tmp, bodies, tex, sheet, normal, quad, tri, cam } = job, MM = SF.modelMats, scene = new THREE.Scene(), prev = renderer.getRenderTarget(), auto = renderer.autoClear;
+  // draws them: a generator that lets go after every layer, so that a loading screen stays alive in between (step), or all at once (finish)
+  function* draws(job) {
+    const { renderer, size: N, A, B, tmp, bodies, tex, sheet, normal, quad, tri, cam } = job, MM = SF.modelMats, scene = new THREE.Scene(); scene.add(quad);
     const draw = (m, out, target, layer) => { quad.material = m; m.uniforms.uOut.value = out; renderer.setRenderTarget(target, layer || 0); renderer.render(scene, cam); };
-    scene.add(quad); renderer.autoClear = false; scale = N / SIZE;
-    const pack = (id, m, str) => { draw(m, 0, A, id - 1); draw(m, 1, tmp); normal.uniforms.uStr.value = str; draw(normal, 0, B, id - 1); };
+    const pack = (id, m, str) => { const prev = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false; draw(m, 0, A, id - 1); draw(m, 1, tmp); normal.uniforms.uStr.value = str; draw(normal, 0, B, id - 1); renderer.setRenderTarget(prev); renderer.autoClear = auto; };
     const drawn = Object.assign({ 1: facade, 2: glass, 3: plating, 4: hull, 5: concrete, 7: stone, 8: tiles, 9: decks, 10: cladding, 11: rough }, MM.SHEETS);
+    for (const id in bodies) { yield [bodies[id], normal]; pack(+id, bodies[id], MM.BODY[id].strength * 4 * N / 1024); }
     for (const id in drawn) {
-      used = 0; const t = drawn[id]({ canvas }); sheet.uniforms.uWear.value = t.m ? 0 : 1; sheet.uniforms.uRough.value.fromArray(t.rough);
-      [t.c, t.h, t.m || t.h].forEach((c, i) => { tex[i].image = c; tex[i].needsUpdate = true; }); pack(+id, sheet, t.strength * 2);
+      yield [sheet, normal]; used = 0; scale = N / SIZE; const t = drawn[id]({ canvas }); sheet.uniforms.uWear.value = t.m ? 0 : 1; sheet.uniforms.uRough.value.fromArray(t.rough);
+      [t.c, t.h, t.m || t.h].forEach((c, i) => { tex[i].image = c; tex[i].needsUpdate = true; }); pack(+id, sheet, t.strength * 2 * Math.min(1, N / SIZE));
     }
-    for (const id in bodies) pack(+id, bodies[id], MM.BODY[id].strength * 4 * N / 1024);
-    renderer.setRenderTarget(null); const gl = renderer.getContext();
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(null); const gl = renderer.getContext();
     for (const a of [A, B]) { renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(a.texture).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.state.unbindTexture(); }
-    renderer.setRenderTarget(prev); renderer.autoClear = auto;
+    renderer.setRenderTarget(prev);
     for (const m of [...Object.values(bodies), sheet, normal]) m.dispose(); tex.forEach((t) => t.dispose()); tmp.dispose(); tri.dispose(); for (const c of pool) c.width = c.height = 1; pool.length = 0;
-    SF.textures.buildMs = job.ms + performance.now() - t0;
+  }
+  // ms: so long at most; true when everything is drawn. A shader that is not translated yet is not waited for (without ms it is)
+  function step(job, ms) {
+    if (!job || job.done) return true; const t0 = performance.now(), G = job.draws || (job.draws = draws(job)), S = SF.shaders;
+    for (;;) {
+      if (ms !== undefined && job.next && !job.next.every(S.here)) break;
+      const r = G.next(); if (r.done) { job.done = true; break; } job.next = r.value; if (ms !== undefined && performance.now() - t0 > ms) break;
+    }
+    job.ms += performance.now() - t0; SF.textures.buildMs = job.ms; return job.done;
   }
 
   const U = { uMTex: { value: null }, uMNrm: { value: null } }; let have = null;
   SF.textures = {
-    SIZE, U,                                                    // U: the two uniforms every model material shares, so that a new size reaches all of them
+    SIZE, U, sizeOf: (Q) => (Q && Q.models > 1 ? SIZE * 2 : Q && Q.models < 1 ? SIZE / 2 : SIZE),      // U: the two uniforms every model material shares, so that a new size reaches all of them
     // returns { model, modelNorm }: texture arrays, one layer a material; empty until finish(), which the first model material calls
     create(renderer) {
-      const Q = SF.gfx && SF.gfx.quality, old = have; have = start(renderer, Q && Q.models > 1 ? SIZE * 2 : SIZE); U.uMTex.value = have.A.texture; U.uMNrm.value = have.B.texture; if (old) for (const a of [old.A, old.B]) a.dispose();
+      const Q = SF.gfx && SF.gfx.quality, old = have; have = start(renderer, this.sizeOf(Q)); U.uMTex.value = have.A.texture; U.uMNrm.value = have.B.texture; if (old) for (const a of [old.A, old.B]) a.dispose();
       return { model: have.A.texture, modelNorm: have.B.texture };
     },
-    finish() { finish(have); },
-    // after a change of quality (the object layer asks before every picture): the pictures in the other size
-    follow() { const Q = SF.gfx.quality; if (have && Q && (Q.models > 1 ? SIZE * 2 : SIZE) !== have.size) { Object.assign(SF.gfx.tex, this.create(have.renderer)); finish(have); } },
+    finish() { step(have); }, step: (ms) => step(have, ms),
+    // after a change of quality (the object layer asks before every picture): the pictures in the other size, those of the ground too
+    follow() { const Q = SF.gfx.quality; if (SF.matgen && SF.matgen.follow) SF.matgen.follow(); if (have && Q && this.sizeOf(Q) !== have.size) Object.assign(SF.gfx.tex, this.create(have.renderer)); },      // (drawn by finish() before the next picture: until then the browser translates the shaders beside the page)
     get size() { return have ? have.size : 0; },
   };
 })(window.SF = window.SF || {});

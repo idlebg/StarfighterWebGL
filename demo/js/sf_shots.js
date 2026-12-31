@@ -92,12 +92,22 @@
       }
       if (rnd() < 0.10) fx.spawnSmoke(X, Y, Z, 'damage', 0.30);
     }
+    // the shield of a fighter answers a hit: a thin ripple on the hull itself, from the place that was hit, gone in a third of a second (sf_marks.js). It flies and turns with the ship; two at a time are
+    // enough on one ship. Not round cruisers, and not for whoever sits inside. (a ball round the ship stood before the pilot's eyes as long as somebody hit him)
+    const RIPPLES = new WeakMap(), AT = new THREE.Vector3(), O = new THREE.Vector3(), TURN = new THREE.Quaternion();
+    function ripple(S, player, x, y, z, c) {
+      const fx = app.fx, view = app.fighterView, mesh = app.shipMesh; if (!S || S.x === undefined || (!player && S.kind !== 'fighter') || (player && app._inside)) return; const pose = () => view.pose(S, S.born ? 0 : Math.min(1, Math.max(0, app._alpha || 0)), app.refX || 128, app.refY || 128, O, TURN);
+      const size = player ? mesh.userData.size || 1 : 1, o = sceneOf(S.x, S.y, S.z, Q); if (player) TURN.copy(mesh.quaternion); else pose(); AT.set(fx.near(x - o.x), y - o.y, fx.near(z - o.z)).divideScalar(size).applyQuaternion(TURN.invert());      // (from the ship to the hit at the same tick: the drawn ship is up to three units behind)
+      const r = Math.hypot(AT.x / 1.15, AT.y / 0.30, AT.z / 1.15); if (r > 1) AT.multiplyScalar(1 / r); const at = AT.clone(), L = (RIPPLES.get(S) || []).filter((m) => m.t < m.life); while (L.length > 1) L.shift().t = 1e9;      // (the hit is on the box the simulation tests, a little outside the hull: drawn in to it)
+      const m = { kind: SF.MARK.RIPPLE, x, y, z, r0: 1.9 * size, deep: 1.9 * size, life: 0.35, c, a: 1, ride(q) { if (player) { if (app._inside || !mesh.visible) return false; mesh.localToWorld(AT.copy(at)); } else { if (!S.alive) return false; pose(); AT.copy(at).applyQuaternion(TURN).add(O); } q.x = AT.x; q.y = AT.y; q.z = AT.z; return true; } }; fx.marks.add(m); L.push(m); RIPPLES.set(S, L);
+    }
     // a shot met a ship in flight: everything goes along with the ship (v, units a second), or the flash would hang where the ship was. A bright point in the
     // colour of the laser, sparks torn off its skin, now and then a splinter with a wisp of smoke. e: { x, y, z, power, owner, player }
     function struck(e, v) {
       const fx = app.fx, W = fx.world(), k = byOwner(e.owner), c = k.c, w = Math.min(8, e.power || 1), p = sceneOf(e.x, e.y, e.z, Q), x = p.x, y = p.y, z = p.z, d = fx.far(x, y, z), q = d > 420 ? 0.4 : 1, s = e.player ? 0.42 : 1, l = fx.calm() ? 0.45 : 1, pale = c.map((u) => (u * 2.4 + 0.7) * l), go = (u) => [v[0] * u, v[1] * u, v[2] * u];
       const far = Math.max(1, d / 130);      // (a hit far away is still a point one sees)
       fx.add(x, y, z, { v, s0: (3.0 + 0.45 * w) * s * far, s1: 1.0 * s * far, life: 0.075, c: pale, type: 3 }); fx.add(x, y, z, { v: go(0.98), s0: (3.4 + 0.4 * w) * s * far, s1: (6.5 + 0.7 * w) * s * far, life: 0.17, c: c.map((u) => (u * 0.95 + 0.08) * l), type: 2 }); fx.spawnFlashLight(x, y + 1, z, 22 + 2 * w, c[0], c[1], c[2], 1.3, 0.12);
+      if (d < 420) ripple(e.ship, e.player, x, y, z, c.map((u, i) => (u * 0.8 + [0.10, 0.22, 0.40][i]) * 2.6 * l));
       for (let i = 0, m = Math.round((6 + 0.8 * w) * q); i < m; i++) { const a = rnd() * TAU, b = Math.asin(spread(1)), u = (16 + rnd() * 34) * (0.8 + 0.05 * w) * (e.player ? 0.6 : 1); fx.add(x, y, z, { v: [v[0] * 0.92 + Math.cos(a) * Math.cos(b) * u, v[1] * 0.92 + Math.sin(b) * u, v[2] * 0.92 + Math.sin(a) * Math.cos(b) * u], s0: (0.10 + rnd() * 0.16) * s, s1: 0.04, life: 0.20 + rnd() * 0.42, c: rnd() < 0.5 ? c.map((u) => u * 6 + 1.4) : W.spark, type: 1, grav: 14, drag: 1.0, ride: 1 }); }
       if (W.air && !fx.space && rnd() < 0.7 * q) fx.add(x, y, z, { v: go(0.55), s0: 0.6, s1: 3.2 + rnd() * 2.2, life: 0.55 + rnd() * 0.5, c: W.smoke, a: 0.55, drag: 2.2, heat: 0.7, cool: 0.2, f0: 0.2 });
       if (rnd() < 0.22 * q) { const u = fx.crumb(x, y, z, v[0] * 0.8 + spread(16), v[1] * 0.8 + spread(12) + 5, v[2] * 0.8 + spread(16), 0.13 + rnd() * 0.16, 1); u.iron = true; }
@@ -107,7 +117,12 @@
       fx.add(x, 0.5, z, { s0: 4.5 * s, s1: 2, life: 0.07, c: c.map((v) => v * 1.5), type: 2 }); if (rnd() < 0.5) fx.add(x, 0.4, z, { v: [spread(1), 2.5, spread(1)], s0: 1.6 * s, s1: 7 * s, life: 1.4, c: [0.60, 0.64, 0.68], a: 0.22, drag: 0.8, grav: -1.2, f0: 0.4, fin: 0.2 });      // steam
     }
     // a pod's shot, a gun's, a fighter's, a cruiser's: note the look, flash at the muzzle
-    function other(L, size, kind) { if (!L) return; if (kind === 'pod') NOTE.set(L, POD); muzzle(L, size, lookOf(L)); }
+    function other(L, size, kind) {
+      if (!L) return; if (kind === 'pod') NOTE.set(L, POD); muzzle(L, size, lookOf(L)); const fx = app.fx, W = fx.world(); if (size < 1 || !fx.fire || !W.air || fx.space) return;
+      // powder smoke: a gun on the ground and a cruiser's breathe out after a shot
+      const p = sceneOf(L.x, L.y, L.z, Q); if (fx.far(p.x, p.y, p.z) > 420) return; let dx = -((L.x2 - L.x) | 0), dy = L.z2 - L.z, dz = (L.y2 - L.y) | 0; const l = 1 / (Math.hypot(dx, dy, dz) || 1); dx *= l; dy *= l; dz *= l;
+      for (let i = 0; i < 2 * fx.fire; i++) { const u = 4 + 11 * rnd(); fx.add(p.x + dx * i * 0.5, p.y + dy * i * 0.5, p.z + dz * i * 0.5, { v: [dx * u + spread(1.2), dy * u + 0.8 + spread(0.6), dz * u + spread(1.2)], s0: 0.5 * size, s1: (1.8 + 1.4 * rnd()) * size, life: 0.7 + rnd() * 0.7, c: [0.36, 0.34, 0.33], a: 0.30, drag: 3.4, grav: -0.6, f0: 0.35, fin: 0.05 }); }
+    }
     return { draw, fired, hit, struck, other, lookOf };
   };
 })(window);

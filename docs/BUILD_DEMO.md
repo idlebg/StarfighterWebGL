@@ -45,7 +45,7 @@ function.
 ## The clock
 
 The game's logic runs on a **fixed tick of 25 a second**. One tick is one frame of the original, so that every constant counted in frames holds
-one to one (life times, timers, a chance of 1 in 2048). How long a frame lasts is our choice: the 3DO made at most 20 a second, 15 in space. Pictures are drawn as fast as the screen shows them, between the last two ticks.
+one to one (life times, timers, a chance of 1 in 2048). How long a frame lasts is our choice: the 3DO made at most 20 a second, 15 in space. Pictures are drawn as fast as the screen shows them, between the last two ticks; on glass never more than sixty a second, and on a device that is too slow every second one (`sf_ladder.js`).
 
 ## Randomness
 
@@ -65,8 +65,9 @@ one to one (life times, timers, a chance of 1 in 2048). How long a frame lasts i
 World and flight, digging, destruction, crystals, combat (December 14 and 15, 2026) · a look of its own, all planets, the first missions
 (December 20) · a set of studio sounds, options for the way it plays, enemy fighters, wingmen, big ships, battles (December 21 and 22) ·
 steering, cockpits, a new renderer, new models, space, orders, career (December 22 and 23) · digging without dead spots, the menu
-(December 24). What each public version brought stands in the changelog.
+(December 24) · fingers on phones and tablets, a start on LOW with a recommendation, a faster LOW and HIGH, a new ULTRA (December 30 and 31). What each public
+version brought stands in the changelog.
 
 ## Controls
 
-One table knows every key, mouse button and pad button: `demo/js/sf_keys.js`. The page CONTROLS shows it, and every player can change it.
+One table knows every key, mouse button and pad button, and what a finger does on a phone: `demo/js/sf_keys.js`. The page CONTROLS shows it, and every player can change it.

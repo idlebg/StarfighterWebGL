@@ -83,7 +83,8 @@
     cowl: { fn: cowl, needs: 'engine', from: [0.5, 0, -5.5], at: 0.10 }, boost: { fn: boost, needs: 'engine', from: [0.4, 2.6, 2.4], at: 0.24 }, wing: { fn: wing, needs: 'control', from: [0, 0, 0], turn: 1.25, at: 0.42 }, gun: { fn: gun, needs: 'laser', from: [1.2, 0.4, -5.0], at: 0.72 },
     canard: { fn: canard, needs: 'control', from: [-0.9, 0, 0.5], at: 0.52 }, armour: { fn: armour, needs: 'shields', from: [2.2, 2.4, 0], at: 0.36 }, nose: { fn: nose, needs: 'shields', from: [2.4, 0.6, -1.4], at: 0.62 }, crown: { fn: crown, needs: 'control', from: [0.6, 2.4, 1.2], at: 0.84 },
   };
-  function* parts(list) { const k = M.paint(true), L = k.mb.pieces = []; for (const n in PIECES) for (const s of [-1, 1]) { const from = k.mb.indices.length; PIECES[n].fn(k, s); L.push({ name: n, side: s, from, to: k.mb.indices.length }); yield; } return k.mb; }
+  function* parts(list) { const k = M.paint(true), L = k.mb.pieces = []; k.mb.miss = 0;      // (LOW: the smallest things on its pieces are left out)
+    for (const n in PIECES) for (const s of [-1, 1]) { const from = k.mb.indices.length; PIECES[n].fn(k, s); L.push({ name: n, side: s, from, to: k.mb.indices.length }); yield; } return k.mb; }
   function build() { const G = parts(); let r = G.next(); while (!r.done) r = G.next(); return r.value; }
 
   // ================ the page's side. Read only: app.ship, app.bonus and the mission say who flies it. When a crystal gives it, its pieces stand round the ship as light, draw in

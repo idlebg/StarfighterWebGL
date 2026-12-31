@@ -7,7 +7,7 @@
   const esc = SF.esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[c]);
   const kbd = (s) => '<kbd>' + esc(s) + '</kbd>';
   // text -> HTML: escaped first, then the keys
-  const keyHtml = SF.keyHtml = (s) => esc(s).replace(/\{(\w+)\}/g, (m, id) => (SF.keymap.get(id) ? kbd(SF.keymap.labels(id)) : m));
+  const keyHtml = SF.keyHtml = (s) => esc(SF.keymap.speak(s)).replace(/\{(\+?)(\w+)\}/g, (m, up, id) => (SF.keymap.get(id) ? kbd(SF.keymap.word(id, up)) : m));
   // the briefings (sf_briefs.js) name two keys by their old letters
   const OLD = { 'M shows': '{map} shows', 'U steps': '{cycleTarget} steps' };
   SF.briefHtml = (s) => keyHtml(String(s).replace(/^(M shows|U steps)\b/, (m) => OLD[m]));
@@ -35,10 +35,12 @@
   const T = (rows) => '<table class="sf-facts sf-help">' + rows.map((r) => '<tr><td>' + keyHtml(r[0]) + '</td><td>' + keyHtml(r[1]) + '</td></tr>').join('') + '</table>';
   // the five things of the first minute, big, before everything else
   const FIVE = (rows) => '<div class="sf-five">' + rows.map((r) => '<div><b>' + keyHtml(r[0]) + '</b><strong>' + esc(r[1]) + '</strong><span>' + keyHtml(r[2]) + '</span></div>').join('') + '</div>';
-  // a table of actions: what, key, mouse, gamepad
-  const K = (ids) => '<table class="sf-facts sf-help sf-keytab"><tr><th></th><th>KEY</th><th>MOUSE</th><th>GAMEPAD</th></tr>' + ids.map((id) => {
+  // a table of actions: what, key, mouse, gamepad; for whoever flies with fingers what they do, and the gamepad
+  const fingers = () => SF.keymap.fingers, up1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const KT = (ids) => '<table class="sf-facts sf-help sf-keytab"><tr><th></th><th>FINGERS</th><th>GAMEPAD</th></tr>' + ids.filter((id) => SF.keymap.touchLabel(id)).map((id) => '<tr><td>' + esc(SF.keymap.get(id).name) + '</td><td>' + esc(up1(SF.keymap.touchLabel(id))) + '</td><td>' + esc(SF.keymap.padLabel(id)) + '</td></tr>').join('') + '</table>';
+  const K = (ids) => (fingers() ? KT(ids) : '<table class="sf-facts sf-help sf-keytab"><tr><th></th><th>KEY</th><th>MOUSE</th><th>GAMEPAD</th></tr>' + ids.map((id) => {
     const M = SF.keymap, a = M.get(id); return '<tr><td>' + esc(a.name) + '</td><td>' + (a.keys.length || a.show ? kbd(M.labels(id)) : '') + '</td><td>' + esc(M.mouseLabel(id)) + '</td><td>' + esc(M.padLabel(id)) + '</td></tr>';
-  }).join('') + '</table>';
+  }).join('') + '</table>');
 
   // the links of the page ABOUT: this game and the release it stands on, then idlebg's own places (these five and no others)
   SF.LINKS = [
@@ -54,8 +56,35 @@
   ];
 
   const LINK = (l) => '<a href="' + esc(l.url) + '" target="_blank" rel="noopener" role="button" data-act="link:' + esc(l.url) + '"><b>' + esc(l.name) + '</b><span>' + esc(l.text) + '</span><i>' + esc(l.url.replace(/^https:\/\/(www\.)?|\/$/g, '')) + '</i></a>';
+  // the first page for a phone or a tablet (sf_touch.js)
+  const FINGERS = () => {
+    const drag = !!(SF.app && SF.app.opts && SF.app.opts.touch === 'drag');
+    return FIVE([drag ? ['A FINGER', 'AIM', 'Slide it over the picture. The aim goes with it, and the ship follows.'] : ['LEFT THUMB', 'STEER', 'Put it down anywhere on the left and push.'], ['FIRE', 'SHOOT', 'Keep your thumb on it. WEAPON takes the next weapon.'], ['LEVER', 'SPEED', 'It stays where you leave it. Right down it brakes.'],
+      ['ROUND MAP', 'MAP', 'A tap opens the big one: targets are red.'], ['THE EYE', 'COCKPIT', 'A tap: into the ship and out again.']]) + SF.touchSvg() +
+      P('Your left thumb steers, your right thumb has everything else. The stick has no fixed place: it is there wherever your thumb lands. A gamepad works too. The first button you press on it takes the ship, and the next touch gives it back to your fingers.') +
+      T([['THE STICK', 'Push it a little for a small correction, all the way for a hard turn. Hold it there and the ship goes on turning. Let go and it flies straight on.'],
+        ['DRAG TO AIM', 'The other way to steer: your finger slides the aim, as a mouse does. OPTIONS, page CONTROLS.'],
+        ['THE LEVER', 'Up is fast. At the very bottom it brakes for as long as your thumb stays there.'],
+        ['TARGET', 'A tap takes the next target near your nose. Keep your thumb on it and you look at your target.'],
+        ['ECM', 'Destroys every missile in the air. The button comes when a missile is on its way to you.'],
+        ['THE EYE', 'A tap changes between the cockpit and the view from behind. Keep your thumb on it and you look behind.'],
+        ['CRYSTALS', 'A tap on the four places at the lower edge opens the recipe book.'],
+        ['TWO BARS', 'The pause menu: orders to your wingmen, your ship, photo mode, options, and the way out.']]) +
+      H('THREE WAYS TO PLAY') +
+      T([['MODERN', 'Push the stick to a side and the ship turns there. It leans by itself, comes level when you let go, and climbs or dives as before.'],
+        ['CLASSIC', 'The stick leans the ship, and the lean turns it. Let go and it comes back calmly. Push the stick up as well while it leans to turn tighter, or hold it up for a loop.'],
+        ['ORIGINAL 1995', 'The stick of the 3DO game: quick, and the ship keeps leaning until you level it.']]) +
+      P('You change it on the page GAME of the options. FINGER STEERING and STEERING SOFTNESS are on the page CONTROLS, the five looks of the cockpit on the page COCKPIT.') +
+      H('GOOD TO KNOW') +
+      P('The ship flies where your thumb points: the stick up means nose up. A real aircraft has it the other way round, and so do keys and gamepad here. PITCH on the page CONTROLS turns it round.',
+        'A climb costs speed and a dive gives it back.',
+        'A light touch of a hill throws you back and costs shields. A hard one destroys the ship. Nothing steers for you.',
+        'The map has no edge: whoever flies out on one side comes in on the other.',
+        'Is the picture not smooth? QUALITY on the page GRAPHICS of the options: LOW is the lightest.') +
+      H('EVERYTHING FINGERS CAN DO IN FLIGHT') + KT(SF.keymap.actions.filter((a) => a.ctx === 'flight' || a.ctx === 'any').map((a) => a.id));
+  };
   SF.HELP_PAGES = [
-    { id: 'fly', name: 'HOW TO FLY', html: () =>
+    { id: 'fly', name: 'HOW TO FLY', html: () => (fingers() ? FINGERS() :
       FIVE([['MOUSE', 'AIM', 'Click the picture, then move the mouse. The ship follows your aim.'], ['LEFT BUTTON {fire}', 'FIRE', 'Hold it. The wheel takes the next weapon.'], ['{thrust}', 'FASTER', 'Hold it down. {brake} brakes.'],
         ['{map}', 'MAP', 'Targets are red, friends are blue and green.'], ['{camera}', 'COCKPIT', 'Into the ship and out again.']]) +
       P('Click the picture and fly with the mouse: you move the aim, and the ship follows it softly. Or fly with the keyboard or a gamepad. All of them work at the same time.') +
@@ -78,7 +107,7 @@
         'The map has no edge: whoever flies out on one side comes in on the other.',
         'Is the picture not smooth? {quality} steps through LOW, HIGH and ULTRA while you fly. The flight waits until the new picture is ready.') +
       H('ALL KEYS OF FLIGHT') + K(SF.keymap.actions.filter((a) => a.group === 'FLY' || a.group === 'VIEW').map((a) => a.id)) +
-      P('The page CONTROLS of the options changes them, and shows the pad of the 3DO.') },
+      P('The page CONTROLS of the options changes them, and shows the pad of the 3DO.')) },
     { id: 'weapons', name: 'WEAPONS', html: () =>
       K(['fire', 'laser', 'nextWeapon', 'ecm', 'cycleTarget', 'prevTarget']) +
       P('You start with the laser alone. Crystals and some buildings bring you missiles, mines and more.') +
@@ -114,7 +143,7 @@
         'CLASSIC and ORIGINAL have no frames of light. Come up behind her, line up with the bay and fly in slowly. The switch is HELP WITH DOCKING, page ADVANCED of the options.',
         'To leave the bay, press fire: {fire}.',
         'Do not shoot at her. If you keep doing it, she is no longer your friend.') +
-      H('WINGMEN') + P('In some missions friends fly with you. They fight by themselves. You can also give them orders with these keys, or on the page SQUADRON of the pause menu.') + K(SF.keymap.actions.filter((a) => a.group === 'WINGMEN').map((a) => a.id)) +
+      H('WINGMEN') + (fingers() ? P('In some missions friends fly with you. They fight by themselves. You can also give them orders: the page SQUADRON of the pause menu.') : P('In some missions friends fly with you. They fight by themselves. You can also give them orders with these keys, or on the page SQUADRON of the pause menu.') + K(SF.keymap.actions.filter((a) => a.group === 'WINGMEN').map((a) => a.id))) +
       H('FREE ROAM') + P('Any world and any map, on the ground or in space, without a task. Choose the world, the map, the hour of the day and the weather on the page FREE ROAM. Hangars send enemy fighters after you; the same page switches them off. God mode is on here from the start: nothing can hurt you until you switch it off.') },
     { id: 'battles', name: 'BATTLES', html: () =>
       P('Two fleets fight and you watch. The 3DO game did this when nobody touched it; here you can also fly along.') +
@@ -122,11 +151,11 @@
         ['JOIN', 'You fly on the friendly side. If you are shot down you start again.'], ['LAST SIDE STANDING', 'Nobody comes back. The side with the last ship wins.'],
         ['YOUR OWN', 'Any map and any fleets. Save it in this browser, or send it to a friend as a link.']]) +
       H('WHILE YOU WATCH') + K(SF.keymap.actions.filter((a) => a.ctx === 'battle').map((a) => a.id)) +
-      H('OBSERVER') + P('OBSERVER in the main menu goes straight into the endless battle, by turns on a planet and in space, with a camera that you fly yourself. The marks show who is where.') + K(SF.keymap.actions.filter((a) => a.ctx === 'observer').map((a) => a.id)) },
+      H('OBSERVER') + P('OBSERVER in the main menu goes straight into the endless battle, by turns on a planet and in space, with a camera that you fly yourself. The marks show who is where.' + (fingers() ? ' Your left thumb flies it, your right thumb turns it. AUTOMATIC gives it back to the ships.' : '')) + (fingers() ? '' : K(SF.keymap.actions.filter((a) => a.ctx === 'observer').map((a) => a.id))) },
     { id: 'hud', name: 'READING THE SCREEN', html: () =>
       P('Every cockpit look puts some of it in another place, but the signs and the colours are the same everywhere.') +
       T([['TOP', 'The compass. Under it stands what is left to do, and how far the next goal is. The letters in the small frame, like 4A, are the field of the map where it lies. Below that: warnings and messages.'],
-        ['MIDDLE', 'The cross is your nose: shots go there. The small ring is your mouse, and the nose follows it.'],
+        ['MIDDLE', 'The cross is your nose: shots go there. ' + (fingers() ? 'With DRAG TO AIM a small ring is the aim under your finger, and the nose follows it.' : 'The small ring is your mouse, and the nose follows it.')],
         ['FRAMES', 'White: the target you mean now, with its name, how far it is, and a bar for what it can still take. Yellow: your missiles have it.'],
         ['YELLOW CROSS', 'In MODERN: shoot there to hit an enemy that moves. Green: a shot would hit now.'],
         ['RED SIGNS', 'Enemies, and the targets of the mission. A full red sign over a fighter: he hunts you.'],
@@ -135,9 +164,9 @@
         ['INCOMING', 'A missile is on its way to you. The small arrow near the middle shows where it is, and how many cells away. It calls once when it is near. Two higher calls mean: it hits you within a second if you fly on like this. Turn hard to shake it off, or destroy it with {ecm}. A mine stops it too.'],
         ['BOTTOM', 'Speed, shields, your height over the ground, and the four places for crystals.'],
         ['SCANNER', 'The round map: you are in the middle, and up is ahead. The small signs over it count who is after you: yellow for missiles, red for fighters. {minimap} hides it.'],
-        ['WEAPON', 'On the right: what you fire now, with its level or its ammunition.']]) +
+        ['WEAPON', fingers() ? 'The button beside FIRE shows what you fire now, with its level or its ammunition.' : 'On the right: what you fire now, with its level or its ammunition.']]) +
       P('ORIGINAL 1995 keeps an older display.') +
-      H('THE TACTICAL MAP') + P('{map} opens it, and the game waits. Red: targets. Light blue: the mothership and her route. Buttons at the top left make it larger; then you can move it with the mouse.') },
+      H('THE TACTICAL MAP') + P('{map} opens it, and the game waits. Red: targets. Light blue: the mothership and her route. Buttons at the top left make it larger; then you can move it with ' + (fingers() ? 'a finger.' : 'the mouse.')) },
     { id: 'how', name: 'HOW IT WORKS', html: () =>
       P('This is a remake study: the rules are read from the original\'s source code and checked against it picture by picture. The texts below are for curious people and name the original\'s functions. The settings that leave the original are on the page ADVANCED of the options.') +
       HOW.map((h) => H(h[0].toUpperCase()) + '<p>' + keyHtml(h[1]) + '</p>').join('') },

@@ -129,6 +129,9 @@
 
   // ---- the sky formula, once in GLSL and once in JavaScript: keep the two alike --------------------------------
   SF.GLSL_SKY = /* glsl */`
+    #ifndef SF_TIER
+    #define SF_TIER 1
+    #endif
     #ifdef SF_FARLAND
     vec3 farLand(vec3 dir);      // the land beyond the last tile (SF.GLSL_FARLAND)
     #define SKY_OR_LAND farLand
@@ -176,7 +179,15 @@
       float m = abs(d) < 0.02 ? exp(-0.5 * (a + b)) : (exp(-a) - exp(-b)) / d;
       return 1.0 - exp(uSlab.w > 0.5 ? -slabDepth(cameraPosition.y, wp.y, dist) : -pow(dist * uHaze * mix(0.35, 1.0, m), 1.55));
     }
-    vec3 hazeColor(vec3 dir) { vec3 c; if (uSlab.w > 0.5) c = slabColor(dir); else c = airSky(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.6 + 0.018, dir.z))); return c; }
+    vec3 hazeOf(vec3 dir) { return airSky(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.6 + 0.018, dir.z))); }
+    #if SF_TIER < 2
+    // every surface asks for this colour, and on a weak card the formula cost it 0.7 ms a screen: LOW and HIGH look it up in a small picture of all sides (sf_air.js paints it when the look changes).
+    // Across: sine of half the angle between this side and the sun's, up: root of the height
+    uniform sampler2D uHazeTex;
+    vec3 hazeColor(vec3 dir) { vec3 c; if (uSlab.w > 0.5) c = slabColor(dir); else { float a = dot(dir.xz, uSun1Dir.xz) * inversesqrt(max(dot(dir.xz, dir.xz) * dot(uSun1Dir.xz, uSun1Dir.xz), 1e-9)); c = textureLod(uHazeTex, sqrt(clamp(vec2(0.5 - 0.5 * a, dir.y), 0.0, 1.0)) * vec2(127.0 / 128.0, 31.0 / 32.0) + vec2(0.5 / 128.0, 0.5 / 32.0), 0.0).rgb; } return c; }
+    #else
+    vec3 hazeColor(vec3 dir) { vec3 c; if (uSlab.w > 0.5) c = slabColor(dir); else c = hazeOf(dir); return c; }
+    #endif
     vec3 applyAtmosphereFog(vec3 color, vec3 wp) {
       if (uFogOn < 0.5) return color;
       vec3 to = wp - cameraPosition; float dist = length(to); vec3 dir = to / max(dist, 0.001);
@@ -188,12 +199,21 @@
   // strip lay under the horizon. In low flight there is nothing to see of it. (What the tiles fade into; the dome paints the rest.)
   SF.GLSL_FARLAND = /* glsl */`
     uniform vec3 uLandCol, uSeaCol;
+    #ifndef LANDPIC
+    #define LANDPIC 0
+    #endif
+    #if LANDPIC > 1 || (LANDPIC > 0 && SF_TIER < 2)      // the ground of LOW and HIGH (sf_lowland.js): how much sun and sky a place has stands in its own pictures, and some phones read 13 in a shader and no more
+      uniform sampler2D uLandC, uLandS;
+      #define SUNSKY(uv, y) vec2(textureLod(uLandS, uv, 0.0).r, textureLod(uLandC, uv, 1.0).a)
+    #else
+      vec2 SUNSKY(vec2 uv, float y) { vec4 l = textureLod(uLightTex, uv, 0.0); return vec2(smoothstep(-3.0, 1.0, y - l.r), l.b); }
+    #endif
     vec3 farLand(vec3 dir) {
       vec3 sky = skyBase(dir); if (dir.y > -0.010 || uSlab.w > 0.5 || uFogOn < 0.5) return sky;
       float d = cameraPosition.y / -dir.y; if (d > 7000.0 || d < 0.0) return sky; vec3 p = cameraPosition + dir * d, land = vec3(0.0); p.y = 0.0; vec2 fw = dir.xz * min(d * 0.0009 / -dir.y, 120.0); float sea = 0.0;
       for (int i = 0; i < 5; i++) {      // a pixel is long and thin out there
-        vec2 q = p.xz + fw * (float(i) - 2.0) * 0.4, uv = (vec2(-q.x, q.y) / 8.0 + 0.5) / 256.0; vec4 g = textureLod(uShoreTex, uv, 0.0), l = textureLod(uLightTex, uv, 0.0); float s = 1.0 - smoothstep(-0.9, 0.1, g.r), up = smoothstep(18.0, 90.0, g.r); sea += s * 0.2;
-        land += uLandCol * mix(vec3(0.92, 1.04, 0.86), vec3(1.30, 1.16, 1.02), up) * mix(0.42, 1.12, smoothstep(-3.0, 1.0, g.r - l.r)) * (0.55 + 0.45 * l.b) * (1.0 - s) * 0.2;
+        vec2 q = p.xz + fw * (float(i) - 2.0) * 0.4, uv = (vec2(-q.x, q.y) / 8.0 + 0.5) / 256.0; vec4 g = textureLod(uShoreTex, uv, 0.0); vec2 l = SUNSKY(uv, g.r); float s = 1.0 - smoothstep(-0.9, 0.1, g.r), up = smoothstep(18.0, 90.0, g.r); sea += s * 0.2;
+        land += uLandCol * mix(vec3(0.92, 1.04, 0.86), vec3(1.30, 1.16, 1.02), up) * mix(0.42, 1.12, l.x) * (0.55 + 0.45 * l.y) * (1.0 - s) * 0.2;
       }
       float F = pow(1.0 + dir.y, 5.0) * 0.72; vec3 c = land + mix(uSeaCol, skyBase(normalize(vec3(dir.x, 0.10 - dir.y, dir.z))), F) * sea;
       c = mix(c, hazeColor(dir) * 0.90, hazeAmount(p, d)); return mix(c, sky, max(smoothstep(2600.0, 6800.0, d), smoothstep(-0.028, -0.010, dir.y)));
@@ -300,9 +320,22 @@
       float s = 0.0, a = 0.5; mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
       for (int i = 0; i < 7; i++) { if (i >= oct) break; s += noise2(p) * a; p = r * p * 2.03 + 7.1; a *= 0.5; } return s;
     }`;
+  // (one text for the picture LOW and HIGH look up, CLOUD_FS, and for ULTRA's dome)
+  // ice crystals in the air: the 22 degree ring, red inside, two bright spots level with the sun, a pillar. rgb: light to add, a: how much darker it is inside the ring
+  const HALO = /* glsl */`
+    vec4 halo(vec3 dir, float a1) {
+      vec3 t = normalize(cross(vec3(0.0, 1.0, 0.0), uSun1Dir)), b = cross(uSun1Dir, t); vec2 sq = vec2(dot(dir, t), dot(dir, b));
+      float q22 = a1 - 0.384, ring = exp(-pow(q22 / (q22 < 0.0 ? 0.006 : 0.030), 2.0)), lev = abs(dir.y - uSun1Dir.y), dog = exp(-pow(lev / 0.022, 2.0)) * exp(-pow((q22 - 0.012) / (q22 < 0.012 ? 0.012 : 0.060), 2.0)) * step(0.02, a1);
+      vec3 hue = mix(vec3(1.0, 0.72, 0.50), vec3(0.80, 0.93, 1.10), smoothstep(-0.006, 0.028, q22)), hor = vec3(smoothstep(-0.02, 0.05, dir.y));
+      float pil = exp(-abs(sq.x) * 55.0) * exp(-abs(sq.y) * 5.0) * 0.22, par = exp(-pow(lev / 0.010, 2.0)) * 0.05;
+      return vec4((hue * (ring * 0.26 + dog * 0.95) + vec3(pil + par)) * hor, 0.10 * smoothstep(0.384, 0.340, a1) * smoothstep(0.02, 0.2, a1));
+    }`;
   SF.CLOUD_FS = /* glsl */`
-    varying vec2 vUv; uniform vec3 uCloudCol, uAmbUp; uniform float uCloudAmt; uniform vec4 uCloudVol, uBank; uniform sampler2D uBankTex;
+    varying vec2 vUv; uniform vec3 uCloudCol, uAmbUp; uniform float uCloudAmt; uniform vec4 uCloudVol, uBank, uDisc; uniform sampler2D uBankTex;
     ${SF.GLSL_HASH}
+    #if SF_TIER < 2
+    ${HALO}
+    #endif
     float deck(vec2 p) {                                           // long torn bands + a few puffs, wind along x
       vec2 w = vec2(fbm2(p * 0.55 + 3.0, 4), fbm2(p * 0.55 + 11.0, 4)) * 1.5;
       float bands = fbm2(vec2(p.x * 0.34, p.y * 1.35) + w, 7), puffs = fbm2(p * 1.15 + w * 1.4 + 23.0, 7), gate = fbm2(p * 0.16 + 5.0, 3);
@@ -322,6 +355,11 @@
       c = mix(skyBase(dir), c, smoothstep(0.0, 0.22, y));                                // low clouds sink into the haze
       float k = clamp(d * uCloudAmt + (uCloudAmt - 1.0) * 0.25, 0.0, 1.0) * fade * min(0.88, 0.88 * uCloudAmt); vec4 o = vec4(c * k, k);
       float up = asin(y) / uBank.y; if (uBank.x > 0.0 && up < 1.0) o += textureLod(uBankTex, vec2(vUv.x, up), 0.0) * (1.0 - o.a);      // the far banks stand behind all that (sf_air.js)
+    #if SF_TIER < 2
+      // LOW and HIGH look their whole upper sky up in here instead of reckoning it for every point of the screen (DOME_FS): nothing of it moves there but stars and northern lights. a: how much cloud hides what stands behind it
+      vec3 sky = skyBase(dir); if (uDisc.z > 0.0) { vec4 h = halo(dir, acos(clamp(dot(dir, uSun1Dir), -1.0, 1.0))) * uDisc.z; sky = (sky + h.rgb) * (1.0 - h.a); } if (uRainbow.y > 0.0) sky += rainbow(dir) * uSunCol * uRainbow.y;
+      o.rgb += sky * (1.0 - o.a);
+    #endif
       gl_FragColor = o;
     }`;
   // the sky and the land as surfaces mirror them (uSkyTex, layout: sf_light.js): the clouds' panorama over the sky, and eight balls
@@ -329,7 +367,13 @@
   SF.SKYTEX_FS = /* glsl */`
     varying vec2 vUv; uniform sampler2D uClouds, uCloudPan; uniform vec3 uLand;
     vec3 around(vec3 d, float lod) {
-      vec3 c = skyBase(vec3(d.x, max(d.y, 0.0), d.z)); if (d.y > 0.0) { vec4 k = textureLod(uClouds, vec2(atan(d.z, d.x) / 6.2831853 + 0.5, sqrt(d.y)), lod); c = c * (1.0 - k.a) + k.rgb; k = textureLod(uCloudPan, vec2(atan(d.z, d.x) / 6.2831853 + 0.5, sqrt(d.y)), 0.0); c = c * k.a + k.rgb; }
+      vec3 c = skyBase(vec3(d.x, max(d.y, 0.0), d.z)); if (d.y > 0.0) { vec4 k = textureLod(uClouds, vec2(atan(d.z, d.x) / 6.2831853 + 0.5, sqrt(d.y)), lod);
+      #if SF_TIER < 2
+        c = k.rgb;
+      #else
+        c = c * (1.0 - k.a) + k.rgb;
+      #endif
+        k = textureLod(uCloudPan, vec2(atan(d.z, d.x) / 6.2831853 + 0.5, sqrt(d.y)), 0.0); c = c * k.a + k.rgb; }
       return min(mix(c, uLand, smoothstep(0.01, -0.10, d.y)), vec3(12.0));
     }
     void main() {
@@ -343,22 +387,44 @@
       }
       gl_FragColor = vec4(s / max(w, 1e-3), 1.0);
     }`;
-  SF.DOME_FS = /* glsl */`
-    varying vec2 vNdc; uniform mat4 uInvViewProj; uniform sampler2D uClouds, uCloudPan; uniform highp sampler3D uNoise3; uniform float uMirror, uSunDisc, uSkyPx, uStars, uStarLow, uSun2On, uSunFace, uAurora; uniform vec3 uDisc1, uDisc2, uMoonCol; uniform vec4 uMoon, uDisc;
-    ${SF.GLSL_HASH}
-    // northern lights: curtains that hang in folds along a wavering line, green below, violet where they end; a look through eighteen heights
-    vec3 aurora(vec3 d) {
-      vec3 c = vec3(0.0); float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), t = uTime * 0.010; if (d.y < 0.015) return c;
-      for (int i = 0; i < 18; i++) {
-        float f = (float(i) + n) / 18.0; vec2 p = d.xz / (d.y + 0.10) * (1.0 + 0.85 * f); vec3 q = vec3(p.x * 0.050 + t * 0.30, p.y * 0.030, t * 0.22); float w = textureLod(uNoise3, q, 0.0).g, v = textureLod(uNoise3, q * 2.7 + 0.31, 0.0).g;
+  // northern lights: curtains that hang in folds along a wavering line, green below, violet where they end; a look through CURTAIN heights. n: noise 0..1
+  SF.GLSL_AURORA = /* glsl */`
+    #ifndef CURTAIN
+    #define CURTAIN 18
+    #endif
+    uniform highp sampler3D uNoise3;
+    vec3 aurora(vec3 d, float n) {
+      vec3 c = vec3(0.0); float t = uTime * 0.010; if (d.y < 0.015) return c;
+      for (int i = 0; i < CURTAIN; i++) {
+        float f = (float(i) + n) / float(CURTAIN); vec2 p = d.xz / (d.y + 0.10) * (1.0 + 0.85 * f); vec3 q = vec3(p.x * 0.050 + t * 0.30, p.y * 0.030, t * 0.22); float w = textureLod(uNoise3, q, 0.0).g, v = textureLod(uNoise3, q * 2.7 + 0.31, 0.0).g;
         float x = p.y * 0.42 + p.x * 0.10 + (w - 0.5) * 7.5 + (v - 0.5) * 2.2, l = abs(fract(x * 0.36) - 0.5) * 2.0 / 0.36, ray = textureLod(uNoise3, vec3(p.x * 0.42 + w, t * 1.4, 0.7), 0.0).g;
         c += mix(vec3(0.08, 1.00, 0.46), vec3(0.42, 0.20, 0.95), f * f) * exp(-l * l * 5.0) * exp(-f * 2.2) * (0.25 + 1.5 * smoothstep(0.32, 0.72, ray)) * smoothstep(0.30, 0.55, textureLod(uNoise3, vec3(p * 0.021, 0.2 + t * 0.1), 0.0).g);
       }
-      return c * smoothstep(0.015, 0.16, d.y) * 0.095;
-    }
+      return c * (smoothstep(0.015, 0.16, d.y) * 1.71 / float(CURTAIN));
+    }`;
+  SF.DOME_FS = /* glsl */`
+    varying vec2 vNdc; uniform mat4 uInvViewProj; uniform sampler2D uClouds, uCloudPan; uniform float uMirror, uSunDisc, uSkyPx, uStars, uStarLow, uSun2On, uSunFace, uAurora; uniform vec3 uDisc1, uDisc2, uMoonCol; uniform vec4 uMoon, uDisc;
+    ${SF.GLSL_HASH}
+    #if SF_TIER > 1
+    ${HALO}
+    #endif
+    #if SF_TIER > 1
+    ${SF.GLSL_AURORA}
+    #else
+    uniform sampler2D uAuroraTex;      // LOW and HIGH look them up in a small picture that sf_air.js renews strip by strip
+    #endif
+    // is this side nearer than r (radians) to that one? The dear parts (discs, rays, a planet) are reckoned only where they are
+    bool by(vec3 d, vec3 to, float r) { return 2.0 - 2.0 * dot(d, to) < r * r; }
     void main() {
       vec4 fw = uInvViewProj * vec4(vNdc, 1.0, 1.0);
-      vec3 dir = normalize(fw.xyz / fw.w - cameraPosition), col = SKY_OR_LAND(dir);
+      vec3 dir = normalize(fw.xyz / fw.w - cameraPosition), col = vec3(0.0); vec4 c = vec4(0.0); vec2 at = vec2(0.0); if (dir.y > 0.0) at = vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, sqrt(dir.y));
+      float glare = mix(0.36, 0.54, uStarLow); bool sun = by(dir, uSun1Dir, uDisc.x + glare), moon = uMoon.w > 0.0 && by(dir, uMoon.xyz, uMoon.w * 2.6 + 0.02), two = uSun2On > 0.0 && by(dir, uSun2Dir, 0.12);
+      // c: the clouds with what they let through; col: what stands behind them
+    #if SF_TIER < 2
+      if (dir.y > 0.0) { c = textureLod(uClouds, at, 0.0); if (sun || moon || two) { col = airSky(dir); c.rgb = max(c.rgb - col * (1.0 - c.a), 0.0); } } else col = SKY_OR_LAND(dir);      // (the whole sky is in that picture: CLOUD_FS)
+    #else
+      col = SKY_OR_LAND(dir); if (dir.y > 0.0) c = textureLod(uClouds, at, 0.0);
+    #endif
       float lowS = mix(0.10, -0.02, uStarLow);
       if (dir.y > lowS && uStars > 0.0) {                                                  // stars, high up only (Death: down to the horizon)
         vec2 sp = dir.xz / (dir.y + 0.55) * 150.0, si = floor(sp), sf = fract(sp) - 0.5; float sv = hash21(si);
@@ -368,12 +434,14 @@
           col += mix(vec3(0.75, 0.85, 1.1), vec3(1.15, 0.9, 0.75), fract(sv * 37.0)) * exp(-dot(sf - o, sf - o) * 130.0) * (0.10 + 1.6 * mag) * tw * smoothstep(lowS, mix(0.62, 0.12, uStarLow), dir.y) * min(uStars, 1.6);
         }
       }
-      if (uAurora > 0.0) col += aurora(dir) * uAurora;
-      float a1 = acos(clamp(dot(dir, uSun1Dir), -1.0, 1.0)), a2 = acos(clamp(dot(dir, uSun2Dir), -1.0, 1.0));
-      float R1 = uDisc.x; const float R2 = 0.013;
-      float disc2 = 1.0 - smoothstep(R2 - uSkyPx, R2 + uSkyPx, a2), disc1 = 1.0 - smoothstep(R1 - uSkyPx, R1 + uSkyPx, a1);
+    #if SF_TIER > 1
+      if (uAurora > 0.0) col += aurora(dir, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) * uAurora;
+    #else
+      if (uAurora > 0.0 && dir.y > 0.0) col += textureLod(uAuroraTex, at, 0.0).rgb * uAurora;
+    #endif
+      float hide = 0.0;      // how much of the sun's own disc is here: a cloud before it hides it less than the sky
       // a planet or moon in the sky (Death): lit from sun 1, a thin bright limb of air, a ring on the big one
-      if (uMoon.w > 0.0) {
+      if (moon) {
         float am = acos(clamp(dot(dir, uMoon.xyz), -1.0, 1.0)), dm = 1.0 - smoothstep(uMoon.w - uSkyPx * 1.5, uMoon.w + uSkyPx * 1.5, am);
         vec3 mt = normalize(cross(vec3(0.0, 1.0, 0.0), uMoon.xyz)), mb = cross(uMoon.xyz, mt); vec2 q = vec2(dot(dir - uMoon.xyz, mt), dot(dir - uMoon.xyz, mb)) / uMoon.w;
         vec3 sn = normalize(mt * q.x + mb * q.y - uMoon.xyz * sqrt(max(1.0 - dot(q, q), 0.0)));      // the side that looks at us
@@ -385,30 +453,26 @@
         float front = step(0.0, -(q.y * 0.96 - q.x * 0.28)), shad = 1.0 - 0.92 * smoothstep(1.02, 0.94, length(vec2(q.x, q.y) - vec2(dot(uSun1Dir, mt), dot(uSun1Dir, mb)) * -0.9)) * (1.0 - front);
         col = mix(col, uMoonCol * vec3(0.75, 0.95, 1.15) * 0.62 * shad, ring * 0.62 * (1.0 - dm * (1.0 - front)));
       }
-      if (uSun2On > 0.0) { col = mix(col, uDisc2, disc2 * 0.94 * uSunDisc); col += uDisc2 * exp(-max(a2 - R2, 0.0) * 60.0) * 0.10 * uSunDisc; }
-      vec3 t = normalize(cross(vec3(0.0, 1.0, 0.0), uSun1Dir)), b = cross(uSun1Dir, t); vec2 sq = vec2(dot(dir, t), dot(dir, b));
-      float an = atan(sq.y, sq.x), e = max(a1 - R1, 0.0);
-      float rays = pow(abs(cos(an * 4.0 + 0.4)), 60.0) * 0.9 + pow(abs(cos(an * 7.0 - 0.9)), 34.0) * 0.45 + pow(abs(sin(an * 12.0 + 2.0)), 16.0) * 0.16;
-      vec3 gl = max(uSkyG, uDisc1 * 0.035);
-      col += gl * (exp(-e * 26.0) * 0.95 * uDisc.w + rays * exp(-e * 17.0) * 1.05 * uDisc.y) * uSunDisc;
-      if (uDisc.z > 0.0 && dir.y > -0.02) {                                                // ice crystals: the 22 degree ring, red inside, two bright spots level with the sun, a pillar
-        float q22 = a1 - 0.384, ring = exp(-pow(q22 / (q22 < 0.0 ? 0.006 : 0.030), 2.0)), lev = abs(dir.y - uSun1Dir.y), dog = exp(-pow(lev / 0.022, 2.0)) * exp(-pow((q22 - 0.012) / (q22 < 0.012 ? 0.012 : 0.060), 2.0)) * step(0.02, a1);
-        vec3 hue = mix(vec3(1.0, 0.72, 0.50), vec3(0.80, 0.93, 1.10), smoothstep(-0.006, 0.028, q22)), hor = vec3(smoothstep(-0.02, 0.05, dir.y));
-        float pil = exp(-abs(sq.x) * 55.0) * exp(-abs(sq.y) * 5.0) * 0.22, par = exp(-pow(lev / 0.010, 2.0)) * 0.05;
-        col += (hue * (ring * 0.26 + dog * 0.95) + vec3(pil + par)) * hor * uDisc.z * uSunDisc; col *= 1.0 - 0.10 * uDisc.z * smoothstep(0.384, 0.340, a1) * smoothstep(0.02, 0.2, a1);
+      if (two) { const float R2 = 0.013; float a2 = acos(clamp(dot(dir, uSun2Dir), -1.0, 1.0)); col = mix(col, uDisc2, (1.0 - smoothstep(R2 - uSkyPx, R2 + uSkyPx, a2)) * 0.94 * uSunDisc); col += uDisc2 * exp(-max(a2 - R2, 0.0) * 60.0) * 0.10 * uSunDisc; }
+    #if SF_TIER > 1
+      if (uDisc.z > 0.0 && dir.y > -0.02) { vec4 h = halo(dir, acos(clamp(dot(dir, uSun1Dir), -1.0, 1.0))); col = (col + h.rgb * uDisc.z * uSunDisc) * (1.0 - h.a * uDisc.z); }
+    #endif
+      if (sun) {
+        float a1 = acos(clamp(dot(dir, uSun1Dir), -1.0, 1.0)), R1 = uDisc.x, disc1 = 1.0 - smoothstep(R1 - uSkyPx, R1 + uSkyPx, a1), e = max(a1 - R1, 0.0);
+        vec3 t = normalize(cross(vec3(0.0, 1.0, 0.0), uSun1Dir)), b = cross(uSun1Dir, t); vec2 sq = vec2(dot(dir, t), dot(dir, b)); float an = atan(sq.y, sq.x);
+        float rays = pow(abs(cos(an * 4.0 + 0.4)), 60.0) * 0.9 + pow(abs(cos(an * 7.0 - 0.9)), 34.0) * 0.45 + pow(abs(sin(an * 12.0 + 2.0)), 16.0) * 0.16;
+        col += max(uSkyG, uDisc1 * 0.035) * (exp(-e * 26.0) * 0.95 * uDisc.w + rays * exp(-e * 17.0) * 1.05 * uDisc.y) * uSunDisc * smoothstep(glare - 0.005, glare * 0.7, e);
+        vec3 face = uDisc1 * (1.0 - 0.28 * pow(min(a1 / R1, 1.0), 6.0));
+        if (uSunFace > 0.5 && disc1 > 0.0) {                                               // the full moon: dark seas, bright rays, a soft edge
+          vec2 q = sq / R1; float sea = smoothstep(0.42, 0.62, fbm2(q * 1.7 + 9.3, 5)), cr = fbm2(q * 7.0 + 2.0, 4), ray = pow(noise2(vec2(atan(q.y + 0.42, q.x + 0.12) * 5.0, 2.0)), 3.0) * exp(-length(q + vec2(0.12, 0.42)) * 1.8);
+          face = uDisc1 * (0.52 - 0.27 * sea + 0.16 * (cr - 0.5) + 0.45 * ray) * mix(1.0, 0.75, pow(min(a1 / R1, 1.0), 4.0));
+        }
+        col = mix(col, face, disc1 * uSunDisc); hide = disc1 * (1.0 - uSunFace);
       }
-      vec3 face = uDisc1 * (1.0 - 0.28 * pow(min(a1 / R1, 1.0), 6.0));
-      if (uSunFace > 0.5) {                                                                // the full moon: dark seas, bright rays, a soft edge
-        vec2 q = sq / R1; float sea = smoothstep(0.42, 0.62, fbm2(q * 1.7 + 9.3, 5)), cr = fbm2(q * 7.0 + 2.0, 4), ray = pow(noise2(vec2(atan(q.y + 0.42, q.x + 0.12) * 5.0, 2.0)), 3.0) * exp(-length(q + vec2(0.12, 0.42)) * 1.8);
-        face = uDisc1 * (0.52 - 0.27 * sea + 0.16 * (cr - 0.5) + 0.45 * ray) * mix(1.0, 0.75, pow(min(a1 / R1, 1.0), 4.0));
-      }
-      col = mix(col, face, disc1 * uSunDisc);
-      if (dir.y > 0.0) {
-        vec4 c = textureLod(uClouds, vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, sqrt(dir.y)), 0.0);
-        col = col * (1.0 - c.a * mix(1.0, 0.45, disc1 * (1.0 - uSunFace))) + c.rgb;
-        if (uMirror > 0.5) { c = textureLod(uCloudPan, vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, sqrt(dir.y)), 0.0); col = col * c.a + c.rgb; }      // the picture in the water has no clouds of its own
-      }
-      if (uRainbow.y > 0.0 && dir.y > -0.02) col += rainbow(dir) * uSunCol * uRainbow.y;      // (LOW: here; HIGH and ULTRA have it in the air, sf_post.js)
+      col = col * (1.0 - c.a * mix(1.0, 0.45, hide)) + c.rgb;
+    #if SF_TIER > 0
+      if (uMirror > 0.5 && dir.y > 0.0) { c = textureLod(uCloudPan, at, 0.0); col = col * c.a + c.rgb; }      // the picture in the water has no clouds of its own
+    #endif
       gl_FragColor = vec4(col, 1.0);
     }`;
 })(typeof window !== 'undefined' ? window : globalThis);

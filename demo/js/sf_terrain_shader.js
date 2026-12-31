@@ -1,4 +1,4 @@
-// sf_terrain_shader.js — terrain + water materials and the burn map (heat + scorch) for the original-map terrain.
+// sf_terrain_shader.js — terrain + water materials and the burn map (heat + scorch) for the original-map terrain. The ground's own shaders: sf_ground.js (HIGH, ULTRA), sf_lowland.js (LOW).
 // The burn map and the idea of mixing grass / rock / lava by slope and heat come from antigravity/src/shaders.js
 // (TERRAIN_FS / WATER_FS); the polish run rewrote the shading: GPU material layers (sf_matgen.js), world fields
 // (sf_fields.js: smooth shore, terrain shadow planes, sky visibility, lava glow), strata on carved walls, beaches,
@@ -35,7 +35,7 @@
     _write(c) {
       const i = c * 4;
       burn.data[i] = Math.round(burn.heat[c] * 255); burn.data[i + 1] = Math.round(burn.scorch[c] * 255);
-      burn.dirty = true;
+      burn.dirty = burn.marked = true;      // marked: something of this map is hot or charred (LOW asks for the picture only then)
     },
     // one 25 Hz tick: cool, char, upload
     tick() {
@@ -50,7 +50,7 @@
       if (burn.dirty && burn.tex) { burn.tex.needsUpdate = true; burn.dirty = false; }
     },
     reset() {
-      burn.heat.fill(0); burn.scorch.fill(0); burn.data.fill(0); burn.active.clear();
+      burn.heat.fill(0); burn.scorch.fill(0); burn.data.fill(0); burn.active.clear(); burn.marked = false;
       for (let i = 3; i < burn.data.length; i += 4) burn.data[i] = 255;
       if (burn.tex) burn.tex.needsUpdate = true;
     },
@@ -81,227 +81,11 @@
       vWorldPos = wp.xyz; vNormal = normal; vMask = aMask; vOrig = aOrig;
       gl_Position = projectionMatrix * viewMatrix * wp;
     }`;
-  // LOW: the ground as it was; HIGH and ULTRA draw SF.GROUND_FS (sf_ground.js)
-  const TERRAIN_FS = /* glsl */`
-    varying vec3 vWorldPos, vNormal, vMask;
-    varying float vOrig;
-    uniform vec2 uPatchC; uniform float uPatchR;
-    uniform highp sampler2DArray uMats;
-    uniform sampler2D uMacro, uBurn, uWaves;
-    uniform vec3 uGrassT, uSoilT, uRockT, uDeep, uShallow, uBed0, uBed1, uBed2, uBed3, uDry0, uDry1;
-    uniform float uLush, uMono, uRockAt, uGlint, uFarRough, uDeckLit; uniform vec3 uLushC, uDryC; uniform vec4 uBloom;
-    uniform vec3 uHot0, uHot1, uHot2, uNeon;      // per planet (look 3, second pass): the heat ramp of fresh digs, glowing pad markings
-    const float NL = ${(SF.matgen ? SF.matgen.LAYER.normals : 8).toFixed(1)};
-    struct Mat { vec3 c; float h; vec3 n; float r; float ao; };     // n = world-space offset added to the mesh normal
-    Mat flatMat(vec2 uv, float L) {
-      vec4 a = texture(uMats, vec3(uv, L)), b = texture(uMats, vec3(uv, L + NL)); vec2 n = b.xy * 2.0 - 1.0;
-      return Mat(toLin(a.rgb), a.a, vec3(n.x, 0.0, n.y), b.z, b.w);
-    }
-    Mat blendMat(Mat a, Mat b, float k) { return Mat(mix(a.c, b.c, k), mix(a.h, b.h, k), mix(a.n, b.n, k), mix(a.r, b.r, k), mix(a.ao, b.ao, k)); }
-    Mat triMat(vec3 p, vec3 N, float f, float L) {
-      vec3 w = pow(abs(N), vec3(5.0)); w /= w.x + w.y + w.z;
-      Mat m = Mat(vec3(0.0), 0.0, vec3(0.0), 0.0, 0.0);
-      if (w.x > 0.02) { vec3 u = vec3(p.zy * f, L); vec4 a = texture(uMats, u), b = texture(uMats, u + vec3(0.0, 0.0, NL)); vec2 n = b.xy * 2.0 - 1.0; m.c += toLin(a.rgb) * w.x; m.h += a.a * w.x; m.n += vec3(0.0, n.y, n.x) * w.x; m.r += b.z * w.x; m.ao += b.w * w.x; }
-      if (w.y > 0.02) { vec3 u = vec3(p.xz * f, L); vec4 a = texture(uMats, u), b = texture(uMats, u + vec3(0.0, 0.0, NL)); vec2 n = b.xy * 2.0 - 1.0; m.c += toLin(a.rgb) * w.y; m.h += a.a * w.y; m.n += vec3(n.x, 0.0, n.y) * w.y; m.r += b.z * w.y; m.ao += b.w * w.y; }
-      if (w.z > 0.02) { vec3 u = vec3(p.xy * f, L); vec4 a = texture(uMats, u), b = texture(uMats, u + vec3(0.0, 0.0, NL)); vec2 n = b.xy * 2.0 - 1.0; m.c += toLin(a.rgb) * w.z; m.h += a.a * w.z; m.n += vec3(n.x, n.y, 0.0) * w.z; m.r += b.z * w.z; m.ao += b.w * w.z; }
-      return m;
-    }
-    // rock layers: brown, tan, red and grey beds by height, bent a little by the macro noise
-    vec3 strata(float y, vec4 mac) {
-      float q = y + (mac.r - 0.5) * 22.0 + (mac.b - 0.5) * 9.0;
-      float a = texture(uMacro, vec2(0.37, q * 0.00115)).a, b = texture(uMacro, vec2(0.71, q * 0.0052)).a, c = texture(uMacro, vec2(0.13, q * 0.0019)).g;
-      vec3 k = mix(uBed0, uBed1, smoothstep(0.30, 0.68, a));                          // the planet's beds (PLANET_GROUND)
-      k = mix(k, uBed2, smoothstep(0.50, 0.66, c) * 0.85);
-      k = mix(k, uBed3, smoothstep(0.56, 0.72, texture(uMacro, vec2(0.53, q * 0.0014)).a) * 0.7);
-      return toLin(k) * (0.66 + 0.68 * smoothstep(0.30, 0.64, b));
-    }
-    void main() {
-      vec3 wp = vWorldPos, gN = normalize(vNormal), V = normalize(uCamPos - wp);
-      #ifndef PATCH
-        // the close-up patch draws this. The two overlap by a pixel and a half: with MSAA a pixel on the patch's edge
-        // whose centre lies inside was dropped here whole, the patch covered only part of it, and the sky showed through
-        // as a dashed line along the edge (look 3)
-        vec2 pq = abs(wp.xz - uPatchC); float pe = max(pq.x, pq.y); if (pe < uPatchR - min(fwidth(pe) * 1.5, 4.0)) discard;
-      #endif
-      float dist = length(uCamPos - wp);
-      vec2 wuv = cellUv(wp), cp = wuv * 256.0 - 0.5;
-      vec4 sh = texture(uShoreTex, wuv), li = texture(uLightTex, wuv), mac = texture(uMacro, wuv);
-      vec2 burn = texture(uBurn, wuv).rg; float heat = burn.r, scorch = burn.g;
-      float fine = texture(uMacro, rotI(wp.xz, 11.0, 6.0)).a, fine2 = texture(uMacro, rotI(wp.xz, 37.0, -23.0)).g;
-      float shoreY = shoreLine(sh, uMacro, wp.xz), slope = 1.0 - clamp(gN.y, 0.0, 1.0), near = 1.0 - smoothstep(60.0, 420.0, dist);
-
-      // ---- grass: two scales, dry / lush / wooded patches over the whole world
-      Mat m = flatMat(wp.xz * (92.0 * KU), 0.0);
-      vec3 g2 = toLin(texture(uMats, vec3(rotI(wp.xz, 21.0, 13.0), 0.0)).rgb), g3 = toLin(texture(uMats, vec3(rotI(wp.xz, 5.0, -4.0), 0.0)).rgb);
-      #if STYLE == 0
-        // the layer gives the pattern, the world's paint the colour, heather and flowers lie in drifts: as on HIGH (sf_ground.js)
-        vec3 mg = max(toLin(textureLod(uMats, vec3(0.5, 0.5, 0.0), 10.0).rgb), 0.004); m.c = mix(m.c, g2, mix(0.35, 0.75, 1.0 - near)) / mg * (0.72 + 0.28 * g3 / mg);
-        float dry = smoothstep(0.30, 0.68, mac.r + (fine - 0.5) * 0.30), wood = smoothstep(0.53, 0.66, mac.g + (fine2 - 0.5) * 0.16) * uLush, bloom = uBloom.a * (1.0 - wood) * smoothstep(0.54, 0.66, texture(uMacro, rotI(wp.xz, 26.0, -15.0)).r + (fine - 0.5) * 0.35);
-        m.c = mix(m.c, vec3(1.0), 0.30); m.c = mix(m.c, vec3(dot(m.c, vec3(0.33))), 0.35) * mix(uLushC, uDryC, dry) * (0.92 + 0.30 * clamp(li.a, -0.5, 0.5));
-        m.c = mix(m.c, uBloom.rgb * (0.30 + 4.0 * dot(m.c, vec3(0.30, 0.59, 0.11))), bloom * 0.62); m.c = mix(m.c, m.c * vec3(0.52, 0.56, 0.46), wood * 0.75);
-      #else
-      m.c = mix(m.c, g2, mix(0.35, 0.75, 1.0 - near)) * (0.62 + g3 * 3.4);
-      float dry = smoothstep(0.40, 0.68, mac.r + (fine - 0.5) * 0.22), wood = smoothstep(0.53, 0.66, mac.g + (fine2 - 0.5) * 0.16) * uLush;
-      m.c *= mix(uDry0, uDry1, dry);
-      m.c = mix(m.c, m.c * vec3(0.34, 0.50, 0.36), wood * 0.85);
-      m.c = mix(m.c, vec3(dot(m.c, vec3(0.30, 0.60, 0.10))), uMono) * uGrassT * (0.86 + 0.5 * clamp(li.a, -0.5, 0.5));
-      #endif
-
-      // ---- the planet's second ground (cell kind 5, Chemical's sludge): sand layer, edges cut like the pads
-      {
-        ivec2 i0 = ivec2(floor(cp)); vec2 f0 = cp - vec2(i0);
-        vec4 k4 = vec4(cellAt(i0).b, cellAt(i0 + ivec2(1, 0)).b, cellAt(i0 + ivec2(0, 1)).b, cellAt(i0 + ivec2(1, 1)).b);
-        vec4 am = 1.0 - step(0.5, abs(k4 * 40.0 - 5.0));
-        if (am.x + am.y + am.z + am.w > 0.0) {
-          vec2 sf2 = smoothstep(0.0, 1.0, f0); float alt = mix(mix(am.x, am.y, sf2.x), mix(am.z, am.w, sf2.x), sf2.y);
-          Mat al = flatMat(wp.xz * (64.0 * KU), 3.0); alt = smoothstep(0.30, 0.70, alt + (al.h - m.h) * 0.3 + (fine - 0.5) * 0.25);
-          m = blendMat(m, al, alt);
-        }
-      }
-
-      // ---- bare soil: worn patches, the fringe under cliffs
-      float soilW = smoothstep(0.605, 0.690, mac.b + (fine - 0.5) * 0.20 + slope * 0.55 - wood * 0.1);
-      Mat soil = flatMat(wp.xz * (118.0 * KU), 1.0); soil.c = mix(soil.c, m.c * 0.9, 0.30) * uSoilT * (0.7 + 0.7 * fine2);
-      float hb = smoothstep(0.0, 0.22, soilW * 1.25 + soil.h * 0.35 - m.h * 0.35 - 0.2); m = blendMat(m, soil, hb * 0.92);
-      #if STYLE == 1
-        m.c = mix(m.c, vec3(1.36, 1.42, 1.50) * dot(m.c, vec3(0.30, 0.59, 0.11)), 0.88 - 0.38 * hb);      // snow is white; the blue belongs to the ice and to the shade
-      #endif
-
-      // ---- cliffs
-      float depthDelta = max(0.0, vOrig - wp.y), dug = smoothstep(0.12, 0.85, depthDelta + (fine - 0.5) * 0.5);
-      float rockW = smoothstep(0.145, 0.30, slope - uRockAt + (fine - 0.5) * 0.14 + (mac.b - 0.5) * 0.10 + vMask.y * 0.035 + smoothstep(90.0, 190.0, wp.y) * 0.14);   // uRockAt: snow lies on steeper ground than grass
-      if (rockW > 0.0 || dug > 0.0) {
-        Mat rk = triMat(wp, gN, 44.0 * KU, 2.0);
-        if (dist < 260.0 && uDetail > 0.5) { Mat rd = triMat(wp, gN, 171.0 * KU, 2.0); float k = 1.0 - smoothstep(120.0, 260.0, dist); rk.n += rd.n * 0.8 * k; rk.c *= mix(1.0, 0.55 + rd.h * 0.9, k * 0.8); rk.ao *= mix(1.0, rd.ao, k); }
-        vec3 bed = strata(wp.y, mac) * uRockT;
-        float lum = dot(rk.c, vec3(0.30, 0.59, 0.11));
-        rk.c = mix(rk.c * uRockT * vec3(1.02, 0.94, 0.86), bed * (0.30 + lum * 2.9), mix(0.42, 0.90, dug));
-        #if STYLE == 1
-          { float lb = dot(bed, vec3(0.30, 0.59, 0.11)); rk.c = mix(vec3(0.026, 0.135, 0.230), vec3(0.62, 0.68, 0.75), smoothstep(0.15, 0.40, lb + (rk.h - 0.5) * 0.30)) * (0.40 + lum * 2.1); }      // old ice: dark blue beds between beds that hold the snow, as on HIGH
-        #endif
-        // moss and grass keep the ledges
-        float ledge = smoothstep(0.80, 0.93, gN.y + rk.n.y * 0.25 + (fine - 0.5) * 0.2) * (1.0 - dug) * uLush; rk.c = mix(rk.c, m.c, ledge * 0.7);
-        m = blendMat(m, rk, rockW * (1.0 - dug));
-        // ---- carved ground: soil and rubble on the floor, strata on the walls (never black basalt)
-        if (dug > 0.0) {
-          Mat fl = flatMat(wp.xz * (71.0 * KU), 1.0), rb = flatMat(rotI(wp.xz, 47.0, 22.0), 2.0);
-          fl.c *= uSoilT * vec3(1.12, 1.0, 0.9); rb.c = rb.c * mix(vec3(1.0), bed * 4.0, 0.6); fl = blendMat(fl, rb, smoothstep(0.50, 0.62, fine2 + rb.h * 0.25 - 0.1));
-          fl = blendMat(fl, rk, smoothstep(0.10, 0.24, slope + (fine - 0.5) * 0.12)); m = blendMat(m, fl, dug);
-        }
-      }
-      // scorched ring round fresh hits, ash in the hollows; keeps the soil readable
-      float ash = scorch * (0.45 + 0.75 * fine2); m.c = mix(m.c, m.c * vec3(0.30, 0.26, 0.25) + 0.002, clamp(ash, 0.0, 0.80) * mix(1.0, 0.38, dug));
-
-      // ---- beaches: coast tiles and everything just under the water line
-      float beach = (1.0 - smoothstep(0.05, 0.42, shoreY)) * (1.0 - smoothstep(0.6, 2.6, wp.y + (fine2 - 0.5) * 1.6));
-      float bed2 = smoothstep(WATER_Y + 0.10, WATER_Y - 0.5, shoreY), sandW = max(beach, bed2 * (1.0 - smoothstep(0.45, 0.55, sh.b)));
-      if (sandW > 0.0) {
-        Mat sd = flatMat(wp.xz * (230.0 * KU), 3.0); sd.c *= mix(vec3(1.0), uSoilT, 0.6) * (0.75 + 0.4 * mac.r); sd.c = mix(sd.c, soil.c * 0.9, smoothstep(0.55, 0.75, fine2) * 0.5);
-        m = blendMat(m, sd, smoothstep(0.1, 0.6, sandW + (sd.h - m.h) * 0.25));
-      }
-
-      // ---- pads, quays and roads (kind 3 cells; A of the cell texture: 1 = road along x, 2 = along y + offset)
-      float pad = smoothstep(0.46, 0.54, sh.b); vec3 lamps = vec3(0.0);
-      if (pad > 0.0) {
-        Mat pd = flatMat(wp.xz * (96.0 * KU), 4.0); ivec2 ci = ivec2(floor(cp + 0.5)); vec4 ce = cellAt(ci); float code = floor(ce.a * 255.0 + 0.5);
-        pd.c = mix(vec3(dot(pd.c, vec3(0.33))), pd.c, 0.8); pd.c = mix(pd.c, vec3(0.215, 0.21, 0.195), 0.25 + 0.45 * smoothstep(80.0, 600.0, dist)); pd.c *= 0.80 + 0.45 * mac.r; pd.c = mix(pd.c, pd.c * (0.75 + 0.5 * hash12(vec2((ci / 2) & 127))), 0.35);
-        vec3 paint = vec3(0.0); float pk = 0.0, aa = clamp(fwidth(cp.x) + fwidth(cp.y), 0.002, 0.5);
-        if (code > 0.5 && code < 250.0) {                                         // road: asphalt, dashed centre line, edge lines
-          bool alongX = code < 100.0; float w = floor(mod(code, 100.0) / 20.0), off = mod(mod(code, 100.0), 20.0) * 0.5 - 4.5;   // w cells wide, off = cell - centre
-          float lat = (alongX ? cp.y - float(ci.y) : cp.x - float(ci.x)) + off, lon = alongX ? cp.x : cp.y, hw = w * 0.5;
-          pd.c = mix(pd.c, vec3(0.052, 0.052, 0.056) * (0.6 + 0.9 * fine2) * (0.7 + pd.h * 0.5), smoothstep(hw - 0.12, hw - 0.18, abs(lat)));
-          float c1 = (1.0 - smoothstep(0.025, 0.025 + aa, abs(lat))) * step(fract(lon * 0.5), 0.55), e1 = 1.0 - smoothstep(0.018, 0.018 + aa, abs(abs(lat) - (hw - 0.28)));
-          paint = mix(vec3(0.55, 0.55, 0.50), vec3(0.62, 0.40, 0.06), step(e1, c1)); pk = max(c1, e1) * 0.75;
-        } else {                                                                  // open pad: landing circles, hatched boxes, taxi lines
-          vec2 bl = floor(cp / 8.0), f = cp - (bl + 0.5) * 8.0; float r = hash12(mod(bl, 32.0) + 3.0), d = length(f);
-          float line = 0.0;
-          if (r > 0.62) { line = 1.0 - smoothstep(0.035, 0.035 + aa, abs(d - 2.3)); line = max(line, (1.0 - smoothstep(0.03, 0.03 + aa, abs(abs(f.x) - 0.45))) * step(abs(f.y), 0.9)); line = max(line, (1.0 - smoothstep(0.03, 0.03 + aa, abs(f.y))) * step(abs(f.x), 0.45)); }
-          else if (r > 0.34) { vec2 q = abs(f); float b = max(q.x, q.y); line = 1.0 - smoothstep(0.03, 0.03 + aa, abs(b - 2.6)); line = max(line, step(b, 2.6) * step(2.2, b) * smoothstep(0.4, 0.5, abs(fract((f.x + f.y) * 1.6) - 0.5) * 2.0 - 0.1) * 0.7); }
-          else line = (1.0 - smoothstep(0.03, 0.03 + aa, abs(f.x))) * step(fract(cp.y), 0.6);
-          paint = r > 0.62 ? vec3(0.60, 0.40, 0.06) : vec3(0.50, 0.36, 0.08); pk = line * 0.6;
-        }
-        pk *= smoothstep(0.30, 0.55, fine2 + pd.h * 0.3) * smoothstep(0.96, 0.99, sh.b) * (1.0 - smoothstep(350.0, 900.0, dist));
-        pd.c = mix(pd.c, paint, pk);
-        float lip = smoothstep(0.56, 0.60, sh.b) * (1.0 - smoothstep(0.80, 0.86, sh.b)); pd.c *= 1.0 + lip * 0.55;   // kerb
-        float wall = smoothstep(-0.08, -0.22, wp.y); pd.c = mix(pd.c, pd.c * vec3(0.30, 0.36, 0.28), wall * 0.85);      // quay wall, weed at the water
-        // blasted pads: broken slabs over soil
-        float broken = smoothstep(0.30, 0.75, scorch + (fine2 - 0.5) * 0.5); pd = blendMat(pd, soil, broken * 0.75); pd.c *= 1.0 - 0.72 * clamp(ash * 1.2, 0.0, 1.0);
-        lamps = (paint.b < paint.r * 0.5 ? uNeon.zyx : uNeon) * (pk * pad * (1.0 - broken) * 3.2);      // uNeon: the markings are light strips (Darkworld, Plastic); amber lines take the mirrored colour
-        m = blendMat(m, pd, pad);
-      }
-
-      // close range: two finer octaves of the same stuff, so nothing near the ship is a magnified texture
-      if (dist < 70.0 && uDetail > 0.5) {
-        float L = max(rockW, dug * smoothstep(0.08, 0.2, slope)) > 0.4 ? 2.0 : pad > 0.5 ? 4.0 : sandW > 0.5 ? 3.0 : 1.0, q1 = 1.0 - smoothstep(34.0, 70.0, dist), q2 = 1.0 - smoothstep(9.0, 24.0, dist);
-        Mat d1 = triMat(wp.yzx, gN.yzx, 521.0 * KU, L), d2 = triMat(wp, gN, 1697.0 * KU, L); float l1 = dot(d1.c, vec3(0.33)) / 0.16, l2 = dot(d2.c, vec3(0.33)) / 0.16; if (L > 3.5) { l1 /= 1.5; l2 /= 1.5; } if (L > 2.5 && L < 3.5) { l1 /= 2.4; l2 /= 2.4; } if (L < 1.5) { l1 *= 1.9; l2 *= 1.9; }
-        m.c *= mix(1.0, clamp(0.22 + 0.80 * l1, 0.35, 1.9), q1 * 0.75) * mix(1.0, clamp(0.25 + 0.78 * l2, 0.4, 1.8), q2 * 0.7); m.n += (d1.n.zxy * q1 * 0.75 + d2.n * q2 * 0.6); m.ao *= mix(1.0, d1.ao, q1 * 0.8);
-      }
-
-      // wet sand and rock at the water line
-      float wet = smoothstep(WATER_Y + 0.34, WATER_Y - 0.02, shoreY) * (1.0 - pad) * (1.0 - smoothstep(0.02, 0.15, depthDelta));
-      m.c *= 1.0 - 0.52 * wet; m.r = mix(m.r, 0.22, wet * 0.8);
-
-      vec3 N = normalize(gN + m.n * mix(0.35, 1.0, near)); float ao = pow(max(li.b, 0.12), mix(0.80, 0.42, dug)) * mix(1.0, m.ao, 0.35 + 0.45 * near) * (1.0 + 0.25 * dug);   // carved walls keep some sky light
-
-      // ---- lava: the crust layer's cracks stay hot longest; cell-sized blocks of temperature suit the grid
-      vec3 emis = vec3(0.0);
-      // it glows at the height of what melted: one cell of a steep wall is two cells high, and its whole face would turn red
-      if (heat > 0.012) heat *= 1.0 - smoothstep(3.0, 14.0, wp.y - texture(uDynTex, cellUv(wp)).a);
-      if (heat > 0.012) {
-        Mat cr = triMat(wp + vec3(uTime * 0.05, 0.0, uTime * 0.035) * heat, gN, 58.0 * KU, 5.0);
-        if (dist < 240.0) { Mat c2 = triMat(wp, gN, 203.0 * KU, 5.0); float q = 1.0 - smoothstep(110.0, 240.0, dist); cr.h = mix(cr.h, clamp(cr.h * 0.66 + c2.h * 0.50, 0.0, 1.0), q); cr.n += c2.n * 0.7 * q; cr.c *= mix(1.0, 0.6 + c2.h * 0.7, q); }
-        vec3 bc = floor(wp * 0.62 + 0.37); float block = hash12(mod(bc.xz, 1270.0) + bc.y * 17.0);
-        float hot = heat * 0.90 + (block - 0.5) * 0.20 * smoothstep(0.02, 0.2, heat) - cr.h * (1.10 - 0.06 * heat);
-        float k = smoothstep(0.02, 0.16, heat); m.c = mix(m.c, cr.c * 0.75, k); N = normalize(mix(N, gN + cr.n, k)); m.r = mix(m.r, 0.8, k);
-        float t = clamp(hot * 1.75 + 0.10 * sin(uTime * 2.3 + wp.x * (90.0 * KW) + wp.z * (70.0 * KW)) * heat, 0.0, 1.0);
-        emis = mix(uHot0, uHot1, smoothstep(0.10, 0.55, t)); emis = mix(emis, uHot2, smoothstep(0.60, 1.05, t));      // Earth: red, orange, white-yellow
-        emis = emis * smoothstep(0.0, 0.20, t) + uHot0 * 0.13 * heat * k * max(1.25 - cr.h * 1.5, 0.0);
-      }
-
-      // deck lights (uDeckLit, Darkworld): a small lamp on some corners of the deck plates (368 plates across the
-      // world), cyan, amber or magenta, with a pool of light on the plate. Far away a lamp is wider than it is, and as
-      // much dimmer, so it fades instead of flickering. The four corners round a pixel also throw a wide, weak pool over their
-      // plates: that is what shows the machine's shapes in the shadow of the sun
-      if (uDeckLit > 0.0 && dist < 1000.0) {
-        float gw = (1.0 - pad) * (1.0 - max(rockW, dug)) * (1.0 - hb * 0.92);
-        if (gw > 0.05) {
-          vec2 lp = wp.xz * (368.0 * KU), lc = floor(lp + 0.5); float lr = hash12(mod(lc, 368.0) + 5.0), lk = uDeckLit * gw * (1.0 - smoothstep(450.0, 1000.0, dist));
-          for (int i = 0; i < 4; i++) {
-            vec2 pc = floor(lp) + vec2(i & 1, i >> 1), pd = pc - lp; float ph = hash12(mod(pc, 368.0) + 5.0), q = max(1.0 - dot(pd, pd), 0.0);
-            if (ph > 0.80) lamps += m.c * (ph > 0.965 ? vec3(1.3, 0.25, 0.9) : ph > 0.92 ? vec3(1.3, 0.8, 0.25) : vec3(0.25, 1.0, 1.35)) * (lk * q * q * (0.20 + 0.90 * max(dot(N, normalize(vec3(pd.x, 0.30, pd.y))), 0.0)));
-          }
-          if (lr > 0.80) {
-            float du = length(lp - lc) * (2048.0 / 368.0), rad = max(0.20, length(fwidth(wp.xz)) * 1.1);
-            vec3 lcol = lr > 0.965 ? vec3(1.3, 0.25, 0.9) : lr > 0.92 ? vec3(1.3, 0.8, 0.25) : vec3(0.25, 1.0, 1.35);
-            lamps += lcol * lk * ((1.0 - smoothstep(rad * 0.5, rad, du)) * 10.0 * min(1.0, pow(0.20 / rad, 1.5)) + m.c * exp(-du * du * 0.9) * 1.6);
-          }
-        }
-      }
-      // gloss seen from afar is spread by the bumps the eye no longer resolves: a wide sheen, not a lost pin-point (uFarRough)
-      float rr = clamp(m.r, 0.05, 1.0); rr = min(1.0, sqrt(rr * rr + uFarRough * (1.0 - near)));
-      vec3 col = shade(m.c, rr, 0.0, N, gN, V, wp, ao) + emis + lamps * (1.0 - smoothstep(0.02, 0.2, heat));
-      // snow and frost sparkle (uGlint, per planet): grains that catch the sun, each for a narrow range of eye directions
-      if (uGlint > 0.0 && dist < 150.0) {
-        vec2 gq = wp.xz * (18432.0 * KU) + 3.0 * wp.y, gi = mod(floor(gq), 18432.0); float gr = hash12(gi)     /* 9 grains a unit, the same in every wrap tile */, gd = length(fract(gq) - 0.5 - (vec2(hash12(gi + 17.0), hash12(gi + 41.0)) - 0.5) * 0.6);
-        float flash = pow(max(1.0 - abs(fract(gr * 13.0 + dot(V, vec3(3.1, 1.7, 2.3)) * 2.2) - 0.5) * 2.0, 0.0), 9.0);
-        col += uSunCol * (uGlint * 0.55 * flash * step(0.80, gr) * (1.0 - smoothstep(0.05, 0.16, gd)) * (1.0 - smoothstep(50.0, 150.0, dist)) * (1.0 - dug) * (1.0 - pad)
-          * smoothstep(-3.4, -0.75, wp.y - li.r) * max(dot(gN, uSun1Dir), 0.0) * (1.0 - smoothstep(0.02, 0.2, heat)));
-      }
-
-      // ---- under water: caustics, then absorption along the way down and up (red goes first)
-      float wd = min(mix(WATER_Y - wp.y, WATER_Y - sh.r, smoothstep(0.4, 2.0, WATER_Y - wp.y)), mix(WATER_Y - shoreY, 9.0, smoothstep(0.02, 0.4, sh.b)));
-      if (wd > 0.0) {
-        vec2 c1 = rotI(wp.xz, 150.0, 41.0) + uTime * 0.021, c2 = rotI(wp.xz, 121.0, -77.0) - uTime * 0.017;
-        float ca = min(texture(uWaves, c1).b, texture(uWaves, c2).b); col *= 0.72 + 1.9 * smoothstep(0.42, 0.95, ca) * exp(-wd * 0.55) * near;
-        float path = wd * (1.0 + 1.0 / max(V.y, 0.22)); vec3 T = exp(-path * vec3(0.52, 0.135, 0.105));
-        vec3 body = mix(uShallow, uDeep, 1.0 - exp(-wd * 0.24)) * (uWaterSky + uWaterSun); col = col * T + body * (1.0 - T);      // lit by the world's own sky and sun: dark at night
-      }
-      gl_FragColor = vec4(applyAtmosphereFog(col, wp), 1.0);
-    }`;
+  // the ground itself: SF.LOWLAND_FS on LOW (sf_lowland.js), SF.GROUND_FS on HIGH and ULTRA (sf_ground.js)
 
   // One material each for the whole session (a map change only updates the planet's colours): no shader recompiles
-  let terrainMat = null, waterMat = null, patchMat = null;
-  const PATCH = { uPatchC: { value: new THREE.Vector2() }, uPatchR: { value: 0 }, uNearC: { value: new THREE.Vector2() }, uNearK: { value: new THREE.Vector3(64, 2, 1) } }, PLANTS = SF.plantR = { value: 430 };      // uPlantR: how far away plants are drawn one by one
+  let terrainMat = null, waterMat = null, patchMat = null; const low = (a, b) => '\n#if SF_TIER < 2\n' + a + '\n#else\n' + b + '\n#endif\n'; let ringMats = null;
+  const PATCH = { uPatchC: { value: new THREE.Vector2() }, uPatchR: { value: 0 }, uRingC: { value: new THREE.Vector2() }, uRingK: { value: new THREE.Vector3(80, 32, 0) }, uNearC: { value: new THREE.Vector2() }, uNearK: { value: new THREE.Vector3(64, 2, 1) } }, PLANTS = SF.plantR = { value: 430 };      // uPlantR: how far away plants are drawn one by one
   function setLook(m, L) {
     const u = m.uniforms, set = (k, a) => { if (u[k]) u[k].value.fromArray(a); };
     set('uGrassT', L.grass); set('uSoilT', L.soil); set('uRockT', L.rock); set('uDeep', L.water); set('uShallow', L.shallow);
@@ -312,35 +96,44 @@
   }
   SF.terrainMaterial = function () {
     const T = SF.gfx.tex, L = SF.gfx.look || SF.PLANET_LOOK.EARTH, v = (a) => ({ value: new THREE.Vector3().fromArray(a) }), style = (SF.GEOLOGY[L.graphics] || SF.GEOLOGY.EARTH).style, G = SF.geology();
-    for (const m of [terrainMat, patchMat]) if (m && m.defines.STYLE !== style) { m.defines.STYLE = style; m.needsUpdate = true; }
+    for (const m of [terrainMat, patchMat, ...(ringMats || [])]) if (m && m.defines.STYLE !== style) { m.defines.STYLE = style; m.needsUpdate = true; }
     if (terrainMat) return setLook(terrainMat, L);
-    return terrainMat = new THREE.ShaderMaterial({ defines: { STYLE: style },
+    return terrainMat = new THREE.ShaderMaterial({ defines: { STYLE: style, LANDPIC: 1 },
       uniforms: SF.gfx.sharedUniforms({
         uMats: { value: T.mats }, uMacro: { value: T.macro }, uWaves: { value: T.waves }, uGeoA: G.uA, uGeoB: G.uB, uBeds: { value: G.beds }, uPond: SF.sea().uPond, uPondK: SF.sea().pondK, ...G.paint, uPlantR: PLANTS,
         uBurn: { value: burn.tex }, uCellTex: { value: SF.gfx.fields.cellTex }, ...PATCH,
         uGrassT: v(L.grass), uSoilT: v(L.soil), uRockT: v(L.rock), uDeep: v(L.water), uShallow: v(L.shallow), uLush: { value: L.lush }, uMono: { value: L.mono }, uRockAt: { value: L.rockAt || 0 }, uGlint: { value: L.glint || 0 },
         uFarRough: { value: L.farRough || 0 }, uDeckLit: { value: L.deckLit || 0 }, uHot0: v(L.hot0), uHot1: v(L.hot1), uHot2: v(L.hot2), uNeon: v(L.neon),
-        uBed0: v(L.bed0), uBed1: v(L.bed1), uBed2: v(L.bed2), uBed3: v(L.bed3), uDry0: v(L.dry0), uDry1: v(L.dry1),
+        uBed0: v(L.bed0), uBed1: v(L.bed1), uBed2: v(L.bed2), uBed3: v(L.bed3), uDry0: v(L.dry0), uDry1: v(L.dry1), ...SF.lowland().U,
       }),
-      vertexShader: TERRAIN_VS,
-      fragmentShader: SF.gfx.GLSL_COMMON + SF.GLSL_CELL + GLSL_K + '\n#if SF_TIER == 0\n' + TERRAIN_FS + '\n#else\n' + SF.GROUND_FS + '\n#endif\n',
+      vertexShader: low(SF.GLSL_SKY + SF.LOW_TILE_VS, TERRAIN_VS),
+      fragmentShader: SF.gfx.GLSL_COMMON + SF.GLSL_CELL + GLSL_K + low(SF.LOWLAND_FS, SF.GROUND_FS),
     });
   };
 
-  // the near mesh (sf_ground.js): one for the session, shares the ground's uniforms. setStep: 0 = none (LOW)
+  // the land round the camera: one for the session, shares the ground's uniforms. LOW: the rings of sf_lowland.js alone. HIGH: the near mesh of sf_ground.js in the middle, the rings round it. ULTRA: the near
+  // mesh, and the whole map as sf_terrain.js has it (its tiles rest on LOW and HIGH)
   class TerrainPatch {
     constructor(scene) {
-      const base = SF.terrainMaterial(); patchMat = patchMat || new THREE.ShaderMaterial({ uniforms: base.uniforms, defines: { PATCH: 1, STYLE: base.defines.STYLE }, vertexShader: SF.GLSL_CELL + SF.NEAR_VS, fragmentShader: base.fragmentShader });
-      this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), patchMat); this.mesh.frustumCulled = false; this.mesh.name = 'patch'; scene.add(this.mesh); SF.gfx.patchR = PATCH.uPatchR; SF.gfx.noReflect.push(this.mesh); this.on = true; this.step = -1; this.setStep(1);
+      const base = SF.terrainMaterial(), u = base.uniforms, style = base.defines.STYLE, add = (m, name) => { m.frustumCulled = false; m.name = name; scene.add(m); return m; };
+      patchMat = patchMat || new THREE.ShaderMaterial({ uniforms: u, defines: { PATCH: 1, STYLE: style }, vertexShader: SF.GLSL_CELL + SF.NEAR_VS, fragmentShader: SF.gfx.GLSL_COMMON + SF.GLSL_CELL + GLSL_K + SF.GROUND_FS });
+      const ring = (o) => new THREE.ShaderMaterial({ uniforms: u, defines: Object.assign({ STYLE: style, LANDPIC: 2 }, o), vertexShader: SF.GLSL_CELL + SF.GLSL_SKY + SF.LOW_VS, fragmentShader: SF.gfx.GLSL_COMMON + SF.GLSL_CELL + GLSL_K + SF.LOWLAND_FS }); ringMats = ringMats || [ring({ HOLE: 1 }), ring({}), new THREE.ShaderMaterial({ uniforms: u, defines: { STYLE: style, HAZED: 1, LANDPIC: 2 }, vertexShader: SF.GLSL_CELL + SF.GLSL_SKY + SF.GLSL_HAZEFOR + SF.NEAR_VS, fragmentShader: SF.gfx.GLSL_COMMON + SF.GLSL_CELL + GLSL_K + SF.LOWLAND_FS })];
+      const R = SF.lowRings(), g = new THREE.BufferGeometry(), n = SF.lowRingsHole(200); g.setAttribute('aGrid', new THREE.BufferAttribute(R.pos, 3)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(R.pos.length), 3)); g.setIndex(new THREE.BufferAttribute(R.idx, 1)); g.addGroup(0, n, 0); g.addGroup(n, R.idx.length - n, 1); PATCH.uRingK.value.set(R.half, R.top, 0);
+      this.rings = add(new THREE.Mesh(g, ringMats.slice(0, 2)), 'rings'); this.mesh = add(new THREE.Mesh(new THREE.BufferGeometry(), patchMat), 'patch'); this.rings.visible = this.mesh.visible = false; SF.gfx.patchR = PATCH.uPatchR; SF.gfx.noReflect.push(this.mesh); this.on = true; this.step = -1; this.setStep(1);
     }
+    // the near mesh of a quality (0: LOW has none)
     setStep(q) {
-      const step = !q ? 0 : SF.gfx.quality.ground > 1 ? 0.25 : 1; if (this.step === step) return; this.step = step; if (!step) { this.mesh.visible = false; PATCH.uPatchR.value = 0; return; }
+      const step = !q ? 0 : SF.gfx.quality.ground > 1 ? 0.25 : 1; if (this.step === step) return; this.step = step; this.known = false; if (!step) { this.mesh.visible = false; PATCH.uPatchR.value = 0; return; }
       const N = step < 1 ? SF.nearGrid(0.25, 5, 512) : SF.nearGrid(1, 2, 128), g = new THREE.BufferGeometry(); this.R = N.R; PATCH.uNearK.value.set(N.half, N.top, step < 1 ? 0.5 : 1);
       g.setAttribute('aGrid', new THREE.BufferAttribute(N.pos, 3)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N.pos.length), 3)); g.setIndex(new THREE.BufferAttribute(N.idx, 1)); this.mesh.geometry.dispose(); this.mesh.geometry = g;
+      // HIGH: every pixel reckoned in the inner ring only, 64 units each way; the outer one looks its ground up
+      const inner = N.half * N.half * 4 * 6; if (step === 1) { g.addGroup(0, inner, 0); g.addGroup(inner, N.idx.length - inner, 1); this.mesh.material = [patchMat, ringMats[2]]; } else this.mesh.material = patchMat;
     }
-    update(cam, show) {
-      const on = !!this.step && show && cam.y < 260; this.mesh.visible = on; PATCH.uPatchR.value = on ? this.R : 0; PATCH.uNearC.value.set(cam.x, cam.z);
-      if (on) PATCH.uPatchC.value.set(Math.round(cam.x / 8) * 8, Math.round(cam.z / 8) * 8);
+    // tiles: the whole map as sf_terrain.js draws it (the view from above, ULTRA, and where a card does not take the rings); null where there is no land at all
+    update(cam, show, tiles) {
+      const rings = SF.gfx.quality.ground < 2; if (rings && this.rings.visible && !this.known) { this.known = true; if (SF.gfx.refused(ringMats[1])) { this.plain = true; if (tiles) for (const m of tiles.children) m.material = SF.Terrain.flat; } }      // (a card that does not take this ground gets the map in its plain colours)
+      const near = !!this.step && show && cam.y < 260, far = show && rings && !this.plain; this.mesh.visible = near; this.rings.visible = far; if (tiles) tiles.visible = !far; PATCH.uPatchR.value = near ? this.R : 0; PATCH.uNearC.value.set(cam.x, cam.z);
+      if (near) PATCH.uPatchC.value.set(Math.round(cam.x / 8) * 8, Math.round(cam.z / 8) * 8); if (far) PATCH.uRingC.value.set(Math.round(cam.x / 64) * 64, Math.round(cam.z / 64) * 64);
     }
   }
   SF.TerrainPatch = TerrainPatch;

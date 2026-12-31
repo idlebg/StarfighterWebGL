@@ -22,7 +22,7 @@
   // cliff, bench: thickness of hard and soft beds, least and most; stone: colours of the hard beds, of the soft ones (sRGB); turf: what grows, in hollows,
   // on crowns, in the woods
   const EARTH = { style: 0, gully: [3.1, 36, 0.70, 0.47], fade: [0.10, 0.55], rock: [0.62, 0.98], block: 0.75, ledge: 1, hum: 0.34, scree: 1, wood: 1, cliff: [0.9, 3.4], bench: [2.0, 7.5],
-    stone: [[[0.56, 0.47, 0.37], [0.52, 0.41, 0.31], [0.58, 0.48, 0.36]], [[0.47, 0.34, 0.26], [0.51, 0.39, 0.30], [0.42, 0.36, 0.31], [0.45, 0.31, 0.24]]], turf: [[0.285, 0.350, 0.145], [0.475, 0.435, 0.245], [0.150, 0.195, 0.085]], bloom: [0.52, 0.45, 0.24, 0.26] };      // bloom: what flowers in patches, how much
+    stone: [[[0.56, 0.47, 0.37], [0.52, 0.41, 0.31], [0.58, 0.48, 0.36]], [[0.47, 0.34, 0.26], [0.51, 0.39, 0.30], [0.42, 0.36, 0.31], [0.45, 0.31, 0.24]]], turf: [[0.270, 0.345, 0.150], [0.425, 0.425, 0.265], [0.150, 0.195, 0.085]], bloom: [0.52, 0.45, 0.24, 0.26] };      // bloom: what flowers in patches, how much
   const WORLDS = SF.GEOLOGY = {
     EARTH, EARTH2: EARTH,
     WARRIOR: { style: 0, gully: [2.6, 28, 0.40, 0.48], fade: [0.10, 0.60], rock: [0.74, 1.15], block: 1.15, ledge: 0.45, hum: 0.42, scree: 0.7, wood: 0.9, cliff: [1.2, 3.4], bench: [3, 9],
@@ -111,7 +111,7 @@
       #endif
       #if STYLE == 0 || STYLE == 2
         // beds: the hard ones stand as small cliffs, the soft ones are washed back to benches, more here, less there
-        float b = L.x + R * 0.7 + BEDWARP(mac), some = smoothstep(0.36, 0.60, fbm(uv, 40, 4, 941)), k0 = smoothstep(0.30, 0.95, sl) * here; vec4 bd = bedAt(b + (fbm(uv, 210, 4, 943) - 0.5) * 3.4);
+        float b = L.x + R * 0.7 + BEDWARP(mac), some = smoothstep(0.36, 0.60, fbm(uv, 40, 4, 941)) * mix(0.30, 1.0, smoothstep(0.40, 0.60, fbm(uv, 140, 3, 947))), k0 = smoothstep(0.30, 0.95, sl) * here; vec4 bd = bedAt(b + (fbm(uv, 210, 4, 943) - 0.5) * 3.4);
         float led = uLedge * k0 * mix(0.12, 1.0, some) * mix(1.0, 0.7, cut); R += led * bd.a; top += led * 1.3;
         // blocks and joints where it is steep, and in what was dug
         float st = length(g + dR), crag = smoothstep(uRock.x * 0.85, uRock.y, st + (mac.a - 0.5) * 0.5) * here; crag = max(crag, cut * 0.8);
@@ -251,7 +251,15 @@
     _piece(M, x, y, w, h) {
       const r = this.renderer, U = this.U, m = this.margin, s = this.tile + 2 * m, N = this.res, S = this.scratch; this.quad.material = M.relief; U.uUnit.value = this.unit;
       U.uRect.value.set((x - m) / N, (y - m) / N, (w + 2 * m) / N, (h + 2 * m) / N); U.uT.value = null; S.viewport.set(0, 0, w + 2 * m, h + 2 * m); S.scissor.set(0, 0, s, s); r.setRenderTarget(S); r.render(this.scene, this.cam);
-      this.quad.material = M.finish; U.uT.value = S.texture; U.uRect.value.set(x / N, y / N, 1 / N, 1 / N); U.uPiece.value.set(x, y, m, this.unit); const T = this.rt; T.viewport.set(x, y, w, h); T.scissor.set(x, y, w, h); T.scissorTest = true; r.setRenderTarget(T); r.render(this.scene, this.cam);
+      this.quad.material = M.finish; U.uT.value = S.texture; U.uRect.value.set(x / N, y / N, 1 / N, 1 / N); U.uPiece.value.set(x, y, m, this.unit); const T = this.rt; T.viewport.set(x, y, w, h); T.scissor.set(x, y, w, h); T.scissorTest = true; r.setRenderTarget(T); r.render(this.scene, this.cam); r.getContext().flush();
+    }
+    // the same relief in loose pieces, at a resolution of one's own and into a target of one's own: LOW bakes its whole ground from it and keeps nothing (sf_lowland.js). T: a target of two
+    // pictures like this.rt, N: texels round the world; x, y, w, h: the piece, in T it lies g texels from the edge
+    loose(T, N, g, x, y, w, h) {
+      const r = this.renderer, U = this.U, u = 2048 / N, m = g + Math.ceil(24 / u), M = this.mat(this.W.style, 4), d = SF.gfx.U.uSun1Dir.value, l = Math.hypot(d.x, d.z) || 1, big = T.width + 2 * (m - g), o = [U.uSunUv.value.clone(), U.uDiv.value];
+      if (!this.tray || this.tray.width < big) { if (this.tray) this.tray.dispose(); this.tray = new THREE.WebGLRenderTarget(big, big, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); } const S = this.tray;
+      U.uSunUv.value.set(-d.x / l, d.z / l, d.y / l); U.uDiv.value = 20; this.quad.material = M.relief; U.uUnit.value = u; U.uRect.value.set((x - m) / N, (y - m) / N, (w + 2 * m) / N, (h + 2 * m) / N); U.uT.value = null; S.viewport.set(0, 0, w + 2 * m, h + 2 * m); r.setRenderTarget(S); r.render(this.scene, this.cam);
+      this.quad.material = M.finish; U.uT.value = S.texture; U.uRect.value.set((x - g) / N, (y - g) / N, 1 / N, 1 / N); U.uPiece.value.set(0, 0, m - g, u); T.viewport.set(0, 0, w + 2 * g, h + 2 * g); r.setRenderTarget(T); r.render(this.scene, this.cam); U.uSunUv.value.copy(o[0]); U.uDiv.value = o[1];
     }
     // once a frame, after the fields: bake what changed. Whole worlds at once (behind the loading screen), holes in the ground in small pieces
     update() {

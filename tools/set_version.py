@@ -10,8 +10,8 @@ SF.NEWS.id in demo/js/sf_menu_news.js (the card WHAT IS NEW comes once for every
 entry in the changelog; a new number gets a new entry with a line TO DO in it, and nothing is built while that line stands.
 tests/version_test.js checks the same four places. The build stamp (day and commit) is put in by the build, not here.
 
-Numbers: 1.0.0-rc.1, 1.0.0-rc.2 ... mend faults on the way to 1.0.0; after that the last number is for repairs, the middle
-one for new things.
+Numbers: 1.0.0-rc.1, 1.0.0-rc.2 ... are steps on the way to 1.0.0: each mends faults and brings what was made since the one
+before; after 1.0.0 the last number is for repairs, the middle one for new things.
 
 made with \u2764 by idlebg.com
 """

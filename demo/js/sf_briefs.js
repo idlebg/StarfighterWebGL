@@ -334,7 +334,8 @@
   const LOAD = [
     ['', 'Fly through crystals. The right ones in a row make your ship stronger: {recipes} shows them.'],
     ['scanner', '{map} opens the map: targets are red, friends are blue and green.'],
-    ['', 'Every key can be changed: OPTIONS, page CONTROLS.'],
+    ['keys', 'Every key can be changed: OPTIONS, page CONTROLS.'],
+    ['fingers', 'A stick under your thumb, or a finger that slides the aim: OPTIONS, page CONTROLS.'],
     ['', 'Fly on in one direction and you come back on the other side of the map.'],
     ['', 'Your shields come back by themselves. Get out of the fight and give them time.'],
     ['', 'A missile needs a target. {cycleTarget} goes from one to the next.'],
@@ -359,15 +360,16 @@
   // m: the mission, or null in free roam; map: its name; set: the picture set of the map ('SPACE': no ground)
   SF.loadTips = function (m, map, set) {
     const kept = m ? m.ships.filter((s) => !SF.missionShipKept || SF.missionShipKept(m, s)) : [], space = m ? String(m.planet).toUpperCase() === 'SPACE' : set === 'SPACE', on = (o, k) => !!(SF[o] && SF[o][k]);
-    const is = { ground: !space, space, scanner: !(m && m.scannerBust), mother: !m || kept.some((s) => s.type === 33 && s.side === 1), wing: kept.some((s) => s.type >> 4 === 1 && s.side === 1), orders: on('wingOptions', 'ownOrders'), help: !!m && on('aidOptions', 'failHelp'), level: on('spaceOptions', 'spaceLevel'), station: kept.some((s) => s.type === 34 && s.side === 0), guns: !!SF.SPACE_MAPS_WITH_GUNS[m ? m.map : map] };
+    const is = { ground: !space, space, scanner: !(m && m.scannerBust), mother: !m || kept.some((s) => s.type === 33 && s.side === 1), wing: kept.some((s) => s.type >> 4 === 1 && s.side === 1), orders: on('wingOptions', 'ownOrders'), help: !!m && on('aidOptions', 'failHelp'), level: on('spaceOptions', 'spaceLevel'), fingers: !!(SF.keymap && SF.keymap.fingers), keys: !(SF.keymap && SF.keymap.fingers), station: kept.some((s) => s.type === 34 && s.side === 0), guns: !!SF.SPACE_MAPS_WITH_GUNS[m ? m.map : map] };
     return LOAD.filter((t) => !t[0] || t[0].split(' ').every((k) => is[k])).map((t) => t[1]);
   };
   // one of them, never the same twice in a row; every third time what the briefing says about this mission: TRY AGAIN does not go through the briefing
   // A pilot who has never held the thrust reads how to steer
+  const THUMBS = 'Left thumb: steer  \u00b7  FIRE: shoot  \u00b7  lever: speed  \u00b7  the two bars: menu';
   const NEW = '{pitchDown} nose down  \u00b7  {pitchUp} nose up  \u00b7  {rollLeft} {rollRight} turn  \u00b7  {thrust} faster  \u00b7  {fire} shoots  \u00b7  the mouse steers too';
   let last = '';
   SF.loadTip = function (m, map, set) {
-    const h = SF.app && SF.app.hints; if (h && h.seen && h.seen.thrust !== true && last !== NEW) return (last = NEW);
+    const h = SF.app && SF.app.hints; const first = SF.keymap && SF.keymap.fingers ? THUMBS : NEW; if (h && h.seen && h.seen.thrust !== true && last !== first) return (last = first);
     const own = m ? SF.briefTips(m.id, !!(SF.wingOptions && SF.wingOptions.ownOrders)) : [], all = (own.length && Math.random() < 1 / 3 ? own : SF.loadTips(m, map, set)).filter((t) => t !== last);
     return (last = all[(Math.random() * all.length) | 0] || '');
   };

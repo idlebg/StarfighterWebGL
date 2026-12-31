@@ -11,7 +11,7 @@
       this.flora = new SF.Flora(scene); this.flora.tint = this.tint; this.grass = null; this.meshes = [this.flora.group, this.flora.casters];
     }
     // the world is built: what grows here
-    setWorld(world, look) { if (!this.grass) { this.grass = new SF.Grass(this.scene, this.flora.U); this.meshes.push(this.grass.group); } this.flora.setWorld(world, look); this.grass.setWorld(world, look); }
+    setWorld(world, look) { if (!this.grass) { this.grass = new SF.Grass(this.scene, this.flora.U, this.flora); this.meshes.push(this.grass.group); } this.flora.setWorld(world, look); this.grass.setWorld(world, look); }
     setLook(L) { const st = L.stone || [1, 1, 1]; this.tint.uSoilT.value.fromArray(L.soil); this.tint.uRockT.value.fromArray(L.rock).multiply(new THREE.Vector3().fromArray(st)); const w = SF.app && SF.app.world; if (w && w.height) this.setWorld(w, L); }   // per planet: lush 0 = no plants, stone tints the rocks
     update(show) { this.show = show; }
   }

@@ -8,7 +8,7 @@ Six planets, space, sixty missions, one small ship. This guide takes you from th
 
 There is nothing to install. The same game stands at [a second address](https://idlebg.github.io/StarfighterWebGL/). [StarfighterWebGL.html](../StarfighterWebGL.html) is the whole game in one file: press *Download raw file* on that page, then open the file with a double click. It works without the internet.
 
-You need a computer with a keyboard and a mouse. Phones and tablets are not supported.
+It flies with a mouse and keys, with a gamepad, and on a phone or a tablet with your fingers: [Phones and tablets](09-phones-and-tablets.md).
 
 ## The pages
 
@@ -22,6 +22,7 @@ You need a computer with a keyboard and a mouse. Phones and tablets are not supp
 6. **[Wingmen, battles, observer](06-wingmen-battles-observer.md)**: orders to your friends, battles of your own, a camera that flies.
 7. **[Free roam, your ship, photos](07-free-roam-ship-photos.md)**: any world at any hour, digging through mountains, medals, photos and films, taking your progress along.
 8. **[Options, questions and answers](08-options-and-questions.md)**: when it is not smooth, when you hear nothing, when the mouse is gone.
+9. **[Phones and tablets](09-phones-and-tablets.md)**: two thumbs, a stick that is where you put it, a lever for the speed.
 
 ## The ten keys you need most
 
@@ -42,10 +43,10 @@ You need a computer with a keyboard and a mouse. Phones and tablets are not supp
 
 <!-- /made -->
 
-The game itself knows all of this too: **HELP** on the main menu, <kbd>H</kbd> in flight. And you can change the keys.
+The game itself knows all of this too: **HELP** on the main menu, <kbd>H</kbd> in flight. And you can change the keys. On a phone or a tablet there are no keys: [page 9](09-phones-and-tablets.md) says what your thumbs do.
 
 <!-- made: version -->
-This guide is for version 1.0.0-rc.1.
+This guide is for version 1.0.0-rc.2.
 <!-- /made -->
 
 The tables in it are written by a script from the game's own data. Starfighter WebGL is a remake of *Star Fighter* (3DO, 1995) and a fan project; it has no connection with the makers or owners of the original.

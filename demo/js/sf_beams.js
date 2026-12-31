@@ -103,7 +103,7 @@
       }
       this.v = v;
     }
-    done() { this.geo.setDrawRange(0, this.i); for (const a of this.at) { a.updateRange.count = this.v * a.itemSize; a.needsUpdate = this.v > 0; } this.ix.updateRange.count = this.i; this.ix.needsUpdate = this.i > 0; this.v = this.i = 0; }
+    done(warm) { this.mesh.visible = this.i > 0 || !!warm; this.geo.setDrawRange(0, this.i); for (const a of this.at) { a.updateRange.count = this.v * a.itemSize; a.needsUpdate = this.v > 0; } this.ix.updateRange.count = this.i; this.ix.needsUpdate = this.i > 0; this.v = this.i = 0; }
     dispose(scene) { scene.remove(this.mesh); this.geo.dispose(); }
   }
 
@@ -112,18 +112,19 @@
     constructor(scene, soft, blend, noise, ramp) {
       const gfx = SF.gfx, sky = gfx.GLSL_SKY; this.scene = scene; this.budget = 48; const none = () => [0, 0, 1, 0.45];
       this.list = []; for (let i = 0; i < MAX; i++) this.list.push({ active: false, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, width: 1, r: 1, g: 0.3, b: 0.85, a: 1, age: 0, life: 0.1, kind: 0, par: none() });
-      this.cur = 0; const g = this.geo = new THREE.InstancedBufferGeometry(); g.setAttribute('aQuad', new THREE.Float32BufferAttribute([0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1], 2)); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(18), 3));
+      this.cur = 0; this.on = []; const g = this.geo = new THREE.InstancedBufferGeometry();      // on: those of the list that are seen now
+      g.setAttribute('aQuad', new THREE.Float32BufferAttribute([0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1], 2)); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(18), 3));
       const at = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; this.at = [at('aA'), at('aB'), at('aColor'), at('aPar')]; g.instanceCount = 0;
       this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial(Object.assign({ uniforms: gfx.sharedUniforms(soft), vertexShader: sky + BEAM_VS, fragmentShader: BEAM_FS, side: THREE.DoubleSide }, blend))); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; scene.add(this.mesh);
       this.mat = new THREE.ShaderMaterial(Object.assign({ uniforms: gfx.sharedUniforms(Object.assign({ uNoise: noise, uRamp: ramp }, soft)), vertexShader: sky + TRAIL_VS, fragmentShader: TRAIL_FS, side: THREE.DoubleSide }, blend));
       this.smoke = new Ribbons(scene, this.mat, MAX_QUADS, 4); this.glow = new Ribbons(scene, this.mat, 1200, 7);
       this.trails = new Map(); this.ribbon = null; this.P = []; this.time = 0;                                    // ribbon: [{x, y, z}] points of the beam laser this frame
     }
-    clear() { this.ribbon = null; this.trails.clear(); for (const b of this.list) b.active = false; }
+    clear() { this.ribbon = null; this.trails.clear(); for (const b of this.list) b.active = false; this.on.length = 0; }
     dispose() { this.scene.remove(this.mesh); this.geo.dispose(); this.mesh.material.dispose(); this.smoke.dispose(this.scene); this.glow.dispose(this.scene); this.mat.dispose(); }
     spawn(x0, y0, z0, x1, y1, z1, width, r, g, b, life, alpha, kind, par) {
       const s = this.list[this.cur]; this.cur = (this.cur + 1) % MAX; const q = s.par;
-      s.active = true; s.x0 = x0; s.y0 = y0; s.z0 = z0; s.x1 = x1; s.y1 = y1; s.z1 = z1; s.width = width; s.r = r; s.g = g; s.b = b; s.a = alpha; s.age = 0; s.life = life; s.kind = kind;
+      if (!s.active) this.on.push(s); s.active = true; s.x0 = x0; s.y0 = y0; s.z0 = z0; s.x1 = x1; s.y1 = y1; s.z1 = z1; s.width = width; s.r = r; s.g = g; s.b = b; s.a = alpha; s.age = 0; s.life = life; s.kind = kind;
       if (par) { q[0] = par[0]; q[1] = par[1]; q[2] = par[2]; q[3] = par[3]; } else { q[0] = q[1] = 0; q[2] = 1; q[3] = 0.45; }
     }
     // a trail behind a moving thing: call it every frame with where the thing is; when the calls stop, what hangs in the air fades away.
@@ -137,18 +138,18 @@
     }
     near(d) { const s = 256 * SF.CELL, h = s / 2; return ((((d + h) % s) + s) % s) - h; }
     update(dt, wind) {
-      this.time += dt; for (const b of this.list) if (b.active && (b.age += dt) >= b.life) b.active = false;
+      this.time += dt; { const L = this.on; let k = 0; for (const b of L) if ((b.age += dt) >= b.life) b.active = false; else L[k++] = b; L.length = k; }
       for (const [k, t] of this.trails) { const L = t.pts, w = t.o.kind === 1 ? 0 : 0.5 * dt; for (const p of L) { p.t += dt; p.x += wind[0] * w; p.z += wind[1] * w; } while (L.length && L[0].t > t.o.life) L.shift(); if (t.live && dt > 0) t.live--; if (!L.length || (!t.live && L.length < 2)) this.trails.delete(k); }
     }
     // fill the buffers; wx, wz: scene x / z wrapped next to the camera (cx, cy, cz)
-    prepare(cx, cy, cz, wx, wz) {
+    prepare(cx, cy, cz, wx, wz, warm) {
       const [A, B, C, Q] = this.at.map((a) => a.array), sun = SF.gfx.U.uSun1Dir.value; let n = 0;
-      for (const b of this.list) {
-        if (!b.active) continue; const o = n++ * 4, x0 = wx(b.x0), z0 = wz(b.z0); A[o] = x0; A[o + 1] = b.y0; A[o + 2] = z0; A[o + 3] = b.width; B[o] = x0 + b.x1 - b.x0; B[o + 1] = b.y1; B[o + 2] = z0 + b.z1 - b.z0; B[o + 3] = b.kind;
+      for (const b of this.on) {
+        const o = n++ * 4, x0 = wx(b.x0), z0 = wz(b.z0); A[o] = x0; A[o + 1] = b.y0; A[o + 2] = z0; A[o + 3] = b.width; B[o] = x0 + b.x1 - b.x0; B[o + 1] = b.y1; B[o + 2] = z0 + b.z1 - b.z0; B[o + 3] = b.kind;
         C[o] = b.r; C[o + 1] = b.g; C[o + 2] = b.b; C[o + 3] = b.a * (1 - b.age / b.life) * (b.kind === 1 ? Math.min(1, b.age / 0.10) : 1); for (let i = 0; i < 4; i++) Q[o + i] = b.par[i];
       }
-      if (!n) { for (const a of [A, B, C, Q]) a.fill(0, 0, 4); n = 1; }                    // (an invisible one keeps the program warm)
-      this.geo.instanceCount = n; for (const a of this.at) { a.updateRange.count = n * 4; a.needsUpdate = true; }
+      if (!n && warm) { for (const a of [A, B, C, Q]) a.fill(0, 0, 4); n = 1; }            // (an invisible one in the first pictures: sf_fx.js)
+      this.mesh.visible = n > 0; this.geo.instanceCount = n; if (n) for (const a of this.at) { a.updateRange.count = n * 4; a.needsUpdate = true; }
       const P = this.P, at = (i) => P[i] || (P[i] = {}), cam = SF.app && SF.app.persp; this.smoke.px = this.glow.px = cam ? 2.6 * SF.gfx.fxRes.value.y / cam.projectionMatrix.elements[5] : 0;      // 1.3 pixels at distance 1
       for (const t of this.trails.values()) {
         const L = t.pts, o = t.o, c = o.c; if (!L.length) continue; const x0 = wx(L[0].x), z0 = wz(L[0].z), gx = L[0].x, gz = L[0].z, uk = 0.20 / Math.max(o.w0, o.w1); let m = 0;
@@ -157,7 +158,7 @@
         P[0].a = 0; if (!t.live && m > 3) { P[m - 1].a = 0; P[m - 2].a *= 0.4; P[m - 3].a *= 0.8; } this.smoke.put(P, m, o.kind || 0, t.seed, cx, cy, cz, sun);
       }
       if (this.ribbon && this.ribbon.length > 1) this._plasma(this.ribbon, cx, cy, cz, wx, wz, sun);
-      this.smoke.done(); this.glow.done();
+      this.smoke.done(warm); this.glow.done(warm);
     }
     // the beam laser: a hot thread, three strands of plasma wound round it, pulses that run along
     _plasma(R, cx, cy, cz, wx, wz, sun) {
@@ -173,6 +174,6 @@
         this.glow.put(P, M + 1, 2, 0, cx, cy, cz, sun);
       }
     }
-    count() { let m = 0; for (const x of this.list) m += x.active ? 1 : 0; return m; }
+    count() { return this.on.length; }
   };
 })(window);

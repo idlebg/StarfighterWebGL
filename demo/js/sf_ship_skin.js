@@ -11,7 +11,7 @@
 (function (SF) {
   'use strict';
   const v4 = (n) => ({ value: Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)) }), SCARS = 8, HITS = 4;
-  const U = { uShipHeat: { value: new THREE.Vector4(0.30, 0, 0.4, 0) }, uShipFill: { value: 0.55 }, uShipHall: { value: new THREE.Vector3(0, 0, 0) }, uShipSky: { value: 1 }, uShipNight: { value: 0.1 }, uShipPick: { value: new THREE.Vector4(0, 0, 0, 0) }, uScar: v4(SCARS), uScarK: { value: Array.from({ length: SCARS }, () => new THREE.Vector2(0, 0)) }, uFlameAt: { value: [new THREE.Vector3(0, -1e4, 0), new THREE.Vector3(0, -1e4, 0)] } };
+  const U = { uOwn: { value: 1 }, uShipHeat: { value: new THREE.Vector4(0.30, 0, 0.4, 0) }, uShipFill: { value: 0.66 }, uShipHall: { value: new THREE.Vector3(0, 0, 0) }, uShipSky: { value: 1 }, uShipNight: { value: 0.1 }, uShipPick: { value: new THREE.Vector4(0, 0, 0, 0) }, uScar: v4(SCARS), uScarK: { value: Array.from({ length: SCARS }, () => new THREE.Vector2(0, 0)) }, uFlameAt: { value: [new THREE.Vector3(0, -1e4, 0), new THREE.Vector3(0, -1e4, 0)] } };
   const HEAT = SF.shipModel ? SF.shipModel.HEAT : 144;
 
   // ---- the surface: a few lines more in the shader of the models. Every anchor must be there (tests/ship_model_test.js looks)
@@ -24,18 +24,43 @@
     }
     float hotLight(float t) { return t * t * (0.70 + 0.95 * t); }`;
   const VERT = [
-    ['uniform float uTime;', 'uniform float uTime, uShipNight; uniform vec4 uShipHeat;' + HOT],
-    ['if (lamp > 127.5) {', /* glsl */`if (lamp > 159.5) vMore.z = uShipNight; else if (lamp > 143.5) { float dp = fract(lamp / 16.0), T = uShipHeat.x * (0.26 + 0.90 * dp) + uShipHeat.y * 0.20 * (1.0 - dp), k = smoothstep(0.10, 0.34, T); vColor.rgb = mix(aColor.rgb, hotCol(T, uShipHeat.z), k); vMore.z = hotLight(T) * k; } else if (lamp > 127.5) {`],
+    ['uniform float uTime;', 'uniform float uTime, uShipNight; uniform vec4 uShipHeat; varying vec3 vOwnN;' + HOT],
+    ['if (lamp > 127.5) {', /* glsl */`vOwnN = n; if (lamp > 159.5) vMore.z = uShipNight; else if (lamp > 143.5) { float dp = fract(lamp / 16.0), T = uShipHeat.x * (0.26 + 0.90 * dp) + uShipHeat.y * 0.20 * (1.0 - dp), k = smoothstep(0.10, 0.34, T); vColor.rgb = mix(aColor.rgb, hotCol(T, uShipHeat.z), k); vMore.z = hotLight(T) * k; } else if (lamp > 127.5) {`],
   ];
   const FRAG = [
     ['uniform vec3 uEmissiveTint;', /* glsl */`uniform vec3 uEmissiveTint;
-      uniform vec4 uShipHeat, uScar[${SCARS}]; uniform vec2 uScarK[${SCARS}]; uniform float uShipFill, uShipSky, uShipNight; uniform vec4 uShipPick; uniform vec3 uShipHall, uFlameAt[2]; float scarFire = 0.0;
+      varying vec3 vOwnN; uniform float uOwn; uniform vec4 uShipHeat, uScar[${SCARS}]; uniform vec2 uScarK[${SCARS}]; uniform float uShipFill, uShipSky, uShipNight; uniform vec4 uShipPick; uniform vec3 uShipHall, uFlameAt[2]; float scarFire = 0.0;
       float shipPick(vec3 p) {                                     // is this place on the part that the page SHIP shows (model units)? 1 guns, 2 engines, 3 what steers, 4 all of it a little, 5 the whole mesh
         float k = uShipPick.x, a = abs(p.x); if (k < 0.5 || k > 5.5) return 0.0; if (k > 4.5) return 1.0; if (k > 3.5) return 0.45;
         if (k < 1.5) return max(step(abs(a - 4.52), 0.20) * step(p.z, 1.22), step(a, 0.27) * step(p.y, -0.13) * step(p.z, -3.15) * step(-5.2, p.z)); if (k < 2.5) return step(0.66, a) * step(a, 1.80) * step(-1.52, p.z) * step(p.y, 0.64);
         return max(step(1.26, p.z) * step(1.80, a) * step(a, 5.03) * step(abs(p.y), 0.17), step(0.46, p.y) * step(1.22, a) * step(0.7, p.z));
       }`],
-    ['if (relSh > 0.0) N = ', /* glsl */`for (int i = 0; i < ${SCARS}; i++) {                                                     // where something struck: soot, in the middle the bare torn metal, for a while its rim still glows
+    // his own ship is a few thousand points of the picture: LOW gives it the worn edges and the dirt of the other levels too
+    ['bool fine = uDetail > 0.5;', 'bool fine = true;'],
+    ['if (relSh > 0.0) N = ', /* glsl */`
+      #if SF_TIER == 0
+      { // LOW: no plate is cut out of the hull, its joints are paint, as wide as the gaps of the other levels. The line is the share of the point that it covers: far away it grows pale, it never crawls
+        float w = max(fE, 1e-4), q = clamp((0.017 - dE) / w + 0.5, 0.0, 1.0) - clamp((-0.017 - dE) / w + 0.5, 0.0, 1.0); alb *= 1.0 - 0.80 * q; rough = mix(rough, 0.8, q); }
+      #endif
+      vec3 mP = vLocal * ${(1 / SF.SHIP_MODEL_SCALE()).toFixed(5)}, oN = normalize(vOwnN + vec3(0.0, 1e-5, 0.0)); bool painted = id == 12 && em < 0.35;      // mP: where on the ship (model units)
+      #if SF_TIER > 0
+      if (painted) { rough = clamp(0.17 + (rough - 0.34) * 0.75, 0.13, 0.62); N = normalize(mix(N, gN, 0.45)); }      // lacquer over the paint: it fills the small bumps and mirrors the sky
+      #endif
+      #if SF_TIER > 1
+      if (uOwn > 0.5) { // ULTRA: what the air, the engines and the hands of the crew have left on it (not on what hangs under it). Streaks run aft from every joint, soot lies where the fire licks, the paint is gone where the wind meets it
+        float a = abs(mP.x), wind = smoothstep(0.55, 0.96, -oN.z), ex = length(vec2(a - 1.18, mP.y - 0.06)), across = mP.x * 1.3 + mP.y, n0 = mac(vec2(across * 0.9, mP.z * 0.10) + 3.7, 0.55).a, n1 = mac(vec2(across, mP.z * 0.55), 0.17).r, fine_ = mac(mP.xz + mP.y * 0.8, 0.43).g;
+        float soot = smoothstep(1.30, 2.70, mP.z + (n1 - 0.5) * 1.5) * smoothstep(0.95, 0.52, ex) * 0.85 + smoothstep(2.1, 2.85, mP.z + (n0 - 0.5) * 0.7) * 0.35 + smoothstep(0.35, 0.95, mP.z) * smoothstep(0.16, 0.05, abs(a - 4.52)) * 0.45 * n0, streak = smoothstep(0.52, 0.80, n0 * 0.72 + n1 * 0.34) * (0.35 + 0.65 * abs(oN.y));
+        if (painted) {
+          alb *= 1.0 - 0.34 * streak; alb = mix(alb, vec3(0.030, 0.026, 0.022), clamp(soot, 0.0, 0.88)); rough = clamp(rough + 0.30 * soot + 0.16 * streak + 0.10 * (fine_ - 0.5), 0.12, 0.8);
+          float chip = smoothstep(0.62, 0.70, wind * 0.55 + fine_ * 0.62 - 0.10); alb = mix(alb, vec3(0.44, 0.435, 0.42), chip * 0.85); metal = mix(metal, 0.9, chip); rough = mix(rough, 0.34, chip);
+          vec4 pr = shipPrint(mP, oN); alb = mix(alb, pr.rgb, pr.a * (0.90 - 0.45 * smoothstep(0.45, 0.8, fine_)));
+        } else if (id == 19) { // the petals: steel that has been hot, straw, purple, blue, burnt at the rim
+          float h = clamp((mP.z - 2.34) / 0.62 + (n1 - 0.5) * 0.35, 0.0, 1.0); vec3 tint = mix(mix(vec3(0.80, 0.76, 0.70), vec3(0.86, 0.58, 0.24), smoothstep(0.05, 0.35, h)), mix(vec3(0.42, 0.24, 0.46), vec3(0.16, 0.24, 0.52), smoothstep(0.50, 0.75, h)), smoothstep(0.34, 0.58, h)); alb = mix(alb * tint * 1.6, vec3(0.035, 0.030, 0.030), smoothstep(0.80, 1.0, h) * 0.8); metal = 0.85; rough = 0.30 + 0.25 * smoothstep(0.7, 1.0, h) + 0.12 * (fine_ - 0.5);
+        }
+        if (uWet > 0.0) { vec2 q = vec2(across * 2.2, mP.z * 0.75 - uTime * 0.9); vec3 d = vec3(mac(q, 0.60).r - 0.5, 0.0, mac(q + 5.3, 0.60).a - 0.5); N = normalize(N + d * 0.55 * uWet * (0.4 + 0.6 * abs(oN.y))); rough = mix(rough, 0.10, 0.6 * uWet); }      // rain runs aft over it
+      }
+      #endif
+      for (int i = 0; i < ${SCARS}; i++) {                                                     // where something struck: soot, in the middle the bare torn metal, for a while its rim still glows
         vec4 s = uScar[i]; if (s.w <= 0.0) continue; vec3 q = (vLocal - s.xyz) / s.w; float d = length(q); if (d > 2.3) continue;
         vec2 w = vec2(q.x + q.y * 0.6, q.z - q.y * 0.7) + uScarK[i].y; float n0 = mac(w, 0.013).g, n1 = mac(w, 0.05).a, r = d + (n0 - 0.5) * 1.7 + (n1 - 0.5) * 0.55;      // (coarse: with a finer grain its rim was everywhere, an orange sponge)
         float soot = smoothstep(1.38, 0.45, r), bare = smoothstep(0.47, 0.38, r), rim = smoothstep(0.17, 0.0, abs(r - 0.46));
@@ -53,10 +78,42 @@
         if (pk > 0.0) { vec3 pc = mix(vec3(0.13, 0.60, 1.0), vec3(1.0, 0.62, 0.20), uShipPick.w); float f = 1.0 - clamp(dot(N, V), 0.0, 1.0), net = 0.62 + 0.38 * sin(vLocal.y * 210.0 + vLocal.z * 40.0 - uTime * 7.0); if (uShipPick.x < 3.5 || uShipPick.x > 4.5) col = mix(col, pc * (0.16 + 1.5 * dot(alb, vec3(0.3, 0.6, 0.1)) + 0.9 * f * f) * net, 0.86 * uShipPick.z * pk); col += pc * pk * uShipPick.y * (0.10 + 1.5 * f * f * f); }
       }`],
   ];
+  FRAG.push(['clamp(f + 0.10, 0.0, 1.0) * glass); alpha = clamp(alpha + f * 0.8, 0.0, 1.0);', /* glsl */`clamp(f + 0.10, 0.0, 1.0) * glass); 
+        #if SF_TIER > 1
+        { float t = 1.0 - (1.0 - f) * (1.0 - vColor.a * 0.8); col = (refl * f * 1.25 + toLin(vColor.rgb) * ambient(N) * 0.5 * vColor.a) / max(t, 0.02); alpha = t; }
+        #else
+        alpha = clamp(alpha + f * 0.8, 0.0, 1.0);
+        #endif`]);
+  // ---- ULTRA: the small print. One sheet of our own words, drawn when somebody first flies there: white on nothing. DECAL: middle and half size on the ship (side: seen from the side, else from above), field of the sheet
+  const PRINT = /* glsl */`
+    #if SF_TIER > 1
+      uniform sampler2D uPrint;
+      vec4 print1(vec2 p, vec2 at, vec2 h, vec4 f, vec3 c) { vec2 q = (p - at) / h; if (max(abs(q.x), abs(q.y)) > 1.0) return vec4(0.0); vec2 uv = f.xy + (q * 0.5 + 0.5) * f.zw; return vec4(c, textureLod(uPrint, uv, clamp(log2(max(gPx * ${(1 / SF.SHIP_MODEL_SCALE()).toFixed(3)} / (2.0 * h.x) * f.z * 1024.0, 1.0)) - 0.4, 0.0, 6.0)).r); }
+      vec4 shipPrint(vec3 p, vec3 n) {                             // from behind and above, letters stand upright for whoever looks along the ship
+        const vec3 W = vec3(0.86, 0.87, 0.82), D = vec3(0.030, 0.034, 0.034), Y = vec3(0.90, 0.62, 0.05); vec4 r = vec4(0.0); float s = p.x < 0.0 ? -1.0 : 1.0; vec2 t = vec2(p.x, p.z);
+        #define PUT(e) { vec4 o = e; if (o.a > r.a) r = o; }
+        if (n.y > 0.45) {
+          PUT(print1(t, vec2(s * 4.52, 1.12), vec2(0.36, 0.080), vec4(0.0, 0.0, 0.5, 0.25), W)) PUT(print1(t, vec2(s * 2.80, 0.86), vec2(0.22, 0.24), vec4(0.5, 0.0, 0.25, 0.5), W))
+          PUT(print1(t, vec2(s * 2.11, 1.62), vec2(0.24, 0.036), vec4(0.0, 0.375, 0.5, 0.125), W)) PUT(print1(t, vec2(0.0, 0.74), vec2(0.34, 0.050), vec4(0.0, 0.5, 0.5, 0.125), W)) PUT(print1(t, vec2(0.0, -3.50), vec2(0.20, 0.032), vec4(0.0, 0.625, 0.5, 0.125), W))
+        } else if (abs(n.x) > 0.55) {
+          float f = n.x > 0.0 ? 1.0 : -1.0; vec2 q = vec2(-p.z * f, -p.y); bool finn = p.y > 0.55 && p.z > 0.8;
+          if (finn) { PUT(print1(q, vec2(-1.98 * f, -1.255), vec2(0.30, 0.125), vec4(0.5, 0.5, 0.5, 0.25), W)) PUT(print1(q, vec2(-1.86 * f, -0.80), vec2(0.30, 0.045), vec4(0.0, 0.625, 0.5, 0.125), W)) }
+          else { PUT(print1(q, vec2(3.46 * f, -0.10), vec2(0.42, 0.105), vec4(0.0, 0.0, 0.5, 0.25), W)) PUT(print1(q, vec2(-1.02 * f, -0.10), vec2(0.42, 0.060), vec4(0.0, 0.25, 0.5, 0.125), Y)) PUT(print1(q, vec2(0.40 * f, 0.22), vec2(0.30, 0.045), vec4(0.0, 0.5, 0.5, 0.125), D)) }
+        }
+        return r;
+      }
+    #endif`;
+  FRAG.push(['// is the lamp of this room on:', PRINT + '\n    // is the lamp of this room on:']);
+  const print = { value: null };
+  function sheet() {
+    if (print.value || typeof document === 'undefined') return; const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'), T = (t, px, X, Y, w, bold) => { x.font = (bold || 700) + ' ' + px + 'px "Arial Narrow", "Roboto Condensed", Arial, sans-serif'; x.fillText(t, X, Y, w); }; x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'center';
+    T('IDLE 07', 190, 256, 134, 490, 900); T('DANGER  JET BLAST', 62, 256, 320, 480); T('NO STEP     NO STEP', 58, 256, 448, 480); T('LIFT HERE  \u25B2  2 POINTS', 54, 256, 576, 480); T('CUT HERE FOR RESCUE  \u25BA', 50, 256, 704, 480); T('07', 330, 640, 270, 240, 900); T('SF 07', 176, 768, 640, 490, 900);
+    x.lineWidth = 9; x.strokeStyle = '#fff'; x.strokeRect(14, 268, 484, 104); const t = print.value = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; t.needsUpdate = true;
+  }
   const swap = (src, list) => { for (const [a, b] of list) { if (!src.includes(a)) { console.error('sf_ship_skin: not in the shader of the models: ' + a); continue; } src = src.replace(a, () => b); } return src; };
-  const NONE = { uShipPick: { value: new THREE.Vector4(0, 0, 0, 0) }, uScar: v4(SCARS), uScarK: { value: Array.from({ length: SCARS }, () => new THREE.Vector2(0, 0)) } };
+  const NONE = { uOwn: { value: 0 }, uShipPick: { value: new THREE.Vector4(0, 0, 0, 0) }, uScar: v4(SCARS), uScarK: { value: Array.from({ length: SCARS }, () => new THREE.Vector2(0, 0)) } };
   // bare: without the scars (what hangs on the ship has a frame of its own, the places would be wrong there)
-  function material(m, bare) { if (!m || !m.isShaderMaterial || m.userData.ship) return m; m.userData.ship = true; m.vertexShader = swap(m.vertexShader, VERT); m.fragmentShader = swap(m.fragmentShader, FRAG); Object.assign(m.uniforms, U, bare ? NONE : null); m.needsUpdate = true; return m; }
+  function material(m, bare) { if (!m || !m.isShaderMaterial || m.userData.ship) return m; m.userData.ship = true; m.vertexShader = swap(m.vertexShader, VERT); m.fragmentShader = swap(m.fragmentShader, FRAG); Object.assign(m.uniforms, U, { uPrint: print }, bare ? NONE : null); if (SF.gfx.quality && SF.gfx.quality.models > 1) sheet(); m.needsUpdate = true; return m; }
   const dress = (group) => { group.traverse((o) => { if (o.isMesh) material(o.material); }); return group; };
 
   // ---- the fire. One draw for both engines: a shut prism round each axis, its far side drawn, the ray followed through the gas in it. Nothing sticks out where the ship is in
@@ -77,7 +134,7 @@
       if (uSoft > 0.5) { vec2 uv = gl_FragCoord.xy * uRes; vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, texture(uDepth, uv).r * 2.0 - 1.0, 1.0); t1 = min(t1, -p.z / p.w / max(way, 1e-4)); }
       if (t1 <= t0) discard;
       float dt = (t1 - t0) / float(STEPS), jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5; vec3 sum = vec3(0.0);
-      const float CELL = 1.02; vec3 gold = mix(vec3(1.0, 0.56, 0.20), vec3(1.0, 0.86, 0.66), lv), blue = mix(vec3(0.13, 0.22, 1.0), vec3(0.10, 0.38, 1.0), lv) * 0.72, tail = vec3(1.0, 0.27, 0.045); blue *= 0.05 + 0.95 * burn * sqrt(burn); if (mg > 0.0) { gold = mix(gold, vec3(0.62, 0.82, 1.0), mg); blue = mix(blue, vec3(0.05, 0.26, 1.0) * (0.55 + 0.75 * burn), mg); tail = mix(tail, vec3(0.24, 0.16, 1.0), mg); }
+      const float CELL = 1.02; vec3 gold = mix(vec3(1.0, 0.56, 0.20), vec3(1.0, 0.86, 0.66), lv), blue = mix(vec3(0.13, 0.22, 1.0), vec3(0.10, 0.38, 1.0), lv) * 0.72, tail = vec3(1.0, 0.27, 0.045); blue *= 0.05 + 0.95 * burn * sqrt(burn); if (mg > 0.0) { gold = mix(gold, vec3(0.62, 0.82, 1.0), mg); blue = mix(blue, vec3(0.05, 0.26, 1.0) * (0.12 + 1.18 * burn), mg); tail = mix(tail, vec3(0.24, 0.16, 1.0), mg); }
       for (int i = 0; i < STEPS; i++) {
         vec3 p = ro + rd * (t0 + (float(i) + 0.5 + jit * 0.8) * dt); float z = p.z, u = z / L, r = length(p.xy), out_ = smoothstep(0.30, 0.72, z);
         vec3 n = texture(uNoise, vec3(p.xy * 0.55 + vSide * 0.31, z * 0.20 - uTime * 2.6)).rgb; float wild = smoothstep(0.02, 0.75, u);

@@ -55,6 +55,8 @@ You fly out, and in MODERN the ship climbs clear of her by itself for a moment. 
 
 ![In motion: blue frames of light in space, then golden ones, the mothership grows before a burning planet, the ship flies through the open gate and sets down in the bay](pictures/05-docking-in.webp)
 
+(This short film was taken with 1.0.0-rc.1.)
+
 ![Golden frames of light in the air lead to the lit bay at the back of the mothership, between her two engines; your ship is on its way to them](pictures/05-docking.jpg)
 
 1. Fly towards the light blue sign. From about 45 cells on, frames of light show the way: round behind her and in.

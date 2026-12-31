@@ -9,7 +9,7 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ?
 let bad = 0; const files = [], lines = [];
 
 async function walk(tag, query, storage, stops) {
-  const p = await open(query, { file: true, size: SIZE, storage }), t0 = Date.now(); let n = 0, seen = 0;
+  const p = await open(query, { file: true, size: SIZE, storage }), t0 = Date.now(), level = storage && storage['idleStarF.quality'] ? Q : 'low'; let n = 0, seen = 0;      // (who has chosen no quality starts on LOW: sf_fit.js)
   const w = {
     p, ev: (s) => p.eval(s), act: async (a, ms) => { await p.eval("SF.app.front.act('" + a + "'), 1"); await p.wait(ms || 450); }, screen: () => p.eval('SF.app.front.isOpen ? SF.app.front.screen : ""'),
     fly: () => p.until('!SF.app.loading && !SF.app.front.isOpen && SF.app.loop.ticks > 4', 90000), opt: (k, v) => p.eval('SF.app.api.setOption(' + JSON.stringify(k) + ',' + JSON.stringify(v) + '), 1'),
@@ -21,7 +21,7 @@ async function walk(tag, query, storage, stops) {
     let ok = true, why = ''; try { const r = await fn(w); if (r === false) { ok = false; why = 'the check failed'; } else if (typeof r === 'string') why = r; } catch (e) { ok = false; why = e.message.slice(0, 220); }
     const f = path.join(OUT, tag + String(n++).padStart(2, '0') + '_' + name.replace(/\W+/g, '_') + '.jpg'); try { await p.shot(f); files.push(f); } catch (e) { ok = false; why += ' no picture'; }
     // a shader that is refused lets the guard go one quality lower, quietly (sf_guard.js): here that is a fault
-    const g = await p.eval('window.SF && SF.gfx && SF.gfx.quality && SF.app && SF.app.world ? SF.gfx.quality.id + (Object.keys(SF.partErrors || {}).length ? " part errors " + JSON.stringify(SF.partErrors).slice(0, 200) : "") : ""').catch(() => ''); if (g && g !== Q) { ok = false; why += ' QUALITY ' + g; }
+    const g = await p.eval('window.SF && SF.gfx && SF.gfx.quality && SF.app && SF.app.world ? SF.gfx.quality.id + (Object.keys(SF.partErrors || {}).length ? " part errors " + JSON.stringify(SF.partErrors).slice(0, 200) : "") : ""').catch(() => ''); if (g && g !== level) { ok = false; why += ' QUALITY ' + g; }
     const err = p.errors.slice(seen); seen = p.errors.length; if (err.length) { ok = false; why += ' ERROR ' + err[0].slice(0, 260); } if (!ok) bad++;
     lines.push((ok ? 'ok   ' : 'BAD  ') + tag + ' ' + name + (why ? ': ' + why : '')); console.log(lines[lines.length - 1]);
   };
@@ -37,7 +37,9 @@ const WALKS = {
   a: () => walk('a', '', null, async (stop, w) => {
     const p = w.p; await front(w); await p.wait(2500);
     await stop('first screen', async () => (await w.screen()) + '');
+    await stop('what this device can run', async () => { await p.until('SF.fit.level || SF.fit.blind', 15000); await p.wait(300); return (await w.ev("SF.fit.level || 'no clock'")) + ', ' + (await w.ev("(document.querySelector('.sf-pick p') || {}).textContent")); });
     await stop('title', async () => { await w.ev("SF.app.front.show('title'), 1"); await p.wait(900); return (await w.screen()) === 'title'; });
+    await stop('the title asks once', async () => { const c = "!!document.querySelector('.sf-fitcard')", due = await w.ev("SF.fit.level !== '' && SF.fit.level !== 'low'"), was = await w.ev(c); if (was) await w.act('fit:stay'); return was === due && !(await w.ev(c)); });
     await stop('missions', async () => { await w.act('missions'); return (await w.ev("document.querySelectorAll('[data-act^=\"mission:\"]').length")) >= 15; });
     await stop('briefing', async () => { await w.act('mission:T/1'); return (await w.screen()) === 'brief'; });
     await stop('in the bay', async () => { await w.act('launch', 900); await w.fly(); await p.wait(700); });

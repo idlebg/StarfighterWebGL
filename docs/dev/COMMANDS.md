@@ -7,6 +7,7 @@ scipy, soundfile) and the picture tools (Pillow). On Windows use `python` or `py
 
 ```
 python tools/serve.py                    # no-cache dev server -> http://localhost:8770/demo/index.html
+python tools/serve.py --lan              # the same for a phone in the same house: prints the address; gives out demo/ and nothing else
 ```
 
 It also opens by double-click (`demo/index.html`, file://).
@@ -43,6 +44,9 @@ node tools/tunnel.js                     # can one dig through a mountain? three
 node tools/crystal_metrics.js            # crystals caught, missed, and why (20 s)
 node tools/battle_camera_metrics.js 300  # shot lengths, jumps and turning speed of both battle cameras over the same battle (--own --log)
 node tools/page_driver.js "?map=NAME" out.png 3000      # the real page in a headless Chrome on the GPU; as a module: keys, mouse, JavaScript, errors (head of the file)
+node tools/frame_times.js --old --q low --size 1366x768,1920x1080      # as on an old desktop: --old, --phone, --card small and --cpu N work with every node tool that opens a page
+node tools/touch_try.js                  # fingers on a phone, in a real Chrome with real touches: every button, short and held, lever, map, book, a turned phone, a battle one watches (40 s; --size 1180x820: a tablet; --out DIR: pictures)
+node tools/touch_flight.js               # a mission with touches alone, from the first screen to the debrief: T/1 in MODERN and CLASSIC (a minute; --mission T/2 --mode modern --way drag --out DIR)
 ```
 
 Never hand-edit `tests/fixtures/`: they come from the oracles (`--make-fixtures`; the rack: `--make-fixture`).
@@ -79,6 +83,7 @@ python tools/look_sheet.py out.jpg --cols 2 --w 960 BEFORE_DIR:AFTER_DIR look-ic
 node tools/cockpit_shots.js --out DIR     # every cockpit look in every situation; --cost: what the display costs
 python tools/visor_sheets.py             # sheets of the looks at three sizes from them (node tools/visor_bench.js: the display alone)
 node tools/look_pairs.js OUT_DIR --scenes look-snow,"?mission=T/8"      # the same places from two copies (default: .claude/worktrees/before), one sheet before | after
+node tools/look_flight.js OUT.jpg --q ultra --fps 15      # a fast, low flight as pictures at exact moments, side by side: what moves, judged on a card too slow to show it live
 node tools/menu_pictures.js               # the four cards of the first screen, taken from the game (demo/data/menu_pictures.js)
 node tools/dig_cost.js                    # what a picture costs while one digs (--root DIR, --parts, --q low,high)
 node tools/frame_times.js --q low,high,ultra --size 1920x1080,2560x1440      # what a picture costs, alone on the card (tools/gpu_turn.js); --root DIR another copy
@@ -91,6 +96,9 @@ node tools/shader_times.js               # which shader takes how long to compil
 node tools/js_times.js battle --q low   # the page's own work for one picture, function by function, before and now
 node tools/draw_calls.js battle --q low # what one picture draws, object by object: calls and triangles by pass
 node tools/release_shots.js              # the pictures of the README and the changelog, flown again and taken at the same moments (--only dig,battle --size 2560x1440 --out DIR)
+node tools/release_shots.js --pairs low-ice,ultra-sea      # the same moment in the version before and now, for an entry of the changelog (--before DIR: the old copy; --stills: clean scenes for the drawn parts)
+node tools/release_shots.js --moments mega,dock            # single moments of real play for the cards A SHIP THAT GROWS and COME HOME (they were stills of the film until 1.0.0-rc.1)
+SF_GPU_PAGES=1 node tools/release_shots.js --art      # one page at a time on the card: for ULTRA at a large size when other programs hold much of its memory (works with every tool that opens a page)
 node tools/guide_shots.js                # the pictures of the guide (--list, --only NAME)
 node tools/film.js                       # the film and the short loops, taken picture by picture with their own sound (its parts: film_*.js, film_loops.py)
 node tools/picture_shots.js              # the pictures of workshop/picture/ (picture_steps.js, picture_figures.py), node tools/model_sheets.js those of workshop/models/
@@ -106,7 +114,7 @@ node tools/hit_shapes.js --sum           # what you see against what a shot coun
 ```
 node tools/walk.js --out DIR             # a visitor's way through every page and mode, 50 stops in four browsers, sheet walk.jpg; ends with 1 on an error (a minute)
 SF_PAGE=StarfighterWebGL.html SF_BROWSER=edge node tools/walk.js      # the same on another page (the one-file version) and in Edge; both words work with every tool that opens the page
-node tools/quality_try.js                # does every quality really run in seven worlds? A refused shader makes HIGH look like LOW without a word
+node tools/quality_try.js                # does every quality really run in seven worlds? A refused shader puts the game one level lower, with one sentence that is easy to miss
 node tools/monkey.js --seed 5 --sec 60   # somebody who understands nothing plays: random keys, menus, sizes, options, missions in four browsers; any error counts
 node tools/mouse_lock.js                 # the locked mouse: map, Esc, menu, another window, a new flight; does the game take it back and does the ship follow (15 s; the lock is played, the computer's own mouse stays free)
 node tools/soak.js --battle 60            # does anything grow: 20 map changes and an hour of endless battle in fast motion

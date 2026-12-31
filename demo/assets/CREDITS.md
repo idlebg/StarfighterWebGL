@@ -13,7 +13,7 @@ generated). Most of it has been replaced since. What is still in the game today:
 |---|---|---|
 | `js/sf_ag.js` | small maths helpers | as they were |
 | `js/sf_meshbuilder.js` | the mesh builder | the core of it, with levels of detail and more tools on top |
-| `js/sf_models_ship.js` | the fighter, its exhaust, a missile | the hull that the quality LOW draws; HIGH and ULTRA have a new ship on the same outline |
+| `js/sf_models_ship.js` | the fighter, its exhaust, a missile | the ship's frame: its hardpoints and its plumes of exhaust. The hull one sees is a new ship on the same outline, on LOW too since 1.0.0-rc.2 |
 | `js/sf_audio.js` | a Web Audio synthesiser | the sound set SYNTH in the options, unchanged |
 | `js/sf_ui.js`, `css/sf_ui.css` | layout of the display and the tactical map | the display of ORIGINAL 1995 and the OLD CABIN; the other looks are new |
 | `js/sf_terrain_shader.js` | the idea of a map of heat that glows and cools where one digs | the idea |

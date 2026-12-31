@@ -8,12 +8,12 @@ Bug reports, ideas, pull requests and forks are welcome. Three ways, from small 
 
 - the **version** (HELP, page ABOUT; or press `F3`, first line),
 - **browser and system** (Firefox 140 on Windows 11, for example),
-- the **graphics card** and the quality you play on (LOW, HIGH, ULTRA),
+- the **device**: the graphics card of a computer, or which phone or tablet; and the quality you play on (LOW, HIGH, ULTRA),
 - the **mission or map**, and which way you play (MODERN, CLASSIC, ORIGINAL 1995),
 - what you did, what happened, what you expected. A picture helps (`J` saves one).
 
-Reports from machines I do not have are worth the most: a real gamepad, Firefox, Safari, AMD and Intel graphics, laptops. Nobody has tried them
-yet.
+Reports from machines I do not have are worth the most: a real gamepad, Firefox, Safari, AMD graphics, laptops, phones and tablets. Hardly any of
+it was tried: one phone for an evening, and the graphics chip of an office computer by a program.
 
 ## 2. Send a change
 

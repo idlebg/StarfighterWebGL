@@ -1,6 +1,6 @@
 // sf_model_mats.js — the pictures of the model materials 12 to 23 (paint, steel, composite, rubber, tread plate, machinery, grille, heat-stained steel,
 // rooms behind windows, signs, warning stripes, cast concrete) and the list of all of them. sf_textures.js packs them with its own 1 to 11 into two
-// arrays on the graphics card: 1024 pixels a layer, 2048 on ULTRA. No image files, nothing from outside: noise with whole-number lattices (every
+// arrays on the graphics card: 1024 pixels a layer, 512 on LOW, 2048 on ULTRA. No image files, nothing from outside: noise with whole-number lattices (every
 // layer repeats without a seam) and two sheets drawn on a canvas. What the shader makes of them: sf_model_shader.js. invented look.
 (function (SF) {
   'use strict';

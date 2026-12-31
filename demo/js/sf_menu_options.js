@@ -7,6 +7,7 @@
   'use strict';
   const SF = root.SF, esc = SF.esc, keyHtml = SF.keyHtml, K = SF.keymap, PAGES = SF.OPTION_PAGES;
   const GROUPS = []; for (const a of K.actions) if (GROUPS.indexOf(a.group) < 0) GROUPS.push(a.group);
+  const fits = (r) => r.fingers === undefined || r.fingers === K.fingers, about = (p) => (K.fingers && p.fingers) || p.text, own = (r, i) => (K.fingers && r.touch ? r.touch[i] : i ? r.text : r.name), helps = () => SF.HELP_PAGES.filter((x) => !(K.fingers && x.id === 'debug'));      // (fingers: sf_touch.js)
   const pageOf = (id) => PAGES.find((p) => p.id === id) || PAGES[0];
   const KEYS = '<b>&uarr;&darr;</b> choose &nbsp; <b>&larr;&rarr;</b> change &nbsp; <b>TAB</b> next page &nbsp; <b>ESC</b> back';
   const KEYS_C = '<b>&uarr;&darr;</b> choose &nbsp; <b>&larr;&rarr;</b> first / second key &nbsp; <b>ENTER</b> new key &nbsp; <b>DEL</b> remove &nbsp; <b>PAGE &uarr;&darr;</b> other page &nbsp; <b>ESC</b> back';
@@ -28,7 +29,7 @@
     },
     lookInfo(id) {
       const l = LOOKS.find((q) => q[0] === id), on = this.h.options().cockpit === id;
-      return '<h2>' + esc(SF.optionLabel('cockpit', id)) + '</h2><p>' + esc(l[1]) + '</p><p>' + (on ? '<b>This is your look.</b> ' : 'ENTER or a click takes it. ') + keyHtml('{camera} goes into the cockpit and out again, {cockpitLook} changes the look while you fly.') + '</p>';
+      return '<h2>' + esc(SF.optionLabel('cockpit', id)) + '</h2><p>' + esc(l[1]) + '</p><p>' + (on ? '<b>This is your look.</b> ' : K.fingers ? 'A tap takes it. ' : 'ENTER or a click takes it. ') + keyHtml('{camera} goes into the cockpit and out again, {cockpitLook} changes the look while you fly.') + '</p>';
     },
     lookLoop() {
       if (this._lookRaf || !SF.Visor || !SF.Visor.preview) return; let k = 0;
@@ -44,15 +45,15 @@
       const p = pageOf(this.data.tab), o = this.h.options(); this.tab = p.id;
       if (this.slotOf !== this.data) { this.slotOf = this.data; this.slot = 0; }
       const tabs = '<div class="sf-tabs2 sf-tabs3" role="button" data-act="tabs">' + PAGES.map((q) => '<div class="sf-tab2' + (q === p ? ' sf-on' : '') + '" role="button" data-act="tab:' + q.id + '"><b>' + q.name + '</b></div>').join('') + '</div>';
-      let rows = p.rows.map((r, i) => {
+      let rows = p.rows.filter(fits).map((r, i) => {
         const v = o[r.id], first = i === 0; if (r.id === 'cockpit') return '';      // (the row of pictures over both columns)
         if (r.act) return this.row('opt:' + r.id, r.name, Object.keys(this.progress.done).length + ' done', { plain: true, first });
         const bar = r.range ? (v - r.range[0]) / (r.range[1] - r.range[0]) : null;
-        return this.row('opt:' + r.id, r.name, SF.optionLabel(r.id, v), { first, bar, changed: v !== SF.optionDefault(r.id) });
+        return this.row('opt:' + r.id, own(r, 0), SF.optionLabel(r.id, v), { first, bar, changed: v !== SF.optionDefault(r.id) });
       }).join('');
       if (p.id === 'controls') rows += this.keyRows();
       return this.frame('<div class="sf-head">OPTIONS<i>' + (this.data.from === 'flight' ? 'the game waits' : 'every change works at once') + '</i></div>' + tabs + (p.id === 'cockpit' ? this.lookCards(o, (id) => SF.optionLabel('cockpit', id)) + '<div class="sf-cols"><div class="sf-list sf-scroll">' + rows + '<div id="sf-info" class="sf-infobox sf-lookinfo"></div></div><div class="sf-lookside"><canvas class="sf-lookbig" width="960" height="540" data-look="' + o.cockpit + '"></canvas></div></div>' :
-        '<div class="sf-cols"><div class="sf-list sf-scroll">' + rows + '</div><div class="sf-side sf-infobox">' + (p.id === 'controls' ? SF.padSvg() + SF.mouseSvg() : '') + '<div id="sf-info"></div></div></div>') +
+        '<div class="sf-cols"><div class="sf-list sf-scroll">' + rows + '</div><div class="sf-side sf-infobox">' + (p.id !== 'controls' ? '' : K.fingers ? SF.touchSvg() : SF.padSvg() + SF.mouseSvg()) + '<div id="sf-info"></div></div></div>') +
         '<div class="sf-foot">' + this.btn('back', this.data.from === 'flight' ? 'BACK TO THE FLIGHT' : 'BACK', '', 'sf-small') + this.btn('resetpage', 'RESET THIS PAGE', '', 'sf-small') + this.btn('resetall', 'RESET ALL', '', 'sf-small') + '</div>',
       'sf-full sf-options sf-o-' + p.id, p.id === 'controls' ? KEYS_C : KEYS);
     },
@@ -82,18 +83,18 @@
     // the panel at the side: name, text, what 1995 did, the default
     i_options(a) {
       const p = pageOf(this.data.tab), big = this.el.querySelector && this.el.querySelector('.sf-lookbig'); if (big) big.dataset.look = a.indexOf('look:') === 0 ? a.slice(5) : this.h.options().cockpit;      // (an option is judged in one's own look)
-      if (a === 'tabs') return '<h2>' + p.name + '</h2><p>' + esc(p.text) + '</p><p class="sf-dim">Left and right change the page.</p>';
+      if (a === 'tabs') return '<h2>' + p.name + '</h2><p>' + esc(about(p)) + '</p><p class="sf-dim">Left and right change the page.</p>';
       if (a.indexOf('opt:') === 0) return this.optionInfo(a.slice(4));
       if (a.indexOf('look:') === 0) return this.lookInfo(a.slice(5));
       if (a.indexOf('key:') === 0) return this.keyInfo(a.slice(4));
       if (a === 'resetpage') return '<h2>RESET THIS PAGE</h2><p>Sets everything on the page ' + p.name + ' back to the default' + (p.id === 'controls' ? ', all keys too' : '') + '.</p>';
       if (a === 'resetall') return '<h2>RESET ALL</h2><p>Sets all six pages back to the defaults, all keys too. Your ship, your finished missions and your own battles stay. SAVE / LOAD on the main menu gives you a copy first.</p>';
-      if (a === 'back') return '<h2>' + p.name + '</h2><p>' + esc(p.text) + '</p>';
+      if (a === 'back') return '<h2>' + p.name + '</h2><p>' + esc(about(p)) + '</p>';
       return null;
     },
     optionInfo(id) {
       const r = SF.optionRow(id), o = this.h.options(), v = o[id]; if (!r) return '';
-      let s = '<h2>' + esc(r.name) + '</h2><p>' + keyHtml(r.text) + '</p>';
+      let s = '<h2>' + esc(own(r, 0)) + '</h2><p>' + keyHtml(own(r, 1)) + '</p>';
       if (id === 'quality') s += (this.fits() ? '<p>' + this.fits() + '</p>' : '') + '<p id="sf-getready" class="sf-dim"></p>';      // (sf_switch.js says there how far the new picture is)
       if (id === 'soundSet' && o.soundFailed) s += '<p class="sf-warn">This browser cannot play STUDIO, so you hear SYNTH.</p>';
       if (id === 'fullscreen' && !document.documentElement.requestFullscreen) s += '<p class="sf-warn">This browser has no full screen for pages.</p>';
@@ -104,6 +105,8 @@
 
     // ------------------------------------------------------------------------------------------------- controls
     keyRows() {
+      if (K.fingers) return '<div class="sf-khead sf-kfing"><span></span><i>FINGERS</i><i>GAMEPAD</i></div>' + GROUPS.map((g) => [g, K.actions.filter((a) => a.group === g && a.touch)]).filter((q) => q[1].length).map(([g, L]) => '<div class="sf-kgroup">' + esc(g) + '</div>' + L.map((a) =>
+        '<div class="sf-set sf-keyrow sf-kfing sf-fixed" role="button" data-act="key:' + a.id + '"><span>' + esc(a.name) + '</span><i>' + esc(K.touchLabel(a.id)) + '</i><i>' + esc(K.padLabel(a.id)) + '</i></div>').join('')).join('');
       const chip = (a, i) => {
         const g = this.grab && this.grab.id === a.id && this.grab.slot === i, c = a.keys[i];
         if (g) return '<kbd class="sf-grab" data-slot="' + i + '">PRESS A KEY</kbd>';
@@ -116,6 +119,7 @@
     },
     keyInfo(id) {
       const a = K.get(id), g = this.grab; if (!a) return '';
+      if (K.fingers) { const t = K.touchLabel(id); return '<h2>' + esc(a.name.toUpperCase()) + '</h2><p><b>' + esc(t.charAt(0).toUpperCase() + t.slice(1)) + '.</b> ' + (a.touchNote ? esc(a.touchNote) : keyHtml(a.note)) + '</p>'; }
       if (g && g.id === id) {
         return '<h2>' + esc(a.name.toUpperCase()) + '</h2><p class="sf-hot">Press the new key now.</p>' + (g.why ? '<p class="sf-warn">' + esc(g.why) + ' Try another one.</p>' : '') + '<p class="sf-dim">Esc keeps the old one.</p>';
       }
@@ -131,7 +135,7 @@
       if (a.indexOf('look:') === 0) { this.h.setOption('cockpit', a.slice(5)); this.redraw(); return true; }
       if (a.indexOf('tab:') === 0) { this.toTab(a.slice(4)); return; }
       if (a === 'tabs') { this.nav(1); return; }
-      if (a.indexOf('key:') === 0) { this.grabStart(a.slice(4), this.slot || 0); return; }
+      if (a.indexOf('key:') === 0) { if (!K.fingers) this.grabStart(a.slice(4), this.slot || 0); return; }
       if (a.indexOf('help:') === 0) { this.setHelp(a.slice(5)); return; }
       if (a === 'resetpage') { this.h.resetOptions(this.tab); this.redraw(); return; }
       if (a === 'resetall') { this.question('RESET EVERYTHING?', 'All settings and all keys go back to the defaults. Your mission progress and your saved battles stay.', 'RESET ALL', 'LEAVE IT', () => this.h.resetOptions(null)); return; }
@@ -179,10 +183,12 @@
       }
       const parts = new Set(), mice = new Set(this.mouseMoves ? ['move'] : []); for (const id of on) { const a = K.get(id); if (a && a.tdo) parts.add(a.tdo); if (a && a.mouse && a.group !== 'MENUS') mice.add(a.mouse); }
       for (const n of this.el.querySelectorAll('.sf-keyrow')) { const id = n.dataset.act.slice(4); n.classList.toggle('sf-lit', on.has(id)); for (const s of n.querySelectorAll('[data-slot]')) s.classList.toggle('sf-slot', cur === 'key:' + id && !K.get(id).fixed && +s.dataset.slot === (this.slot || 0)); }
+      for (const n of this.el.querySelectorAll('[data-touch]')) n.classList.toggle('sf-lit', n.dataset.touch.split(' ').some((id) => on.has(id)));
       for (const n of this.el.querySelectorAll('[data-pad]')) n.classList.toggle('sf-lit', n.dataset.pad.split(' ').some((p) => parts.has(p)));
       for (const n of this.el.querySelectorAll('[data-mouse]')) { const m = n.dataset.mouse; n.classList.toggle('sf-lit', m.indexOf('mouse:') === 0 ? mice.has(m.slice(6)) : m.split(' ').some((id) => on.has(id))); }
     },
-    // a click on a part of the pad: to its row
+    // a click on a part of the pad: to its row. The same for the drawing of the glass
+    touchPart(t) { const i = this.items().findIndex((n) => n.dataset.act === 'key:' + t.split(' ')[0]); if (i >= 0) this.setFocus(i); },
     padPart(p, m) {
       const a = K.actions.find((x) => (m ? (m === 'mouse:' + x.mouse && x.group !== 'MENUS') || m.split(' ').indexOf(x.id) >= 0 : x.tdo && p.split(' ').indexOf(x.tdo) >= 0)); if (!a) return;
       const i = this.items().findIndex((n) => n.dataset.act === 'key:' + a.id); if (i >= 0) this.setFocus(i);
@@ -190,9 +196,9 @@
 
     // ------------------------------------------------------------------------------------------------- help
     h_help() {
-      const p = SF.HELP_PAGES.find((x) => x.id === this.data.page) || SF.HELP_PAGES[0];
+      const p = helps().find((x) => x.id === this.data.page) || SF.HELP_PAGES[0];
       return this.frame('<div class="sf-head">HELP<i id="sf-helpname">' + esc(p.name) + '</i></div><div class="sf-cols sf-helpcols"><div class="sf-menu-list sf-helplist">' +
-        SF.HELP_PAGES.map((x) => this.btn('help:' + x.id, esc(x.name), '', 'sf-small' + (x === p ? ' sf-first sf-cur' : ''))).join('') + this.btn('back', 'BACK', '', 'sf-small sf-backgap') +
+        helps().map((x) => this.btn('help:' + x.id, esc(x.name), '', 'sf-small' + (x === p ? ' sf-first sf-cur' : ''))).join('') + this.btn('back', 'BACK', '', 'sf-small sf-backgap') +
         '</div><div class="sf-side sf-scroll sf-helptext" id="sf-helptext">' + p.html() + '</div></div>', 'sf-full sf-helpp', '<b>&uarr;&darr;</b> choose &nbsp; <b>&larr;&rarr;</b> scroll the text &nbsp; <b>ESC</b> back');
     },
     setHelp(id) {

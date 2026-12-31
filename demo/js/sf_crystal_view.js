@@ -36,9 +36,7 @@
     }`;
   const GEM_FS = /* glsl */`
     varying vec3 vWorldPos, vL, vN; flat varying vec3 vCam, vAx, vAy, vAz; flat varying float vSet, vSeed; uniform vec4 uWall[${WALLS}]; uniform int uWalls, uKind; uniform vec3 uCol;
-    #if SF_TIER > 1
-      #define WAYS 5
-    #elif SF_TIER > 0
+    #if SF_TIER > 0
       #define WAYS 3
     #else
       #define WAYS 1
@@ -49,8 +47,34 @@
       if (uKind == 6) { float x = fract(t * 0.8); return exp(-x * 7.0) * 1.3; } if (uKind == 7) return 0.45 + 0.30 * sin(t * 9.0) * sin(t * 5.3) + 0.25 * sin(t * 17.0 + 2.0); return exp(-fract(t * 0.33) * 9.0);
     }
     vec3 sky(vec3 d) { vec3 w = vAx * d.x + vAy * d.y + vAz * d.z; w.y = abs(w.y) + 0.03; return skyRefl(normalize(w)); }
+    #if SF_TIER > 1
+    // ULTRA. What a ray brings back that leaves the stone: the world as the last picture had it, where that shows the place, else the sky
+    vec3 outside(vec3 d) { vec3 w = normalize(vAx * d.x + vAy * d.y + vAz * d.z); vec4 s = sceneRefl(vWorldPos, w, 0.0, dither()); return mix(sky(d), s.rgb, s.a); }
+    // the fire inside: threads of light that wind round the heart. rgb: its light, m: place in the stone
+    vec3 fire(vec3 m, float lit) { vec3 w = m * 3.4 + vSeed * 20.0; for (int i = 0; i < 3 * uOne; i++) w += 0.62 * sin(w.yzx * 1.7 + uTime * vec3(0.53, 0.71, 0.62)); float r = dot(m, m), th = pow(1.0 - abs(sin(w.x * 0.9 + w.z * 0.7)), 7.0); return (uCol * (0.10 + 2.6 * th) + mix(uCol, vec3(1.0), 0.6) * (2.2 * exp(-r * 30.0) + 2.4 * th * th)) * exp(-r * 4.2) * (0.85 + 1.2 * lit); }
+    void ultra(vec3 rd, vec3 N, vec3 p0, int a, int b, float lit, float dark) {
+      const vec3 ETA = vec3(1.70, 1.78, 1.88); float near_ = 9.0, F = 0.05 + 0.95 * pow(1.0 - clamp(-dot(N, rd), 0.0, 1.0), 5.0), px = (length(dFdx(vL)) + length(dFdy(vL))) * 0.6; vec3 side = N, S = vec3(dot(uSun1Dir, vAx), dot(uSun1Dir, vAy), dot(uSun1Dir, vAz)), soak = exp(-(1.0 - uCol) * 1.35), in_ = vec3(0.0), burn = vec3(0.0);
+      for (int i = a; i < b; i++) { float d = uWall[i].w - dot(uWall[i].xyz, p0); if (d > 0.004 && d < near_) { near_ = d; side = uWall[i].xyz; } }
+      float cut = 1.0 - smoothstep(0.030, 0.042 + px, near_); vec3 Nb = normalize(N + side * cut * 0.75);      // every edge is ground off: a narrow facet that looks another way
+      for (int c = 0; c < 3 * uOne; c++) {                         // red, green and blue are broken by three amounts
+        vec3 M = c == 0 ? vec3(1.0, 0.0, 0.0) : c == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0), p = p0, d = refract(rd, Nb, 1.0 / dot(ETA, M)); float left = 1.0, k = 1.0, s_ = dot(soak, M);
+        for (int j = 0; j < 5 * uOne; j++) {
+          float t = 9.0, e = 9.0; vec3 n = -d, n2 = n; for (int i = a; i < b; i++) { float g = dot(uWall[i].xyz, d); if (g > 1e-4) { float q = (uWall[i].w - dot(uWall[i].xyz, p)) / g; if (q < t) { t = max(q, 0.0); n = uWall[i].xyz; } } }
+          if (c == 1 && j < 3) { float h = dither(); for (int i = 0; i < 9 * uOne; i++) burn += fire(p + d * (t * (float(i) + h) / 9.0), lit) * (t / 9.0 * left * k); }
+          p += d * t; left *= pow(s_, t); for (int i = a; i < b; i++) { float q = uWall[i].w - dot(uWall[i].xyz, p); if (q > 0.004 && q < e) { e = q; n2 = uWall[i].xyz; } } n = normalize(n + n2 * 0.75 * (1.0 - smoothstep(0.030, 0.050 + px, e)));
+          vec3 o = refract(d, -n, dot(ETA, M)); float thr = dot(o, o) > 0.0 ? 1.0 - pow(1.0 - clamp(dot(o, n), 0.0, 1.0), 4.0) : 0.0; if (thr > 0.0) in_ += M * (j < 2 ? outside(o) : sky(o)) * (left * thr * k + 0.0) + M * uCol * left * k * 18.0 * pow(max(dot(o, S), 0.0), 220.0); d = reflect(d, n); k *= 0.72;
+        }
+      }
+      vec3 R = reflect(rd, Nb), pale = mix(uCol, vec3(1.0), 0.55), glint = pow(vec3(max(dot(R, normalize(S + 0.035 * side)), 0.0), max(dot(R, S), 0.0), max(dot(R, normalize(S - 0.035 * side)), 0.0)), vec3(mix(260.0, 60.0, cut)));
+      vec3 col = outside(R) * F * 1.2 + (in_ * 0.85 + uCol * (0.34 + 0.30 * lit) + burn * 1.5) * dark * (1.0 - F) + pale * cut * (0.45 + 0.55 * lit) * (0.35 + 0.65 * dark) + glint * (7.0 + 9.0 * cut) * sunVis(vWorldPos, vAy).x;
+      gl_FragColor = vec4(mix(col, applyAtmosphereFog(col, vWorldPos), 0.55), 1.0);
+    }
+    #endif
     void main() {
       vec3 rd = normalize(vL - vCam), N = normalize(vN), p = vL; if (dot(N, rd) > 0.0) N = -N; int a = vSet > 0.5 ? uWalls : 0, b = a + uWalls; float near_ = 9.0;
+      #if SF_TIER > 1
+        ultra(rd, N, p, a, b, beat(uTime + vSeed * 9.0), uKind == 8 ? 0.30 : 1.0); return;
+      #endif
       for (int i = a; i < b; i++) { float d = uWall[i].w - dot(uWall[i].xyz, p); if (d > 0.004 && d < near_) near_ = d; }                                     // how far to the next edge
       float px = (length(dFdx(vL)) + length(dFdy(vL))) * 0.75, line = 1.0 - smoothstep(0.018, 0.034 + px * 1.6, near_), nv = clamp(-dot(N, rd), 0.0, 1.0), F = 0.05 + 0.95 * pow(1.0 - nv, 5.0), lit = beat(uTime + vSeed * 9.0), dark = uKind == 8 ? 0.30 : 1.0;
       vec3 pale = mix(uCol, vec3(1.0), 0.55), col = sky(reflect(rd, N)) * F * 1.3, d = refract(rd, N, 0.56), in_ = vec3(0.0), left = vec3(1.0), soak = exp(-(1.0 - uCol) * 1.5); float heart = 0.0, wires = 0.0, k = 1.0;
@@ -63,6 +87,23 @@
       col += (in_ * 0.85 + uCol * (0.16 + 0.20 * nv) + mix(uCol, vec3(1.0), 0.28) * heart * (0.45 + 2.0 * lit) + uCol * wires * 0.42 * (0.6 + lit)) * dark * (1.0 - F) + pale * line * (0.50 + 0.75 * lit) * (0.35 + 0.65 * dark) + pale * glint * 5.0;
       gl_FragColor = vec4(mix(col, applyAtmosphereFog(col, vWorldPos), 0.55), 1.0);      // (they are seen further than the land)
     }`;
+
+  // ULTRA: what the stone gathers it throws on the land below it, in rays that turn with it. A box round the place, drawn over the finished scene: every point asks the depth where it lies
+  const SPILL_VS = 'attribute vec4 aAt, aHue; flat varying vec4 vAt, vHue; flat varying mat4 vBack; void main() { vAt = aAt; vHue = aHue; vBack = inverse(viewMatrix); gl_Position = projectionMatrix * viewMatrix * vec4(aAt.xyz + vec3(0.0, -0.42 * aAt.w, 0.0) + position * aAt.w * vec3(1.0, 0.62, 1.0), 1.0); }';
+  const SPILL_FS = /* glsl */`
+    flat varying vec4 vAt, vHue; flat varying mat4 vBack; uniform sampler2D uDepth, uSceneTex; uniform mat4 uInvProj; uniform vec2 uRes; uniform vec4 uWaterPl; uniform float uTime;
+    void main() {
+      vec2 uv = gl_FragCoord.xy * uRes; vec4 v = uInvProj * vec4(uv * 2.0 - 1.0, texture(uDepth, uv).r * 2.0 - 1.0, 1.0); v.xyz /= v.w; if (uWaterPl.w > 0.0) { float s = dot(uWaterPl.xyz, v.xyz) + uWaterPl.w; if (s < 0.0) v.xyz *= uWaterPl.w / (uWaterPl.w - s); } vec3 q = (vBack * vec4(v.xyz, 1.0)).xyz - vAt.xyz;      // (the sea is a surface, its bed is not)
+      float h = -q.y, R = vAt.w, r = length(q.xz) / R; if (r > 1.0 || h < 0.4 || h > R) discard;
+      float a = atan(q.z, q.x) + vHue.w, l = r * 9.0, w = 0.0; vec2 p = vec2(cos(a), sin(a)) * l; for (int i = 0; i < 3; i++) { p += 0.55 * sin(p.yx * 1.6 + vec2(0.0, 1.9) + uTime * 0.35 + float(i)); w += pow(1.0 - abs(sin(p.x + p.y * 0.6 + float(i) * 1.3)), 4.0); }
+      float ray = 0.25 + 0.75 * pow(abs(cos(a * 2.5)), 3.0), k = (w * 0.55 * ray + 0.22) * pow(1.0 - r, 1.7) * smoothstep(R, R * 0.3, h) * smoothstep(0.4, 1.6, h); vec3 s = min(textureLod(uSceneTex, uv, 0.0).rgb, vec3(4.0)), c = vHue.rgb * k; gl_FragColor = vec4(c * (s * 3.2 + 0.035), 0.0);
+    }`;
+  let SPILL = null;
+  function spill(scene) {
+    const gfx = SF.gfx; if (SPILL) { scene.add(SPILL); return SPILL; } const b = new THREE.BoxGeometry(2, 2, 2), g = new THREE.InstancedBufferGeometry(); g.index = b.index; g.setAttribute('position', b.getAttribute('position')); for (const k of ['aAt', 'aHue']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.instanceCount = 0;
+    const m = new THREE.ShaderMaterial({ uniforms: { uDepth: gfx.fxDepth, uInvProj: gfx.fxInvProj, uRes: gfx.fxRes, uSceneTex: gfx.fxScene3, uWaterPl: gfx.post.dep.uWaterPl, uTime: gfx.U.uTime }, vertexShader: SPILL_VS, fragmentShader: SPILL_FS, side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+    SPILL = new THREE.Mesh(g, m); SPILL.frustumCulled = false; SPILL.renderOrder = -2; SPILL.name = 'crystal:spill'; scene.add(SPILL); return SPILL;
+  }
 
   const MATS = [];                                 // shared by every map (no shader recompiles)
   class CrystalView {
@@ -92,14 +133,14 @@
       scene.add(this.chute);
       this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ');
       this._p = new THREE.Vector3(); this._s = new THREE.Vector3();
-      this._n = new Int32Array(9);
+      this._n = new Int32Array(9); if (SF.gfx.fxScene && SF.gfx.quality && SF.gfx.quality.models > 1) spill(SF.gfx.fxScene);      // (here, so that its shader is known before the first picture)
     }
     _pos(o, a, refX, refY, out) {
       const ix = (o.px + ((o.x - o.px) | 0) * a) / P24, iy = (o.py + ((o.y - o.py) | 0) * a) / P24, iz = (o.pz + (o.z - o.pz) * a) / P24;
       return out.set(SF.sx(SF.unwrapNear(ix, refX)), SF.sy(iz), SF.sz(SF.unwrapNear(iy, refY)));
     }
     update(ships, alpha, refX, refY, time, fx) {
-      const n = this._n; n.fill(0);
+      const n = this._n; n.fill(0); const ultra = !!(fx && SF.gfx.fxScene && SF.gfx.quality && SF.gfx.quality.models > 1), G = ultra ? spill(SF.gfx.fxScene).geometry : SPILL && SPILL.geometry, A = G && G.getAttribute('aAt').array, H = G && G.getAttribute('aHue').array; let ns = 0;
       let nc = 0;
       // T-051 (CLASSIC and MODERN): half as big again, bigger still from far away, and it blinks before it goes
       const X = SF.crystalOptions || {}, easy = !!X.easyCrystals, long = !!X.longCrystals;
@@ -122,7 +163,8 @@
           mesh.setMatrixAt(n[t]++, this._m);
           if (fx) {                                    // halo, a light on the ground, a few sparkles. Close by the halo makes way for the stone itself
             const c = this.rgb[t], p = this._p, k = fade / far * (0.85 + 0.15 * Math.sin(time * 5 + p.x)) * (easy ? 1.25 : 1), n1 = Math.min(1, dist / 150), h = 0.22 + 0.98 * n1;
-            fx.add(p.x, p.y, p.z, { s0: sc[0] * (2.6 + 3.4 * n1) * far, life: 1e-4, c: [c[0] * 1.35 * k * h, c[1] * 1.35 * k * h, c[2] * 1.35 * k * h], type: 2, seed: 0 }); fx.glow(p.x, p.y, p.z, 20, c[0] + 0.05, c[1] + 0.05, c[2] + 0.05, 0.9 * k);
+            fx.add(p.x, p.y, p.z, { s0: sc[0] * (2.6 + 3.4 * n1) * far, life: 1e-4, c: [c[0] * 1.35 * k * h, c[1] * 1.35 * k * h, c[2] * 1.35 * k * h], type: 2, seed: 0 }); fx.glow(p.x, p.y, p.z, 20, c[0] + 0.05, c[1] + 0.05, c[2] + 0.05, (ultra ? 1.5 : 0.9) * k);
+            if (ultra && dist < 420 && ns < MAX) { A.set([p.x, p.y, p.z, 15 * Math.min(1.4, far)], ns * 4); const q = 0.75 * k / (0.35 + 0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2]); H.set([c[0] * q + 0.03, c[1] * q + 0.03, c[2] * q + 0.03, yaw], ns++ * 4); }      // (green is bright, blue is dark: all light the land alike)
             if (Math.random() < 0.10) fx.add(p.x + (Math.random() - 0.5) * 3, p.y + (Math.random() - 0.5) * 3, p.z + (Math.random() - 0.5) * 3, { v: [0, 1.2, 0], s0: 0.9, s1: 0.2, life: 0.6, c: [c[0] * 4 + 0.6, c[1] * 4 + 0.6, c[2] * 4 + 0.6], type: 3 });
           }
         } else if (o.kind === 'parachute' && nc < 8) {
@@ -133,6 +175,7 @@
         }
       }
       for (let t = 1; t <= 8; t++) { const m = this.meshes[t]; m.count = n[t]; m.instanceMatrix.needsUpdate = true; }
+      if (G) { G.instanceCount = ns; SPILL.visible = ns > 0; if (ns) for (const k of ['aAt', 'aHue']) G.getAttribute(k).needsUpdate = true; }
       this.chute.count = nc; this.chute.instanceMatrix.needsUpdate = true;
     }
     hideAll(v) { for (let t = 1; t <= 8; t++) this.meshes[t].visible = v; this.chute.visible = v; }

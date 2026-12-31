@@ -1,6 +1,7 @@
 // tools/guide_shots.js — takes every picture of the player guide (guide/pictures/) from the running game, with one command, so that the next version
 // can renew them all. Real play: a new visitor's way through the first screens, missions flown by the pilot of tests/pilot.js with the page's own
-// controls, the pages of the menu as they are. ULTRA, 1600 x 900, no frame rate. The numbers on the pictures of page 03 are drawn here too.
+// controls, the pages of the menu as they are. HIGH, 1600 x 900, no frame rate: the level a computer with a graphics card of its own shows after it has taken the game's
+// recommendation (ULTRA is for very few since 1.0.0-rc.2; page 08 shows all three side by side, page 09 a phone on LOW). The numbers on the pictures of page 03 are drawn here too.
 //
 //   node tools/guide_shots.js                          all of them (some minutes), then a list with the sizes
 //   node tools/guide_shots.js --only first,looks       some jobs (--list names them and their pictures)
@@ -23,8 +24,9 @@ const HINTS = JSON.stringify({ launch: true, thrust: true, dock: true, crystal: 
 const SHIP = (level, more) => JSON.stringify(Object.assign({ v: 1, laser: level, shields: Math.max(1, level), engine: Math.max(0, level - 1), control: Math.max(0, level - 1), stock: { atg: 12, ata: 14, bomb: 6, beam: 250, multi: 4, mine: 3, ecm: 5 }, pods: 0, xp: {}, rack: [0, 1, 3, 2], cheat: false }, more));
 const done = (list, clean) => Object.fromEntries(list.map((id, i) => [id, clean ? { ticks: 2100 + 700 * i, score: 3400 + 2650 * i, clean: 1 } : { ticks: 2100 + 700 * i, score: 3400 + 2650 * i }]));
 const DONE = ['T/1', 'T/2', 'T/3', 'T/4', 'T/5', 'T/7', 'T/8', 'T/10', 'E/1', 'E/6', 'E/11', 'M/7'];
+let LOOK = 'high';      // the level of the pictures; tools/release_shots.js takes its show pieces on ULTRA (look('ultra'))
 const oldHand = (o) => Object.assign({
-  'idleStarF.options': JSON.stringify(Object.assign({ v: 2, fps: false, god: true, godMission: false, godBattle: false, fighters: true }, o && o.options)), 'idleStarF.quality': (o && o.quality) || 'ultra', 'idleStarF.news': VERSION, 'idleStarF.hints': HINTS,
+  'idleStarF.options': JSON.stringify(Object.assign({ v: 2, fps: false, god: true, godMission: false, godBattle: false, fighters: true }, o && o.options)), 'idleStarF.quality': (o && o.quality) || LOOK, 'idleStarF.news': VERSION, 'idleStarF.hints': HINTS,
   'idleStarF.ship': SHIP(o && o.level != null ? o.level : 3, o && o.ship), 'idleStarF.progress': JSON.stringify({ done: done(DONE) }),
 }, o && o.storage);
 
@@ -70,7 +72,8 @@ const CALM = '(()=>{try{if(!sessionStorage.__clean){sessionStorage.__clean=1;loc
 
 // ---- a page with its small vocabulary
 async function page(query, o) {
-  o = Object.assign({ size: [1600, 900], scale: 1, storage: oldHand() }, o); let S, p; for (let k = 0; !p; k++) { S = slot(); try { p = await open(query, { file: true, size: o.size, scale: o.scale, storage: o.storage, lock: 'played', before: CALM, profile: S.dir }); } catch (e) { S.free(); if (k > 5 || !/ProcessSingleton|profile/i.test(e.message)) throw e; await wait(2500); } }      // (the browser before it has not let go of the folder yet)
+  o = Object.assign({ size: [1600, 900], scale: 1, storage: oldHand() }, o); let S, p; for (let k = 0; !p; k++) { S = slot(); try { p = await open(query, Object.assign({ file: true, size: o.size, scale: o.scale, storage: o.storage, lock: 'played', before: CALM, profile: S.dir, touch: !!o.touch }, o.root ? { root: o.root } : null)); } catch (e) { S.free(); if (k > 5 || !/ProcessSingleton|profile/i.test(e.message)) throw e; await wait(2500); } }      // (the browser before it has not let go of the folder yet)
+  const asked = o.storage && o.storage['idleStarF.quality'];      // the level this page was opened with: a picture of another one is no picture of ours
   const t = {
     p, ev: (s) => p.eval(s), press: (c, ms) => p.press(c, ms), wait,
     // the menu is there, and stays: nobody touches it for minutes while the computer works, and it must not begin a battle by itself
@@ -81,9 +84,10 @@ async function page(query, o) {
     focus: async (act) => { await p.eval('(()=>{const F=SF.app.front,i=F.items().findIndex((e)=>e.dataset.act===' + JSON.stringify(act) + ');if(i>=0)F.setFocus(i);})()'); await wait(350); },
     opt: (k, v) => p.eval('SF.app.api.setOption(' + JSON.stringify(k) + ',' + JSON.stringify(v) + '), 1'),
     // in the air: the map is there, the picture stands at its full number of pixels
-    air: async () => { await p.until('!!(window.SF && SF.app && SF.app.ship && !SF.app.loading && !SF.app.translating && !(SF.app.front && SF.app.front.isOpen) && SF.app.loop.ticks > 4)', 120000); await t.full(); await p.eval(HELP); },
-    full: () => p.eval('(()=>{const A=SF.app;A.holdRes=true;A.resScale=1;A.renderer.setPixelRatio(Math.min(SF.gfx.quality.dpr||1,devicePixelRatio||1));A.api.resize();return true;})()'),
-    ultra: async () => { await p.eval("SF.app.api.setOption('fps', false), SF.app.api.setOption('quality', 'ultra'), 1"); await wait(400); await p.until('!SF.app.translating && !SF.app.loading', 120000); await t.full(); },
+    air: async () => { await p.until('!!(window.SF && SF.app && SF.app.ship && !SF.app.loading && !SF.app.translating && !(SF.app.front && SF.app.front.isOpen) && SF.app.loop.ticks > 4)', 120000); await t.full(); await p.eval(HELP); await p.gas(); },      // (gas: an ULTRA page has its bodies of gas before the flight goes on)
+    full: () => p.eval('(()=>{const A=SF.app;A.holdRes=true;A.resScale=1;A.renderer.setPixelRatio(SF.gfx.ratio?SF.gfx.ratio(SF.gfx.quality.id):Math.min(SF.gfx.quality.dpr||1,devicePixelRatio||1));A.api.resize();return true;})()'),      // (gfx.ratio: LOW draws up to two pixels a point on a phone; a copy of an older version has no such word)
+    // the new picture is there after a change of the level
+    settled: async () => { await wait(400); await p.until('!SF.app.translating && !SF.app.loading', 180000); await t.full(); },
     // the clock is put in before a flight that begins by the keys of the menu; arm: who will fly, and where it stands still first
     arm: async (who, n) => { await p.eval(DRIVE); await p.eval(`(()=>{FLY.who=${JSON.stringify(who || null)};FLY.stopAt=${n || 1};FLY.cond=null;FLY.hit=false;FLY.halt=false;SF.rng.seed(1234567,7654321);SF.app.still=false;return true;})()`); },
     // a flight from the menu, the same every time: who flies ({ skill, seed }, or null: nobody, then keys and places)
@@ -106,7 +110,8 @@ async function page(query, o) {
       await wait(2200);
     },
     // the picture as it stands, as a PNG: into the folder this tool works in, or into another one; clip: only this part of the window -> the path of the file
-    shot: async (name, dir, clip) => { const r = await p.send('Page.captureScreenshot', Object.assign({ format: 'png' }, clip ? { clip } : null)), f = path.join(dir ? path.resolve(dir) : TMP, name + '.png'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(r.data, 'base64')); if (!dir) TAKEN.push(name); console.log('  ' + name); return f; },
+    shot: async (name, dir, clip) => { if (asked) { const lvl = await p.eval('window.SF&&SF.gfx&&SF.gfx.quality?SF.gfx.quality.id:""'); if (lvl && lvl !== asked) throw new Error(name + ': the page draws ' + lvl.toUpperCase() + ' where ' + asked.toUpperCase() + ' was asked for (the card had no room, or refused a shader)'); }
+      const r = await p.send('Page.captureScreenshot', Object.assign({ format: 'png' }, clip ? { clip } : null)), f = path.join(dir ? path.resolve(dir) : TMP, name + '.png'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(r.data, 'base64')); if (!dir) TAKEN.push(name); console.log('  ' + name); return f; },
     close: async () => { if (p.errors.length) { FAULTS.push(...new Set(p.errors)); console.log('  the page reported:', [...new Set(p.errors)].slice(0, 3)); } await p.close(); await wait(900); S.free(); },
   };
   return t;
@@ -138,12 +143,18 @@ const INSIDE = [[1, 1400, 470, 1376, 384], [2, 238, 620, 206, 620], [3, 548, 530
 // ---- the jobs: pictures: what it brings; run: how. The first number of a name is the page of the guide
 const JOBS = {
   // (the head of the contents, 00-cover, and the cards of its pages, card-1 to card-8, are drawn from other pictures and carry words: no flight takes them)
-  // page 01: the way of a new visitor with nothing saved, by the keys he presses, into T/1 and home again. HIGH on the first screen, as he finds it; ULTRA from then on
-  first: { pictures: ['01-first-screen', '01-title', '01-briefing', '01-start', '01-crystals', '01-to-the-mothership', '01-map', '01-frames', '01-she-has-you', '01-in-the-bay', '01-debrief'], async run() {
+  // page 01: the way of a new visitor with nothing saved, by the keys he presses, into T/1 and home again. LOW on the first screen, as he finds it, with the level the game
+  // recommends on this computer; there he takes that level (the guide's), as a click on its word does. LET'S GO with the recommendation in view is his answer, and nobody asks
+  // again (sf_fit.js): so the card of the main menu, 01-fit, comes from a second visitor who went on before the game had measured. (When the computer is busy the game names
+  // another level than the guide shows: then the job says so and takes nothing)
+  first: { pictures: ['01-first-screen', '01-fit', '01-title', '01-briefing', '01-start', '01-crystals', '01-to-the-mothership', '01-map', '01-frames', '01-she-has-you', '01-in-the-bay', '01-debrief'], async run() {
+    { const u = await page('', { storage: null }); try { await u.front(); await u.p.until('!SF.app.loading', 180000); await u.ev("SF.app.api.setOption('fps', false), 1"); if (await u.ev('SF.fit.level')) throw new Error('too late for the card of the main menu: the game had measured before LET\'S GO'); await u.act('go'); await u.p.until("SF.app.front.screen==='title'&&!!document.querySelector('.sf-fitcard')", 120000); await wait(3200); await u.shot('01-fit'); } finally { await u.close(); } }
     const t = await page('', { storage: null }), D = 'SF.app.dock', near = (n) => `SF.app.game.ships.items.some((e)=>{const s=SF.app.ship;return e.alive&&e.kind==='bonus'&&Math.hypot(SF.wrapDelta(e.x/G.P-s.x),SF.wrapDelta(e.y/G.P-s.y))<${n};})`;
     try {
-      await t.front(); await t.p.until('!SF.app.loading', 180000); await wait(2600); await t.shot('01-first-screen');
-      await t.press('Enter'); await wait(500); await t.press('Enter'); await wait(1200); await t.ultra(); await wait(4200); await t.shot('01-title');
+      await t.front(); await t.p.until('!SF.app.loading', 180000); await t.ev("SF.app.api.setOption('fps', false), 1"); await t.p.until('!!SF.fit.level', 90000); await wait(1500);
+      const fits = await t.ev('SF.fit.level'); if (fits !== LOOK) throw new Error('the game recommends ' + fits.toUpperCase() + ' on this computer just now, the guide shows ' + LOOK.toUpperCase() + ': take this job again when nothing else draws');
+      await t.shot('01-first-screen');
+      await t.ev('SF.app.front.pickFirst("quality", ' + JSON.stringify(LOOK) + '), 1'); await wait(500); await t.act('go'); await t.settled(); await wait(4200); await t.shot('01-title');
       await t.press('Enter'); await wait(2600); await t.shot('01-briefing');
       await t.arm({ skill: 1, from: 78, gems: 30 }, 74); await t.press('Enter'); await wait(500); await t.air(); await t.p.until('FLY.hit', 60000); await wait(150); await t.shot('01-start');
       await t.when('FLY.t>134&&' + near(3.2)); await t.shot('01-crystals');
@@ -214,6 +225,21 @@ const JOBS = {
   clip: { pictures: ['07-clip'], run: () => flight('T/3', 420, null, async (t) => { await t.press('Escape'); await wait(900); await t.shot('07-clip'); }, { size: [1280, 720], scale: 1.25, options: { clips: 'hud' } }) },
   // page 08: the same moment in the three qualities
   ...Object.fromEntries(['low', 'high', 'ultra'].map((q) => [q, { pictures: ['08-' + q], run: () => flight('T/2', 860, null, async (t) => { await t.ev('G.bare()'); await t.fly(880); await wait(1200); await t.shot('08-' + q); }, { level: 5, quality: q }) }])),
+  // page 09: a phone and a tablet, on LOW as they begin. A window with fingers (tools/page_driver.js, touch): a phone of 800 x 450 points with two pixels to a point, a tablet of
+  // 1600 x 900. A thumb lies on the stick and one on FIRE while the picture is taken; HELP as a phone shows it
+  fingers: { pictures: ['09-phone', '09-help', '09-tablet'], async run() {
+    const glass = async (size, scale, name, help) => {
+      const t = await page('', { size, scale, touch: true, storage: oldHand({ level: 3, quality: 'low', options: { fighters: false } }) });
+      try {
+        if (help) { await t.front(); await t.p.until('!SF.app.loading', 180000); await t.act('help', 1800); await t.shot(help); await t.show('title'); }
+        await t.roam('WARRIOR1_BLNKBLNK', { hour: 16.6 }); await t.ev('G.quiet()'); await t.ev('G.put(69,61,G.land(69,61)+2.2,20,-3,-12,2400)'); await t.fly(28);
+        const at = await t.ev('(()=>{const L=SF.touch.L,f=L.B.fire;return [L.stick.x,L.stick.y,L.stick.r,f.x,f.y];})()'); await t.ev('SF.app.still=false,FLY.halt=true,1');      // (the picture goes on, the flight stands: the controls answer the fingers)
+        await t.p.fingers('down', [[1, at[0], at[1]]]); await wait(120); await t.p.fingers('move', [[1, at[0] + at[2] * 0.55, at[1] - at[2] * 0.3]]); await wait(120); await t.p.fingers('down', [[1, at[0] + at[2] * 0.55, at[1] - at[2] * 0.3], [2, at[3], at[4]]]); await wait(900);
+        await t.shot(name); await t.p.fingers('up', []); await wait(200);
+      } finally { await t.close(); }
+    };
+    await glass([800, 450], 2, '09-phone', '09-help'); await glass([1600, 900], 1, '09-tablet');
+  } },
   // the pages of the menu, in a window of 1280 x 720 drawn at 125 %: their small print stays readable in the guide. (cardFit: which quality fits the card is a guess
   // that depends on how busy this computer is just now; it stays out of the picture)
   menu: { pictures: ['02-controls', '05-missions', '06-battle-page', '07-free-roam', '07-ship', '07-pilot', '07-save', '08-graphics', '08-about'], async run() {
@@ -253,5 +279,5 @@ async function main() {
   if (FAULTS.length) bad.push('the page reported errors'); console.log(TAKEN.length + ' pictures in ' + Math.round((Date.now() - t0) / 1000) + ' s' + (bad.length ? '\nNOT GOOD: ' + bad.join('\n') : '')); if (bad.length) process.exitCode = 1;
 }
 // for other tools (tools/release_shots.js): the page with its vocabulary, who sits at it, the clock and the helpers in the page, the JPEGs
-module.exports = { page, oldHand, SHIP, done, DRIVE, HELP, wait, jpegs, JOBS };
+module.exports = { page, oldHand, SHIP, done, DRIVE, HELP, wait, jpegs, JOBS, look: (q) => { LOOK = q; } };
 if (require.main === module) main().catch((e) => { console.log('ERROR', e.message); process.exit(1); });

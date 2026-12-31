@@ -14,12 +14,12 @@
   const T = { SMOKE: 0, SPARK: 1, GLOW: 2, STAR: 3, RING: 4, SPRAY: 5, CLOUD: 6, FLAKE: 7 };
   // one particle in the pool: S numbers
   const S = 25, X = 0, Y = 1, Z = 2, VX = 3, VY = 4, VZ = 5, AGE = 6, LIFE = 7, S0 = 8, S1 = 9, R = 10, G = 11, B = 12, A = 13, TYPE = 14, SEED = 15, HEAT = 16, COOL = 17, GRAV = 18, DRAG = 19, F0 = 20, F1 = 21, FLAG = 22, FIN = 23, GRP = 24, GROUPS = 64;
-  const FLAT = 1, BOUNCE = 2, HUG = 3;
+  const FLAT = 1, BOUNCE = 2, HUG = 3, NONE = [];
 
   const VS = /* glsl */`
     attribute vec2 aQuad; attribute vec4 aPos, aCol, aMisc, aVel;      // aPos.w size; aMisc: type, age 0..1, seed, heat; aVel: speed, w 1 = a flat ring, a spark that flies along with the camera; a puff: sun and sky that reach it through its cloud, 0, its moment 0..1
     varying vec2 vUv; varying float vZ; flat varying vec4 vCol, vMisc, vTex, vSun, vFog, vPoint, vDir, vUp; flat varying float vSoft, vSky;
-    uniform sampler2D uLightTex; uniform int uLightCount; uniform vec4 uLightsPosRad[12]; uniform vec4 uLightsColor[12]; uniform vec2 uRes; uniform float uNear; uniform vec3 uCamV;
+    uniform sampler2D uLightTex; uniform int uLightCount; uniform vec4 uLightsPosRad[12]; uniform vec4 uLightsColor[12]; uniform vec2 uRes; uniform float uNear; uniform vec3 uCamV; uniform vec4 uAtlas;      // the pictures of the puffs: kinds, moments, columns, rows
     void main() {
       float type = aMisc.x, size = aPos.w; vec3 c = aPos.xyz, to = c - cameraPosition; float dist = length(to), px = 2.0 * dist / projectionMatrix[1][1] * uRes.y;
       vec3 Rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), F = cross(Rt, Up), wp;
@@ -40,8 +40,8 @@
         float a = aMisc.z * 6.2831853 + aMisc.y * (fract(aMisc.z * 13.0) - 0.5) * 1.3, cs = cos(a), sn = sin(a), fl = fract(aMisc.z * 57.0) < 0.5 ? -1.0 : 1.0; if (type > 2.5 && type < 3.5) { cs = cos(aMisc.z); sn = sin(aMisc.z); }
         vec3 ax = Rt * cs + Up * sn, ay = Up * cs - Rt * sn; wp = c + (ax * aQuad.x + ay * aQuad.y) * size;
         if (type < 0.5 || type > 4.5) {                              // a puff: which two moments of which kind, and its light in the picture's own axes
-          vUv.x = 0.5 + fl * aQuad.x; ax *= fl; mat3 M = mat3(ax, ay, F); float f = clamp(aVel.w, 0.0, 1.0) * 15.0, k = floor(fract(aMisc.z * 7.13) * 4.0) * 16.0, i0 = k + floor(f), i1 = k + min(floor(f) + 1.0, 15.0);
-          vTex = vec4(mod(i0, 8.0), floor(i0 / 8.0), mod(i1, 8.0), floor(i1 / 8.0)); vPoint.w = fract(f);
+          vUv.x = 0.5 + fl * aQuad.x; ax *= fl; mat3 M = mat3(ax, ay, F); float f = clamp(aVel.w, 0.0, 1.0) * (uAtlas.y - 1.0), k = floor(fract(aMisc.z * 7.13) * uAtlas.x) * uAtlas.y, i0 = k + floor(f), i1 = k + min(floor(f) + 1.0, uAtlas.y - 1.0);
+          vTex = vec4(mod(i0, uAtlas.z), floor(i0 / uAtlas.z), mod(i1, uAtlas.z), floor(i1 / uAtlas.z)) / uAtlas.zwzw; vPoint.w = fract(f);
           float sh = textureLod(uLightTex, (vec2(-c.x, c.z) / 8.0 + 0.5) / 256.0, 0.0).r;
           vSun = vec4(uSun1Dir * M, smoothstep(-4.0, 1.0, c.y + size * 0.2 - sh) * aVel.x); vSky = aVel.y; vUp = vec4(vec3(0.0, 1.0, 0.0) * M, clamp(size / px / 330.0 - 0.28, 0.0, 1.0) * uNear);
           vec3 pd = vec3(0.0); float ps = 0.0;
@@ -55,7 +55,7 @@
     }`;
   const FS = /* glsl */`
     precision highp sampler3D; varying vec2 vUv; varying float vZ; flat varying vec4 vCol, vMisc, vTex, vSun, vFog, vPoint, vDir, vUp; flat varying float vSoft, vSky;
-    uniform vec3 uSunCol, uSun2Col, uAmbUp, uAmbDn; uniform sampler2D uFireA, uFireB; uniform sampler3D uNoise; uniform vec3 uRamp[3];
+    uniform vec3 uSunCol, uSun2Col, uAmbUp, uAmbDn; uniform sampler2D uFireA, uFireB; uniform sampler3D uNoise; uniform vec3 uRamp[3]; uniform vec4 uAtlas;
     ${SF.GLSL_SOFT}
     ${SF.GLSL_FIRE}
     void main() {
@@ -67,7 +67,7 @@
         float g = 0.42 * n + 0.28 * m + 0.18 * f + 0.12 * p + (body - 0.55) * 0.46; a = smoothstep(0.28 + 0.18 * age, 0.86 + 0.08 * age, g) * smoothstep(0.0, 0.55, body) * vCol.a; if (a < 0.004) discard;
         c = vCol.rgb * (uSunCol * vSun.w * (0.36 + 0.42 * f + 1.6 * vSun.x) + uAmbUp * 0.62 + uAmbDn * 0.22 + vPoint.rgb * 0.7) * a;
       } else if (type < 0.5 || type > 4.5) {                          // a puff: two moments of the atlas, light from six sides
-        if (r > 1.0) discard; vec2 u0 = (vTex.xy + vUv) * 0.125, u1 = (vTex.zw + vUv) * 0.125; vec4 P = mix(texture(uFireA, u0), texture(uFireA, u1), vPoint.w), Q = mix(texture(uFireB, u0), texture(uFireB, u1), vPoint.w); float k = P.a;
+        if (r > 1.0) discard; vec2 u0 = vTex.xy + vUv / uAtlas.zw, u1 = vTex.zw + vUv / uAtlas.zw; vec4 P = mix(texture(uFireA, u0), texture(uFireA, u1), vPoint.w), Q = mix(texture(uFireB, u0), texture(uFireB, u1), vPoint.w); float k = P.a;
         if (vUp.w > 0.0) {                                            // near the eye the puff needs more grain than its picture has
           vec3 n = texture(uNoise, vec3(vUv * 1.9, vMisc.z * 7.0 + age * 0.35)).rgb, f = texture(uNoise, vec3(vUv * 5.7 + n.rg * 0.34, vMisc.z * 3.0 - age * 0.55)).rgb; k = clamp(k + ((n.g - 0.5) * 5.0 + (f.g - 0.5) * 3.4) * k * (1.0 - k) * vUp.w, 0.0, 1.0); Q.a += ((n.r - 0.5) * 0.34 + (f.r - 0.5) * 0.46) * vUp.w; P.rgb *= 1.0 + (f.b - 0.5) * 0.5 * vUp.w;
         }
@@ -104,35 +104,41 @@
       const g = this.geo = new THREE.InstancedBufferGeometry(), e = [], o = 0.5 / Math.cos(Math.PI / 8), at8 = (k) => [Math.cos((k + 0.5) * Math.PI / 4) * o, Math.sin((k + 0.5) * Math.PI / 4) * o];      // an eight-cornered card: less empty air to paint than a square
       for (let k = 1; k < 7; k++) e.push(...at8(0), ...at8(k), ...at8(k + 1));
       g.setAttribute('aQuad', new THREE.Float32BufferAttribute(e, 2)); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(54), 3));            // (position: unused; three wants one)
-      const at = (name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
-      this.aPos = at('aPos'); this.aCol = at('aCol'); this.aMisc = at('aMisc'); this.aVel = at('aVel'); g.instanceCount = 0;
-      this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial(Object.assign({ uniforms: gfx.sharedUniforms(Object.assign({ uFireA: this.tex.a, uFireB: this.tex.b, uNoise: this.tex.noise, uRamp: this.ramp, uNear: { value: 1 }, uCamV: { value: this.camV } }, soft)), vertexShader: gfx.GLSL_SKY + VS, fragmentShader: FS, side: THREE.DoubleSide }, blend)));
+      const at = (name) => { const a = new THREE.InstancedInterleavedBuffer(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, new THREE.InterleavedBufferAttribute(a, 4, 0)); return a; };      // (this kind of list can be drawn from any place on: see _between)
+      this.aPos = at('aPos'); this.aCol = at('aCol'); this.aMisc = at('aMisc'); this.aVel = at('aVel'); g.instanceCount = 0; this.gas = null; this.more = [];
+      this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial(Object.assign({ uniforms: gfx.sharedUniforms(Object.assign({ uFireA: this.tex.a, uFireB: this.tex.b, uNoise: this.tex.noise, uRamp: this.ramp, uNear: { value: 1 }, uCamV: { value: this.camV }, uAtlas: this.layout = { value: new THREE.Vector4(4, 16, 8, 8) } }, soft)), vertexShader: gfx.GLSL_SKY + VS, fragmentShader: FS, side: THREE.DoubleSide }, blend)));
       this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; fxs.add(this.mesh);
       this.beams = new SF.Beams(fxs, soft, blend, this.tex.noise, this.ramp); this.marks = new SF.Marks(fxs, soft, this.tex.noise, blend); this.shelter = null; this.marks.keepOut = (m) => !!this.shelter && this.indoors(m.x, m.y, m.z);
       // ---- rubble
       this.debris = []; for (let i = 0; i < MAX_DEBRIS; i++) this.debris.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0, scale: 1, sx: 1, sy: 1, sz: 1, hot: 0, trail: 0, age: 0, life: 3 });
-      this.debrisCursor = 0; this.rubble = RUBBLE[1];
+      this.debrisCursor = 0; this.rubble = RUBBLE[1]; this.loose = false; this.warm = 6;      // loose: some rubble may fly
       this.debrisMesh = new THREE.InstancedMesh(FX.SCRAP.stone(), gfx.modelMaterial({ damage: 0.42 }), MAX_DEBRIS);
       this.ironMesh = new THREE.InstancedMesh(FX.SCRAP.iron(), this.debrisMesh.material, MAX_DEBRIS);                                                                     // what flies off ships and weapons
       for (const m of [this.debrisMesh, this.ironMesh]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); gfx.castShadow(m); scene.add(m); }
       this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._p = new THREE.Vector3(); this._s = new THREE.Vector3();
       // ---- lights that fade (flashes) and lights of one frame (glows: engines, crystals, lasers)
       this.lights = []; for (let i = 0; i < FLASHES; i++) this.lights.push({ active: false, x: 0, y: 0, z: 0, vy: 0, radius: 60, r: 1, g: 0.6, b: 0.2, intensity: 0, age: 0, life: 0.3 });
-      this.waves = []; this.dt = 0; this.glows = []; this.fires = new Map(); this.clouds = []; this.jobs = []; this.wind = [1.7, 0.95]; this.cx = 0; this.cy = 0; this.cz = 0; this.groundY = null; this.space = false; this.sea = SF.WATER_Y; this.veil = this._blind = this._cover = this._thick = 0; this.Q = null; this.atlas = null;
-      this.applyQuality(gfx.quality);
+      this.waves = []; this.dt = 0; this.glows = []; this.fires = new Map(); this.clouds = []; this.jobs = []; this.wind = [1.7, 0.95]; this.cx = 0; this.cy = 0; this.cz = 0; this.groundY = null; this.space = false; this.sea = SF.WATER_Y; this.veil = this._blind = this._cover = this._thick = 0; this.Q = null; this.atlas = this.job = null;
+      this.applyQuality(gfx.quality); const later = root.setTimeout, turn = () => { if (!this.gone && !this.pictures()) later(turn, 12); }; if (later) later(turn, 0);      // (the quality of the page is chosen a moment after this: whoever starts on LOW had waited for the pictures of HIGH as well)
     }
     get ribbon() { return this.beams.ribbon; } set ribbon(r) { this.beams.ribbon = r; }      // [{x, y, z}] points of the beam laser this frame
 
-    // budgets, and the pictures of the puffs: small ones on LOW
+    // budgets
     applyQuality(Q) {
-      this.Q = Q; const f = Q.fire || 0, cell = f ? 256 : 128; this.fire = f; this.budget = BUDGET[f]; this.rubble = RUBBLE[f]; this.marks.budget = MARKS[f]; this.beams.budget = [16, 48, 72][f]; while (this.count > this.budget) this.count--; this.mesh.material.uniforms.uNear.value = f ? 1 : 0;
-      if (this.atlas && this.atlas.cell === cell) return; const old = this.atlas, F = this.atlas = SF.makeFire(SF.gfx.renderer, cell, f ? 96 : 64); this.tex.a.value = F.a; this.tex.b.value = F.b; this.tex.noise.value = F.noise; if (old) old.dispose();
+      this.Q = Q; const f = this.fire = Q.fire || 0; this.budget = BUDGET[f]; this.rubble = RUBBLE[f]; this.marks.budget = MARKS[f]; this.beams.budget = [16, 48, 72][f]; while (this.count > this.budget) this.count--; this.mesh.material.uniforms.uNear.value = f ? 1 : 0; this.warm = 6;
+    }
+    // the noise and the pictures of the puffs for this level (sf_fire.js), a few at a time, while the page still loads and in the first pictures of a flight; the old ones stay until the new
+    // ones are all there. all: at once (a scripted picture). true: they are there
+    pictures(all) {
+      if (SF.gfx.quality !== this.Q) this.applyQuality(SF.gfx.quality); const f = this.fire; if (this.atlas && this.atlas.cell === f) { if (this.job) { this.job.dispose(); this.job = null; } return true; }
+      if (this.job && this.job.cell !== f) { this.job.dispose(); this.job = null; } const F = this.job || (this.job = SF.makeFire(SF.gfx.renderer, f)), P = F.plan; if (F.step && !F.step(all)) return false;
+      if (this.gas) { this.gas.dispose(); this.gas = null; } if (this.atlas) this.atlas.dispose(); this.atlas = F; this.job = null; this.tex.a.value = F.a; this.tex.b.value = F.b; this.tex.noise.value = F.noise; if (P) this.layout.value.set(P.kinds, P.frames, P.cols, F.rows); if (f > 1 && SF.Gas && SF.Gas.on && P) this.gas = new SF.Gas(this, this._soft, this._blend); return true;      // (ULTRA: blasts that were let loose)
     }
     clear() {
-      this.count = 0; this.fires.clear(); this.clouds.length = this.glows.length = this.waves.length = this.jobs.length = 0; this.veil = this._blind = this._cover = this._thick = 0; this.beams.clear(); this.marks.clear();
-      for (const l of [this.debris, this.lights]) for (const d of l) d.active = false;
+      this.count = 0; if (this.gas) this.gas.clear(); this.fires.clear(); this.clouds.length = this.glows.length = this.waves.length = this.jobs.length = 0; this.veil = this._blind = this._cover = this._thick = 0; this.beams.clear(); this.marks.clear();
+      for (const l of [this.debris, this.lights]) for (const d of l) d.active = false; this.loose = false;
     }
-    dispose() { this.fxScene.remove(this.mesh); this.scene.remove(this.debrisMesh); this.scene.remove(this.ironMesh); this.beams.dispose(); this.marks.dispose(); this.atlas.dispose(); for (const o of [this.mesh, this.debrisMesh, this.ironMesh]) { o.geometry.dispose(); o.material.dispose(); } }
+    dispose() { this.fxScene.remove(this.mesh); this.scene.remove(this.debrisMesh); this.scene.remove(this.ironMesh); this.beams.dispose(); this.marks.dispose(); this.gone = true; for (const a of [this.gas, this.atlas, this.job]) if (a) a.dispose(); for (const m of this.more) { this.fxScene.remove(m); m.geometry.dispose(); } for (const o of [this.mesh, this.debrisMesh, this.ironMesh]) { o.geometry.dispose(); o.material.dispose(); } }
 
     // ---- one particle ---------------------------------------------------------------------------------------
     // o: { v: [x,y,z], s0, s1 (size at birth and end), life, c: [r,g,b], a, type, grav, drag, heat, cool (seconds until cold), seed,
@@ -193,7 +199,8 @@
     // ---- per render frame (dt seconds). groundY(x, z): scene ground height for what bounces and creeps ----
     update(dt, groundY) {
       const space = this.space = !!(SF.app && SF.app.world && SF.app.world.space), sea = this.sea = space ? -1e9 : SF.WATER_Y; if (space) groundY = VOID;      // CONTRACTS C81: no ground, no sea, no weight
-      this.still = !(dt > 0); this.dt = dt; this.groundY = groundY; if (SF.gfx.quality !== this.Q) this.applyQuality(SF.gfx.quality);
+      this.still = !(dt > 0); this.dt = dt; this.groundY = groundY; if (SF.gfx.quality !== this.Q) this.applyQuality(SF.gfx.quality); if (!this.atlas || this.atlas.cell !== this.fire) { const A = SF.app; this.pictures(!!A && !!(A.sceneRunning || A.freeze || A.scripted || A.photo)); }
+      if (this.gas) { const A = SF.app; if (!(A && A.loading)) this.gas.work(!!A && !!(A.sceneRunning || A.freeze || A.scripted)); this.gas.update(dt); this._gleam(); }
       this._eyes(dt); this._fires(dt); this._jobs(dt); const eyes = !(SF.app && SF.app.proxy && SF.app.proxy.suspended), D = this.D, I = this.idx, wx = this.wind[0], wz = this.wind[1];
       for (let j = this.count - 1; j >= 0; j--) {
         const q = I[j] * S; if ((D[q + AGE] += dt) >= D[q + LIFE]) { const l = --this.count, k = I[j]; I[j] = I[l]; I[l] = k; continue; }
@@ -204,12 +211,16 @@
         if (w === HUG) { const h = g + (D[q + S0] + (D[q + S1] - D[q + S0]) * D[q + AGE] / D[q + LIFE]) * 0.16; D[q + Y] += (h - D[q + Y]) * Math.min(1, dt * 9); }
         else if (D[q + Y] < g) { D[q + Y] = g + 0.02; D[q + VY] = Math.abs(D[q + VY]) * 0.42; D[q + VX] *= 0.62; D[q + VZ] *= 0.62; if (g <= sea) D[q + AGE] = D[q + LIFE]; }
       }
-      for (const d of this.debris) if (d.active) this._shard(d, dt, groundY);
+      if (this.loose) { let any = false; for (const d of this.debris) if (d.active) { this._shard(d, dt, groundY); any = any || d.active; } this.loose = any; }
       for (let i = this.waves.length - 1; i >= 0; i--) if ((this.waves[i].t += dt) > this.waves[i].life) this.waves.splice(i, 1);
       for (const l of this.lights) if (l.active) { l.y += l.vy * dt; if ((l.age += dt) >= l.life) l.active = false; }
       this.beams.update(dt, this.wind); this.marks.update(dt);
     }
 
+    // the light a fireball throws while it burns, as long and as uneven as the fire is
+    _gleam() {
+      const L = this.world().light, k0 = this.calm() ? 0.45 : 1; for (const g of this.gas.list) { if (g.T.loop) continue; const s = this.gas.step(g), k = Math.min(1, s / 6) * (1 - Math.min(1, Math.max(0, (s - 45) / 85))); if (k <= 0.02) continue; const y = g.y + g.size * (g.T.floor ? 0.16 + 0.0028 * s : 0.0012 * s); this.glow(g.x, y, g.z, g.size * 1.25, L[0], L[1], L[2], 1.5 * k * k0 * g.heat * (0.86 + 0.14 * Math.sin(g.age * 41 + g.seed * 9))); }
+    }
     // the pilot is never blind for longer than about half a second: when smoke covers the middle of the view (_thick, from prepare: how much
     // hangs there, before anything is taken away), what is near the camera thins out until one sees again; then it may come back slowly
     _eyes(dt) {
@@ -222,20 +233,23 @@
       if (this.dt > 0) { const w = this.was || (this.was = { x: cx, y: cy, z: cz }), x = this.near(cx - w.x), y = cy - w.y, z = this.near(cz - w.z); if (Math.hypot(x, y, z) < 40) this.camV.set(x, y, z).divideScalar(this.dt); else this.camV.set(0, 0, 0); w.x = cx; w.y = cy; w.z = cz; }
       this.cx = cx; this.cy = cy; this.cz = cz; const span = this.span, half = span / 2, wx = (x) => cx + ((((x - cx + half) % span) + span) % span) - half, wz = (z) => cz + ((((z - cz + half) % span) + span) % span) - half;
       // sort keys: log distance in 1024 steps, far first (counting sort)
-      const n0 = this._bin || (this._bin = new Uint32Array(1025)); n0.fill(0); const K = this.key, I = this.idx, D = this.D, n = this.count, O = this.order;
+      const n0 = this._bin || (this._bin = new Uint32Array(1025)), K = this.key, I = this.idx, D = this.D, n = this.count, O = this.order; if (n) n0.fill(0);
       for (let j = 0; j < n; j++) { const q = I[j] * S, x = wx(D[q]) - cx, y = D[q + Y] - cy, z = wz(D[q + Z]) - cz, k = 1023 - Math.min(1023, Math.max(0, Math.log2(Math.sqrt(x * x + y * y + z * z) + 1) * 92) | 0); K[j] = k; n0[k + 1]++; }
-      for (let i = 0; i < 1024; i++) n0[i + 1] += n0[i]; for (let j = 0; j < n; j++) O[n0[K[j]]++] = I[j];
+      if (n) for (let i = 0; i < 1024; i++) n0[i + 1] += n0[i]; for (let j = 0; j < n; j++) O[n0[K[j]]++] = I[j];
       // how deep a puff sits in its cloud, seen from the sun and from above: its place among the others of the group (mean and spread along both ways)
-      const sun = SF.gfx.U.uSun1Dir.value, W = this._gw || (this._gw = new Float64Array(GROUPS * 5)); W.fill(0);
+      const sun = SF.gfx.U.uSun1Dir.value, W = this._gw || (this._gw = new Float64Array(GROUPS * 5)); if (n) W.fill(0);
       for (let j = 0; j < n; j++) { const q = I[j] * S, g = D[q + GRP] * 5; if (!g) continue; const h = D[q + Y], a = (wx(D[q]) - cx) * sun.x + h * sun.y + (wz(D[q + Z]) - cz) * sun.z; W[g] += 1; W[g + 1] += a; W[g + 2] += a * a; W[g + 3] += h; W[g + 4] += h * h; }
-      for (let g = 5; g < W.length; g += 5) { const m = W[g]; if (!m) continue; W[g + 1] /= m; W[g + 2] = 1 / Math.sqrt(Math.max(1, W[g + 2] / m - W[g + 1] * W[g + 1])); W[g + 3] /= m; W[g + 4] = 1 / Math.sqrt(Math.max(1, W[g + 4] / m - W[g + 3] * W[g + 3])); }
+      if (n) for (let g = 5; g < W.length; g += 5) { const m = W[g]; if (!m) continue; W[g + 1] /= m; W[g + 2] = 1 / Math.sqrt(Math.max(1, W[g + 2] / m - W[g + 1] * W[g + 1])); W[g + 3] /= m; W[g + 4] = 1 / Math.sqrt(Math.max(1, W[g + 4] / m - W[g + 3] * W[g + 3])); }
       const P = this.aPos.array, C = this.aCol.array, M = this.aMisc.array, V = this.aVel.array; let w = 0;
       // clouds first (far behind everything that burns): soft puffs, nearest wrap copy, gone before the copy would switch
       for (const c of this.clouds) {
         const x = wx(c.x), z = wz(c.z), d = Math.hypot(x - cx, z - cz), a = 1 - Math.min(1, Math.max(0, (d - 720) / 260)); if (a <= 0) continue;
         for (const q of c.puffs) { if (w >= MAX) break; const o = w * 4; w++; P[o] = x + q[0]; P[o + 1] = c.y + q[1]; P[o + 2] = z + q[2]; P[o + 3] = q[3]; C[o] = 0.46; C[o + 1] = 0.40; C[o + 2] = 0.46; C[o + 3] = a * 0.20; M[o] = T.CLOUD; M[o + 1] = 0; M[o + 2] = q[4]; M[o + 3] = 0; V[o] = V[o + 1] = 1; V[o + 2] = 0; V[o + 3] = 0.80; }
       }
-      const cam = SF.app && SF.app.persp && SF.app.persp.matrixWorld.elements, veil = this.veil, thin = Math.min(1, 0.36 / (this._thick || 1e-6)); let thick = 0, seen = 0;      // smoke before the middle of the view (as -log of what comes through): all of it, and what is left of it
+      const cam = SF.app && SF.app.persp && SF.app.persp.matrixWorld.elements, veil = this.veil, thin = Math.min(1, 0.36 / (this._thick || 1e-6)), first = w; let thick = 0, seen = 0;      // smoke before the middle of the view (as -log of what comes through): all of it, and what is left of it
+      const gas = this.gas ? this.gas.prepare(cx, cy, cz, wx, wz) : NONE; for (const g of gas) {      // (a body of gas counts like a very dense puff)
+        const r = g.R * 0.7, d = g.d + 0.1, ax = (g.X - cx) / g.wide, ay = (g.my - cy) / g.high, az = (g.Z - cz) / g.wide, in_ = ax * ax + ay * ay + az * az < 0.5, near = 1 - (d - r - 34) / 60; if (near <= 0 || !cam) continue; const u = r / d, f = -((g.X - cx) * cam[8] + (g.my - cy) * cam[9] + (g.Z - cz) * cam[10]) / d, m = Math.min(1, near), k = in_ ? 1 : f > 0.5 ? Math.min(1, u * u / 0.16) * Math.min(1, Math.max(0, (u + 0.42 - Math.acos(Math.min(1, f))) / 0.42)) : 0, s = -Math.log(1 - 0.95 * k * g.solid), less = veil * m * (1 - thin * 0.25), left = 1 - less, v = g.mesh.userData.v; thick += s; seen += s * left; v[23] *= 1 - less * less; v[19] += 0.55 * less;      // (it is torn to shreds, not made into glass)
+      }
       for (let j = 0; j < n && w < MAX; j++) {
         const q = O[j] * S, o = w++ * 4, t = D[q + AGE] / D[q + LIFE], ty = D[q + TYPE], puff = ty === T.SMOKE || ty === T.SPRAY, e = puff || ty === T.RING ? 1 - (1 - t) * (1 - t) : t, u = Math.min(1, (1 - t) / 0.45);      // smoke grows fast, then slowly
         P[o] = wx(D[q]); P[o + 1] = D[q + Y]; P[o + 2] = wz(D[q + Z]); P[o + 3] = D[q + S0] + (D[q + S1] - D[q + S0]) * e;
@@ -248,18 +262,28 @@
           if (near > 0 && cam) { const u = r / d, f = -(dx * cam[8] + dy * cam[9] + dz * cam[10]) / d, m = Math.min(1, near); if (f > 0.5) { const k = Math.min(1, u * u / 0.16) * Math.min(1, Math.max(0, (u + 0.42 - Math.acos(Math.min(1, f))) / 0.42)), e = Math.min(1, Math.max(0, (d - P[o + 3] * 0.30 - 0.6) / (Math.min(15, 3 + 1.6 * P[o + 3]) - 0.6))); const s = -Math.log(1 - Math.min(0.95, C[o + 3] * k * e)); thick += s; seen += s * (1 - veil * m * (1 - thin)); } C[o + 3] *= 1 - veil * m * (1 - thin); }
         } else { V[o] = D[q + VX]; V[o + 1] = D[q + VY]; V[o + 2] = D[q + VZ]; V[o + 3] = ty === T.SPARK ? D[q + F1] : D[q + FLAG] === FLAT ? 1 : 0; }
       }
-      if (!w) { for (const a of [P, C, M, V]) a.fill(0, 0, 4); w = 1; }                              // (an invisible one keeps the program warm)
-      this.geo.instanceCount = w; for (const a of [this.aPos, this.aCol, this.aMisc, this.aVel]) { a.updateRange.count = w * 4; a.needsUpdate = true; } this.drawn = w;
-      this.beams.prepare(cx, cy, cz, wx, wz); this.marks.prepare(wx, wz);
+      const warm = this.warm > 0; if (warm) { this.warm--; if (!w) { for (const a of [P, C, M, V]) a.fill(0, 0, 4); w = 1; } }      // (in the first pictures an invisible one, so the first blast meets a program that was used before; later nothing at all is drawn and sent where nothing burns)
+      this.mesh.visible = w > 0; this.geo.instanceCount = w; if (gas.length || this.split) this._between(gas, first, w, n, n0); if (w) for (const a of [this.aPos, this.aCol, this.aMisc, this.aVel]) { a.updateRange.count = w * 4; a.needsUpdate = true; } this.drawn = w;
+      this.beams.prepare(cx, cy, cz, wx, wz, warm); this.marks.prepare(wx, wz, warm);
       // rubble: stone, and iron from ships and weapons
       let nd = 0, ni = 0;
-      for (const d of this.debris) {
+      if (this.loose) for (const d of this.debris) {
         if (!d.active) continue;
         const s = d.scale * (d.age > d.life - 0.5 ? Math.max(0.01, (d.life - d.age) * 2.0) : 1.0);
         this._q.setFromEuler(this._e.set(d.rx, d.ry, d.rz)); this._m.compose(this._p.set(wx(d.x), d.y, wz(d.z)), this._q, this._s.set(s * d.sx, s * d.sy, s * d.sz)); if (d.iron) this.ironMesh.setMatrixAt(ni++, this._m); else this.debrisMesh.setMatrixAt(nd++, this._m);
       }
       this.debrisMesh.count = nd; this.debrisMesh.instanceMatrix.needsUpdate = nd > 0; this.ironMesh.count = ni; this.ironMesh.instanceMatrix.needsUpdate = ni > 0; this._thick = thick; this._cover = 1 - Math.exp(-seen);
       this._lights(cx, cy, cz, wx, wz);
+    }
+    // bodies of gas stand between the particles: what is farther away than one is drawn before it, what is nearer after it. The particles are sorted already, so each part of them is a stretch of the list
+    _between(gas, first, w, n, n0) {
+      const at = [0]; for (const g of gas) { const key = 1023 - Math.min(1023, Math.max(0, Math.log2(g.d + 1) * 92) | 0); at.push(Math.min(w, first + (n && key > 0 ? n0[key - 1] : 0))); } at.push(w); this.split = gas.length > 0; let k = 0;
+      this.geo.instanceCount = at[1]; this.mesh.visible = at[1] > 0; gas.forEach((g, i) => { g.mesh.renderOrder = 5.01 + i * 0.02; });
+      for (let i = 1; i < at.length - 1; i++) {
+        const from = at[i], m = at[i + 1] - from; if (m <= 0) continue; let q = this.more[k++]; if (!q) { const G = new THREE.InstancedBufferGeometry(); G.setAttribute('aQuad', this.geo.attributes.aQuad); G.setAttribute('position', this.geo.attributes.position); q = new THREE.Mesh(G, this.mesh.material); q.frustumCulled = false; this.fxScene.add(q); this.more.push(q); }
+        for (const [name, b] of [['aPos', this.aPos], ['aCol', this.aCol], ['aMisc', this.aMisc], ['aVel', this.aVel]]) q.geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(b, 4, from * 4)); q.geometry.instanceCount = m; q.renderOrder = 5 + i * 0.02; q.visible = true;
+      }
+      for (; k < this.more.length; k++) this.more[k].visible = false;
     }
     // the only place that hands the effects' lights to the graphics (SF.gfx.lights, sf_light.js, keeps the strongest it can afford)
     _lights(cx, cy, cz, wx, wz) {
@@ -278,7 +302,9 @@
         return { x: c.x, y: c.y, z: c.z, puffs };
       });
     }
-    stats() { let d = 0; for (const x of this.debris) d += x.active ? 1 : 0; return { billboards: this.count, beams: this.beams.count(), debris: d, lights: this.lit || 0, trails: this.beams.trails.size, fires: this.fires.size, marks: this.marks.list.length, jobs: this.jobs.length }; }
+    // the next free place of the rubble
+    shard() { const d = this.debris[this.debrisCursor]; this.debrisCursor = (this.debrisCursor + 1) % this.rubble; this.loose = d.active = true; return d; }
+    stats() { let d = 0; for (const x of this.debris) d += x.active ? 1 : 0; return { billboards: this.count, beams: this.beams.count(), debris: d, lights: this.lit || 0, trails: this.beams.trails.size, fires: this.fires.size, marks: this.marks.list.length, jobs: this.jobs.length, gas: this.gas ? this.gas.list.length : 0, takes: this.gas ? this.gas.job.ready : 0 }; }
   }
   FX.TYPE = T; SF.FX = FX;
 })(window);

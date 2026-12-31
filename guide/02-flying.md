@@ -107,6 +107,10 @@ Plug it in and press a button. The left stick flies, the right one looks around,
 
 > To be honest: the gamepad is built, but nobody has flown with a real one yet. If something is odd, please [tell me](https://github.com/idlebg/StarfighterWebGL/issues).
 
+## With your fingers
+
+On a phone or a tablet a stick appears under your left thumb, a lever at the right edge is your speed, and a few buttons do the rest. It has a page of its own: [Phones and tablets](09-phones-and-tablets.md).
+
 ## All keys of flight
 
 <!-- made: keys-fly -->

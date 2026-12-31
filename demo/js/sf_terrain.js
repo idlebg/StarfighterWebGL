@@ -35,7 +35,7 @@
       // the shaders' view of the world: cell texture, smooth shore, terrain shadows, sky visibility (sf_fields.js)
       this.fields = SF.gfx.fields; this.fields.setWorld(world);
       SF.gfx.setPlanet(world.graphics, SF.skyFor ? SF.skyFor(world.name) : null);   // the planet's ground under its mission's sky
-      const geo = SF.geology(); geo.setWorld(world, SF.gfx.look); this.fields.onRect = (x, y, w, h) => geo.dirty(x, y, w, h); this.fields.after = () => { geo.update(); SF.sea().render(); };      // the relief (sf_geology.js)
+      const geo = SF.geology(), low = SF.lowland(); geo.setWorld(world, SF.gfx.look); if (!world.space) low.ready(geo.W.style); this.fields.onRect = (x, y, w, h) => { geo.dirty(x, y, w, h); low.dirty(x, y, w, h); }; this.fields.after = () => { SF.matgen.finish(); geo.update(); low.update(); SF.sea().render(); };      // the relief (sf_geology.js), LOW's picture of the ground (sf_lowland.js); both are made from the pictures of the materials, so these come first, whoever asks
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const k = (j * N + i) * 3; this.pos[k] = SF.sx(i); this.pos[k + 2] = SF.sz(j);   // X = -x, Z = y (sf_core.js)
       }

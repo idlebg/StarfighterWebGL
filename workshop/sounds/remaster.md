@@ -90,4 +90,4 @@ Hear it for yourself: <!-- made: pairs -->
 
 ## Do it again
 
-You need the program. The steps, the folders and the traps are in [`docs/audio/README.md`](../../docs/audio/README.md). The remastered files are on the [release page](https://github.com/idlebg/StarfighterWebGL/releases/tag/v1.0.0-rc.1) as a ZIP, because no script can make them again. As soon as you change a recipe, the game takes the sound straight from the script, until the new one has been through the program too.
+You need the program. The steps, the folders and the traps are in [`docs/audio/README.md`](../../docs/audio/README.md). The remastered files are on the [release page](https://github.com/idlebg/StarfighterWebGL/releases/tag/v1.0.0-rc.2) as a ZIP, because no script can make them again. As soon as you change a recipe, the game takes the sound straight from the script, until the new one has been through the program too.

@@ -100,11 +100,18 @@
     let id = byKey.get(key); if (!id) { id = recipes.length; recipes.push(r); byKey.set(key, id); } return id;
   };
   SF.moverRow = function (id, scale) {
-    if (!id || !recipes[id]) return 0; const key = id + ':' + scale; let n = rows.get(key); if (n) return n; n = rows.size + 1; if (n >= MOVERS) return 0;      // a full table: the part stands still
+    if (!id || !recipes[id]) return 0; const key = id + ':' + scale; let n = rows.get(key); if (n) return n; n = rows.size + 1; if (n >= Math.min(MOVERS, SF.moverRows || MOVERS)) return 0;      // a full table: the part stands still
     const r = recipes[id].slice(); r[0] *= scale; r[1] *= scale; r[2] *= scale; if (r[3] === KIND.slide) r[8] *= scale; if (r[3] === KIND.bloom) r[9] *= scale; table.set(r, n * 12); rows.set(key, n); return n;
   };
+  // Most phones give a vertex shader 256 numbers of four and no more (41 of 100 Android phones, 2026); this table takes 192, the hinges of a craft 52 more: their fighters would not have been drawn at
+  // all. There the table has 56 rows. gfx.init asks the card before anything is built
+  SF.moveLimit = (gl) => { const n = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) || 256; SF.moverRows = n < 300 ? 56 : MOVERS; SF.moveDefine = { SF_MOVE: SF.moverRows * 3 }; };
+  SF.moveDefine = { SF_MOVE: MOVERS * 3 };
   SF.MOVE_GLSL = /* glsl */`
-    uniform vec4 uMovers[${MOVERS * 3}];
+    #ifndef SF_MOVE
+    #define SF_MOVE ${MOVERS * 3}
+    #endif
+    uniform vec4 uMovers[SF_MOVE];
     vec3 sfTurn(vec3 p, vec3 k, float a) { float c = cos(a); return p * c + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - c); }
     void sfMove(int i, float seed, float t, inout vec3 p, inout vec3 n) {
       vec4 a = uMovers[i * 3], k = uMovers[i * 3 + 1], q = uMovers[i * 3 + 2]; float c = fract(t * k.w + q.y + seed * q.z), g;

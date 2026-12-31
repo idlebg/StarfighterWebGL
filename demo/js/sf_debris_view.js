@@ -31,6 +31,8 @@
       this._ax = new THREE.Vector3(); this._ay = new THREE.Vector3(); this._az = new THREE.Vector3();
       this._n = [0, 0, 0]; this.flying = []; this.hot = []; this._pool = []; this.from = new WeakMap();
     }
+    // n of them are there now: only their places go to the card, not the whole buffer
+    _send(h, n) { h.count = n; if (!n) return; h.instanceMatrix.updateRange.count = n * 16; h.instanceMatrix.needsUpdate = true; }
     // fixed-point position, interpolated, unwrapped next to (refX, refY) -> scene
     _scene(px, py, pz, x, y, z, a, refX, refY, out) {
       const ix = (px + ((x - px) | 0) * a) / P24, iy = (py + ((y - py) | 0) * a) / P24, iz = (pz + (z - pz) * a) / P24;
@@ -100,7 +102,7 @@
         }
         if ((b.type & 3) === 1) { const h = this.hot[nh] || (this.hot[nh] = {}); nh++; h.key = b; h.x = p.x; h.y = p.y; h.z = p.z; h.s = s; h.comet = !!b.comet; }
       }
-      if (this.scrap) { this.scrap.count = ns; this.scrap.instanceMatrix.needsUpdate = ns > 0; } this.hot.length = nh; this.bitMesh.count = nb; this.bitMesh.instanceMatrix.needsUpdate = nb > 0; this.ironMesh.count = ni; this.ironMesh.instanceMatrix.needsUpdate = ni > 0;
+      if (this.scrap) this._send(this.scrap, ns); this.hot.length = nh; this._send(this.bitMesh, nb); this._send(this.ironMesh, ni);
       let nx = 0, nf = 0; for (const s of this.shells.values()) s.n = 0;
       if (destr) for (const sec of destr.ships.items) {
         if (!sec.alive || (sec.kind !== 'section' && sec.kind !== 'shipSection')) continue;
@@ -132,8 +134,8 @@
         for (const g of s.meshes) { g.setMatrixAt(s.n, g.userData.m ? this._mm.multiplyMatrices(m, g.userData.m) : m); const d = g.geometry.getAttribute('aInst').array; d[s.n * 2] = 0.62; d[s.n * 2 + 1] = ((sec.ref | 0) * 0.137) % 1; }
         s.n++;
       }
-      this.flying.length = nf; this.boxMesh.count = nx; this.boxMesh.instanceMatrix.needsUpdate = nx > 0;
-      for (const s of this.shells.values()) for (const g of s.meshes) { g.count = s.n; if (s.n) { g.instanceMatrix.needsUpdate = true; g.geometry.getAttribute('aInst').needsUpdate = true; } }
+      this.flying.length = nf; this._send(this.boxMesh, nx);
+      for (const s of this.shells.values()) for (const g of s.meshes) { this._send(g, s.n); if (s.n) { const a = g.geometry.getAttribute('aInst'); a.updateRange.count = s.n * 2; a.needsUpdate = true; } }
     }
     set visible(v) { this.bitMesh.visible = this.ironMesh.visible = v; if (this.scrap) this.scrap.visible = v; this.boxMesh.visible = v; for (const s of this.shells.values()) for (const h of s.meshes) h.visible = v; }
     dispose() {

@@ -8,19 +8,27 @@ You open a page, you fly, you land. On this first flight nobody shoots at you. E
 
 ## 1. Open the game
 
-Go to [idlebg.com/StarfighterWebGL](https://idlebg.com/StarfighterWebGL/). You need a computer with a keyboard and a mouse, and there is nothing to install. The very first start takes a few seconds longer than all the others, because the browser gets everything ready for your graphics card.
+Go to [idlebg.com/StarfighterWebGL](https://idlebg.com/StarfighterWebGL/). There is nothing to install. This page flies with a mouse and keys; on a phone or a tablet your thumbs do the same, and [Phones and tablets](09-phones-and-tablets.md) says how. The very first start takes a few seconds longer than all the others, because the browser gets everything ready for your graphics card.
 
 ![The first screen: HOW DO YOU WANT TO FLY? Four cards with pictures, below them the choice of graphics and sound and the button LET'S GO](pictures/01-first-screen.jpg)
 
-The game asks how you want to fly. **MODERN** is chosen already, and it is the right card for a first flight: the ship turns where you point, it forgives mistakes, and the screen helps you more. Leave the rest as it is and press **LET'S GO**.
+The game asks how you want to fly. **MODERN** is chosen already, and it is the right card for a first flight: the ship turns where you point, it forgives mistakes, and the screen helps you more.
 
-You decide nothing for ever here. **QUICK SETUP** on the main menu shows this page again whenever you like.
+Below the cards stands **GRAPHICS**. The game starts on **LOW**, its fastest level, on every device. While you read, it measures yours, and then the line beside it names the level that should run smoothly here. Choose that level there if you like, or stay on LOW: you can change it at any time. Leave the rest as it is and press **LET'S GO**.
+
+You decide nothing for ever here. **QUICK SETUP** on the main menu shows this page again whenever you like. The pictures of this guide are taken on HIGH.
 
 ## 2. FIRST FLIGHT
 
 ![The main menu: a big orange button FIRST FLIGHT, below it MISSIONS, BATTLE, FREE ROAM, OBSERVER, SHIP and PILOT; your own ship flies past the towers of the Academy](pictures/01-title.jpg)
 
 This is the main menu. The big orange button is always the next thing to do. Today it says **FIRST FLIGHT**, later it says **NEXT MISSION**. Press it, with the mouse or with <kbd>Enter</kbd>.
+
+Did you press LET'S GO before the game had finished measuring? Then a card at the right says it here, if your device can do more than LOW:
+
+![The main menu with a card at the right: THE PICTURE CAN BE BETTER HERE, and two buttons, SWITCH TO HIGH and STAY ON LOW](pictures/01-fit.jpg)
+
+Both answers are fine, and the game asks only once.
 
 ## 3. Read what there is to do
 
@@ -94,7 +102,7 @@ This page shows how it went: your time, what the crystals did for your ship, and
 * **You need a break.** <kbd>Esc</kbd> stops the game. **RESUME** goes on.
 * **You flew into a hill.** Never mind. A moment later a new ship is there.
 * **You came too close to her, and there is no frame.** Fly on and let her go ahead a little. The frames come back.
-* **It is not smooth.** Press <kbd>O</kbd>: it steps through ULTRA, LOW and HIGH. More about it: [Options, questions and answers](08-options-and-questions.md).
+* **It is not smooth.** LOW is the fastest level, and the game starts on it. <kbd>O</kbd> steps through LOW, HIGH and ULTRA. More about it: [Options, questions and answers](08-options-and-questions.md).
 
 Next: how to fly well, and how to get into the cockpit.
 

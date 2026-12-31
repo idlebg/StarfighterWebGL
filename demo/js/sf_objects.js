@@ -8,7 +8,8 @@
 // ball touches its view gets an instance, at the coarsest level whose missing parts are smaller than about one and a half pixels there, so nothing
 // pops. A model costs its many triangles only close to the eye. Levels: 0 ULTRA close, 1 HIGH close, 2, 3 (SF.MeshBuilder.level, sf_meshbuilder.js);
 // a builder is called once per level, a level that saves nothing uses the finer one. Every pass has lists of its own (PassLists) with all their
-// instance values in one buffer, sent once and only when something in it changed: a buffer per mesh filled anew before every pass cost 1.7 ms a picture.
+// instance values in two buffers, one for what stands and a small one for what turns, each sent once and only from its first to its last change: a buffer
+// per mesh filled anew before every pass cost 1.7 ms a picture, and one buffer for both went to the card whole in every picture because the guns turn.
 // A part with `aim` turns its +z to the eye (the guns that float in space).
 // aInst per instance: x = damage 0..1 (read from the destruction's hit counters, or 0.8 for wrecks), y = seed.
 // invented: the models, the animation of the radar dishes / pyramid cores, soot and fire on damaged objects.
@@ -59,66 +60,77 @@
   function sameGeometry(geo) { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) if (k !== 'aInst') g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere; return g; }
   SF.sameGeometry = sameGeometry;
 
-  // The lists of one pass (a shadow map, the mirror, the picture), known by its target, and a shadow map also by its size (several may lie side by side in one target): a mesh for every part of every level and ONE buffer for all of them
+  // The lists of one pass (a shadow map, the mirror, the picture), known by its target, and a shadow map also by its size (several may lie side by side in one target): a mesh for every part of every level
   const FL = 18;                                             // numbers an instance: its matrix, damage, seed
-  const SLACK = 5, WIDE = 1.12, TURN = 0.99897;              // a pass makes its lists for a view this much wider, and uses them until the eye has gone SLACK units or turned 2.6 degrees (TURN: its cosine): nobody sees a difference, and most pictures need no search
+  const SLACK = 5, WIDE = 1.12, TURN = 0.99897, LONGEST = 60;              // a pass makes its lists for a view this much wider, and uses them until the eye has gone SLACK units (LOW: twice as far) or turned 2.6 degrees (TURN: its cosine): nobody sees a difference, and most pictures need no search. LONGEST: so many pictures at most
+  const slack = () => (SF.gfx && SF.gfx.quality && SF.gfx.quality.models === 0 ? 2 * SLACK : SLACK);
+  // the values of many instances in ONE buffer, and the rows between which something has changed that the card does not have yet
+  class Rows {
+    constructor() { this.data = new Float32Array(0); this.buf = null; this.stale = true; this.lo = 1e9; this.hi = 0; }
+    make(n) { this.data = new Float32Array(n * FL).fill(NaN); this.buf = new THREE.InstancedInterleavedBuffer(this.data, FL, 1); this.buf.setUsage(THREE.DynamicDrawUsage); this.buf.onUpload(() => { this.lo = 1e9; this.hi = 0; }); this.stale = false; this.lo = 0; this.hi = n; }
+    note(i) { if (i < this.lo) this.lo = i; if (i >= this.hi) this.hi = i + 1; }
+    send() { if (this.hi <= this.lo) return; const r = this.buf.updateRange; r.offset = this.lo * FL; r.count = (this.hi - this.lo) * FL; this.buf.needsUpdate = true; }      // stays noted until the card has it
+  }
   class PassLists {
     constructor(layer, shadow) {
-      this.layer = layer; this.shadow = shadow; this.key = null; this.used = 0; this.items = []; this.index = new Map(); this.buf = null; this.data = null; this.stale = true; this.lo = 1e9; this.hi = 0;
-      this.was = { p: new Float64Array(3), q: new Float64Array(6), v: -1, n: 0 }; this.spins = [];      // the view these lists were made for; the parts that turn: [mesh entry, how many, entries, x, z]
+      this.layer = layer; this.shadow = shadow; this.key = null; this.used = 0; this.items = []; this.index = new Map(); this.rows = [new Rows(), new Rows()];      // rows: what stands, what turns
+      this.was = { p: new Float64Array(3), q: new Float64Array(6), v: -1, n: 0 }; this.spins = []; this.grown = 0; this.tol = 0; this.persp = true;      // the view these lists were made for; the parts that turn: [mesh entry, how many, entries, x, z]; how fine they turn
       this.group = new THREE.Group(); this.glass = new THREE.Group(); layer.group.add(this.group); layer.glass.add(this.glass);
       for (const g of [this.group, this.glass]) { g.visible = false; g.updateMatrixWorld = function () {}; }      // nothing in here ever moves: instances carry their places
     }
     // do the lists made a moment ago still serve? They hold a little more than the view showed (PassView: wide, slack). mark: remember this view
     still(cam, height, version, mark) {
       const W = this.was, p = cam.projectionMatrix.elements, w = cam.matrixWorld.elements, persp = !!cam.isPerspectiveCamera, u = persp ? 0 : -p[12] / p[0], q = persp ? 0 : -p[13] / p[5], x = w[12] + w[0] * u + w[4] * q, y = w[13] + w[1] * u + w[5] * q, z = w[14] + w[2] * u + w[6] * q, P = W.p, Q = W.q;
-      if (mark) { P[0] = x; P[1] = y; P[2] = z; Q[0] = w[4]; Q[1] = w[5]; Q[2] = w[6]; Q[3] = w[8]; Q[4] = w[9]; Q[5] = w[10]; W.a = p[0]; W.b = p[5]; W.h = height; W.v = version; W.n = 0; W.g = SF.gfx && SF.gfx.quality; return true; }
-      if (W.v !== version || ++W.n > 12 || W.h !== height || W.g !== (SF.gfx && SF.gfx.quality) || Math.abs(W.a - p[0]) > 1e-4 * p[0] || Math.abs(W.b - p[5]) > 1e-4 * p[5]) return false;
-      const dx = x - P[0], dy = y - P[1], dz = z - P[2]; return dx * dx + dy * dy + dz * dz < SLACK * SLACK && Q[0] * w[4] + Q[1] * w[5] + Q[2] * w[6] > TURN && Q[3] * w[8] + Q[4] * w[9] + Q[5] * w[10] > TURN;
+      if (mark) { P[0] = x; P[1] = y; P[2] = z; Q[0] = w[4]; Q[1] = w[5]; Q[2] = w[6]; Q[3] = w[8]; Q[4] = w[9]; Q[5] = w[10]; W.a = p[0]; W.b = p[5]; W.h = height; W.v = version; W.n = 0; W.g = SF.gfx && SF.gfx.quality; W.s = slack() * slack(); return true; }
+      if (W.v !== version || ++W.n > LONGEST || W.h !== height || W.g !== (SF.gfx && SF.gfx.quality) || Math.abs(W.a - p[0]) > 1e-4 * p[0] || Math.abs(W.b - p[5]) > 1e-4 * p[5]) return false;
+      const dx = x - P[0], dy = y - P[1], dz = z - P[2]; return dx * dx + dy * dy + dz * dz < W.s && Q[0] * w[4] + Q[1] * w[5] + Q[2] * w[6] > TURN && Q[3] * w[8] + Q[4] * w[9] + Q[5] * w[10] > TURN;
     }
-    // of lists that serve once more only the turning parts need a hand
+    // the parts that turn, in every picture: guns look at the eye, dishes go round. A step that would move their rim by less than a quarter of a pixel waits: most guns are far away
     turn() {
-      const D = this.data, t = this.layer.time, eye = this.layer.eye; let lo = this.lo, hi = this.hi;
-      for (const [it, n, E, X, Z] of this.spins) for (let i = 0; i < n; i++) { const o = (it.base + i) * FL, w = it.part.aim ? Math.atan2(eye[0] - X[i], eye[1] - Z[i]) : t * it.part.spin + E[i].phase, c = Math.fround(Math.cos(w)), s = Math.fround(Math.sin(w)); if (D[o] === c && D[o + 8] === s) continue; D[o] = D[o + 10] = c; D[o + 2] = -s; D[o + 8] = s; if (it.base + i < lo) lo = it.base + i; if (it.base + i >= hi) hi = it.base + i + 1; }
-      this.lo = lo; this.hi = hi; if (hi > lo) { this.buf.updateRange.offset = lo * FL; this.buf.updateRange.count = (hi - lo) * FL; this.buf.needsUpdate = true; }
+      const R = this.rows[1], D = R.data, t = this.layer.time, ex = this.layer.eye[0], ez = this.layer.eye[1], persp = this.persp;
+      for (const [it, n, E, X, Z] of this.spins) {
+        const aim = !!it.part.aim, spin = it.part.spin, tol = this.tol / it.reach;
+        for (let i = 0, o = it.base * FL; i < n; i++, o += FL) {
+          const dx = ex - X[i], dz = ez - Z[i], d = Math.sqrt(dx * dx + dz * dz); let c = 1, s = 0; if (!aim) { const w = t * spin + E[i].phase; c = Math.cos(w); s = Math.sin(w); } else if (d > 1e-6) { c = dz / d; s = dx / d; }
+          const f = Math.min(0.02, persp ? tol * d : tol); if (1 - c * D[o] - s * D[o + 8] < f * f * 0.5) continue; D[o] = D[o + 10] = c; D[o + 2] = -s; D[o + 8] = s; R.note(it.base + i);
+        }
+      }
+      R.send();
     }
     // the mesh of a part; new ones are drawn once as a point, so that the card has them before they are needed in flight
     item(part) {
       let it = this.index.get(part); if (it) return it;
-      const m = new THREE.InstancedMesh(sameGeometry(part.geo), part.solid ? this.layer.matOpaque : this.layer.matGlass, 0); m.name = part.name + (this.shadow ? ':shadow' : ''); m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0;
+      const m = new THREE.InstancedMesh(sameGeometry(part.geo), part.solid ? this.layer.matOpaque : this.layer.matGlass, 0), rows = this.rows[part.spin || part.aim ? 1 : 0], b = part.geo.boundingBox; m.name = part.name + (this.shadow ? ':shadow' : ''); m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0;
       if (this.shadow) m.layers.set(1); else if (!part.solid) m.renderOrder = -1;
-      (part.solid ? this.group : this.glass).add(m); it = { part, mesh: m, base: 0, room: Math.max(2, Math.ceil(part.seats * 0.3)), cold: true }; this.index.set(part, it); this.items.push(it); this.stale = true; return it;
+      (part.solid ? this.group : this.glass).add(m); it = { part, mesh: m, rows, base: 0, room: Math.max(2, Math.ceil(part.seats * 0.3)), cold: true, reach: Math.max(1, Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z))) }; this.index.set(part, it); this.items.push(it); rows.stale = true; return it;
     }
     // places for everybody: only when a list has outgrown its own or a mesh is new
-    layout() {
-      let n = 0; for (const it of this.items) { it.base = n; n += it.room; }
-      for (const it of this.items) it.mesh.dispose();          // gives the old buffer back
-      this.data = new Float32Array(n * FL).fill(NaN); this.buf = new THREE.InstancedInterleavedBuffer(this.data, FL, 1); this.buf.setUsage(THREE.DynamicDrawUsage); this.buf.onUpload(() => { this.lo = 1e9; this.hi = 0; });
-      for (const it of this.items) { it.mesh.instanceMatrix = new THREE.InterleavedBufferAttribute(this.buf, 16, it.base * FL); it.mesh.geometry.setAttribute('aInst', new THREE.InterleavedBufferAttribute(this.buf, 2, it.base * FL + 16)); }
-      this.stale = false; this.lo = 0; this.hi = n; this.grown = (this.grown || 0) + 1;
+    layout(R) {
+      const L = this.items.filter((it) => it.rows === R); let n = 0; for (const it of L) { it.base = n; n += it.room; } if (!n) { R.stale = false; return; }
+      for (const it of L) it.mesh.dispose();          // gives the old buffer back
+      R.make(n); for (const it of L) { it.mesh.instanceMatrix = new THREE.InterleavedBufferAttribute(R.buf, 16, it.base * FL); it.mesh.geometry.setAttribute('aInst', new THREE.InterleavedBufferAttribute(R.buf, 2, it.base * FL + 16)); } this.grown++;
     }
     write(parts, lists) {
-      const N = parts.length, its = this._its || (this._its = []); for (let k = 0; k < N; k++) { const L = lists[k], it = its[k] = this.item(parts[k]); if (L.n > it.room) { it.room = Math.ceil(L.n * 1.5) + 2; this.stale = true; } } if (this.stale) this.layout();
-      const D = this.data, C = SF.CELL, t = this.layer.time, eye = this.layer.eye, space = this.layer.space; let lo = this.lo, hi = this.hi; this.spins.length = 0;
+      const N = parts.length, its = this._its || (this._its = []); for (let k = 0; k < N; k++) { const L = lists[k], it = its[k] = this.item(parts[k]); if (L.n > it.room) { it.room = Math.ceil(L.n * 1.5) + 2; it.rows.stale = true; } } for (const R of this.rows) if (R.stale) this.layout(R);
+      const C = SF.CELL, space = this.layer.space; this.spins.length = 0;
       for (let k = 0; k < N; k++) {
-        const part = parts[k], L = lists[k], it = its[k], m = it.mesh, n = L.n, spin = part.spin || part.aim, X = L.x, Z = L.z, E = L.e; if (spin && n) this.spins.push([it, n, E.slice(0, n), X.slice(0, n), Z.slice(0, n)]);
-        for (let i = 0; i < n; i++) {
-          const e = E[i], o = (it.base + i) * FL, x = X[i], z = Z[i]; if (!spin && !space && D[o + 12] === x && D[o + 14] === z && D[o + 17] === e.fs && D[o + 13] === Math.fround(e.z * C) && D[o + 16] === Math.fround(e.dmg) && D[o + 5] === 1) continue;      // (nearly always: it stands where it stood)
-          const y = e.z * C, w = part.aim ? Math.atan2(eye[0] - x, eye[1] - z) : spin ? t * spin + e.phase : 0, dmg = space ? e.dmg + 2 * Math.round(e.dmg * 125) : e.dmg;      // (space: the lamps with the program 'life' want to know)
-          const c = w ? Math.cos(w) : 1, s = w ? Math.sin(w) : 0; if ((!spin || (D[o] === Math.fround(c) && D[o + 8] === Math.fround(s))) && D[o + 5] === 1 && D[o + 12] === x && D[o + 14] === z && D[o + 13] === Math.fround(y) && D[o + 16] === Math.fround(dmg) && D[o + 17] === e.fs) continue;
-          D[o] = D[o + 10] = c; D[o + 2] = -s; D[o + 8] = s; D[o + 1] = D[o + 3] = D[o + 4] = D[o + 6] = D[o + 7] = D[o + 9] = D[o + 11] = 0; D[o + 5] = D[o + 15] = 1;
-          D[o + 12] = x; D[o + 13] = y; D[o + 14] = z; D[o + 16] = dmg; D[o + 17] = e.seed; if (it.base + i < lo) lo = it.base + i; if (it.base + i >= hi) hi = it.base + i + 1;
+        const L = lists[k], it = its[k], m = it.mesh, n = L.n, R = it.rows, D = R.data, X = L.x, Z = L.z, E = L.e, base = it.base; if (n && R === this.rows[1]) this.spins.push([it, n, E.slice(0, n), X.slice(0, n), Z.slice(0, n)]);
+        for (let i = 0, o = base * FL; i < n; i++, o += FL) {
+          const e = E[i], x = X[i], z = Z[i], y = Math.fround(e.z * C), dmg = Math.fround(space ? e.dmg + 2 * Math.round(e.dmg * 125) : e.dmg);      // (space: the lamps with the program 'life' want to know)
+          if (D[o + 12] === x && D[o + 14] === z && D[o + 17] === e.fs && D[o + 13] === y && D[o + 16] === dmg && D[o + 5] === 1) continue;      // (nearly always: it stands where it stood; where a turning one looks is the business of turn())
+          D.fill(0, o, o + 16); D[o] = D[o + 5] = D[o + 10] = D[o + 15] = 1; D[o + 12] = x; D[o + 13] = y; D[o + 14] = z; D[o + 16] = dmg; D[o + 17] = e.fs; R.note(base + i);
         }
-        const cold = it.cold && !n; if (cold) { D.fill(0, it.base * FL, (it.base + 1) * FL); D[it.base * FL + 15] = 1; lo = Math.min(lo, it.base); hi = Math.max(hi, it.base + 1); }
+        const cold = it.cold && !n; if (cold) { D.fill(0, base * FL, (base + 1) * FL); D[base * FL + 15] = 1; R.note(base); }
         it.cold = false; m.count = cold ? 1 : n; m.visible = m.count > 0;
       }
-      this.lo = lo; this.hi = hi; if (hi > lo) { this.buf.updateRange.offset = lo * FL; this.buf.updateRange.count = (hi - lo) * FL; this.buf.needsUpdate = true; }      // stays noted until the card has it
+      this.rows[0].send(); this.turn();
     }
     dispose() { this.layer.group.remove(this.group); this.layer.glass.remove(this.glass); for (const it of this.items) { it.mesh.dispose(); it.mesh.geometry.dispose(); } this.items.length = 0; this.index.clear(); }
   }
 
   class ObjectLayer {
-    constructor(world, scene) {
+    // slow: only the list is made; the models are built by rest(), a generator that lets go after each (the loading screen stays alive)
+    constructor(world, scene, slow) {
       this.scene = scene; this.world = world;
       this.group = new THREE.Group(); this.group.name = 'objects'; this.glass = new THREE.Group(); SF.gfx.fxScene.add(this.glass);      // panes refract the finished scene: particle layer
       this.groups = new Map();   // model key -> { model, entries: [], lv: [levels], topY, midY, r, wreck }; a level: { tris, parts: [{ geo, solid, spin, tris }], n, x, z, e }
@@ -133,16 +145,20 @@
       // for EL_*, sf_models_sets.js for the others, all on their decoded collision boxes); an id without a model (the
       // Space set, until phase 3) is massed from its own boxes (SF.autoModel). OBJECT_CLOUD (60) is the same in every set.
       this.gfx = SF.gfxFor ? SF.gfxFor(world) : null;
-      this._dress(); this.list = []; this.skipped = 0; this.scan = 0; this.time = 0; this.drawn = { view: 0, shadow: 0, instances: 0 }; this._view = new PassView(); this._view.wide = WIDE; this._view.slack = SLACK; this.version = 0; this.passes = []; this.clock = 0; this.now = null;
+      this._dress(); this.list = []; this.skipped = 0; this.scan = 0; this.time = 0; this.drawn = { view: 0, shadow: 0, instances: 0 }; this._view = new PassView(); this._view.wide = WIDE; this.version = 0; this.passes = []; this.clock = 0; this.now = null;
+      scene.add(this.group); this._off = SF.onPass(scene, (cam, h, rt) => this.pass(cam, h, rt)); this.count = 0;
+      if (!slow) for (const G = this.rest(); !G.next().done;);
+    }
+    *rest() {
+      const world = this.world; let n = 0;
       for (let oy = 0; oy < SF.OMAP; oy++) for (let ox = 0; ox < SF.OMAP; ox++) {
         const id = world.p(ox, oy);
         if (!id) continue;
         if (id >= 64 || this.rock(id)) { this.skipped++; continue; }   // collision pointers (248..255), no map has other ids >= 64
-        this._add(this._entry(ox, oy, id));
+        this._add(this._entry(ox, oy, id)); if (this.groups.size !== n) { n = this.groups.size; yield; }
       }
       this.count = this.list.length;
-      for (const m of (this.models || []).filter((q) => q && /RUBBLE/.test(q))) for (const v of (SF.MODEL_VARIANTS || {})[m] || [m]) this._group(v);   // ready before the first explosion
-      scene.add(this.group); this._off = SF.onPass(scene, (cam, h, rt) => this.pass(cam, h, rt));
+      for (const m of (this.models || []).filter((q) => q && /RUBBLE/.test(q))) for (const v of (SF.MODEL_VARIANTS || {})[m] || [m]) { this._group(v); yield; }   // ready before the first explosion
     }
     // a kind with several models (SF.MODEL_VARIANTS[key] = [key, ...]) deals them out over the map: everybody takes the one that is rarest and farthest away around him. Worked
     // out once from the whole map, in its order, so a house looks the same at every start
@@ -230,7 +246,7 @@
     // before every pass: who is in its view, and at which level
     pass(cam, height, rt) {
       if (!this.group.visible) return; if (cam.isPerspectiveCamera && cam.layers.mask & 1) { this.eye[0] = cam.matrixWorld.elements[12]; this.eye[1] = cam.matrixWorld.elements[14]; } const S = this._lists(!(cam.layers.mask & 1), rt, cam); if (S.still(cam, height, this.version)) { if (S.spins.length) S.turn(); return; }
-      const V = this._view.set(cam, height), cx = V.at[0], cz = V.at[2], far = V.far, C = SF.CELL, tp = this._tp || (this._tp = []), tl = this._tl || (this._tl = []); let tris = 0, count = 0; tp.length = tl.length = 0;
+      this._view.slack = slack(); const V = this._view.set(cam, height), cx = V.at[0], cz = V.at[2], far = V.far, C = SF.CELL, tp = this._tp || (this._tp = []), tl = this._tl || (this._tl = []); let tris = 0, count = 0; tp.length = tl.length = 0;
       const Q = this.squares || this._squares(), num = Q.num, dx = Q.dx, dz = Q.dz, inn = Q.in;
       for (let i = 0; i < Q.n; i++) {                        // which copies of a square of the world touch the view (the world wraps): what they are moved by, and whether they lie wholly inside
         const b = Q.b[i], x0 = Math.round((cx - b[0]) / SPAN) * SPAN, z0 = Math.round((cz - b[2]) / SPAN) * SPAN, R = b[3]; let n = i * 9;
@@ -249,7 +265,7 @@
         }
         for (let i = 0; i < 4; i++) { const L = G[i]; if (!L || (i && L === G[i - 1])) continue; for (const p of L.parts) if (p.solid || !V.shadow) { tp.push(p); tl.push(L); tris += p.tris * L.n; } count += L.n; }
       }
-      S.write(tp, tl); S.still(cam, height, this.version, true); this.drawn[V.shadow ? 'shadow' : 'view'] = tris; if (!V.shadow) this.drawn.instances = count;
+      S.tol = 0.25 / V.k; S.persp = V.persp; S.write(tp, tl); S.still(cam, height, this.version, true); this.drawn[V.shadow ? 'shadow' : 'view'] = tris; if (!V.shadow) this.drawn.instances = count;
     }
     // the object at (ox, oy) was destroyed (id 0) or replaced (rubble id). Keeps this.list in step for the HUD.
     setCell(ox, oy, id) {

@@ -84,9 +84,14 @@ const SHEETS = {
   async blast() {
     const p = await page('EARTH1_E_11E_11', { size: [900, 900], before: CLOCK }), pics = [], T = [0.1, 0.5, 1.1, 1.9, 3.2];
     await p.eval(`(() => { const a = SF.app, X = 128, Y = 236; window.__light(16); const f = a.fx, was = f.spawnMegaBomb; window.__t = -1; f.spawnMegaBomb = function (...q) { if (window.__t < 0) window.__t = 0; return was.apply(this, q); }; window.__ship(X, Y + 1, 6.5, 0, 0, 0, 256); a.ship.perf.weapons[3] = 5; a.ctrl.weapon = 3; SF.app._look = { x: X + 3, y: Y + 15, z: 6.5, h: 11, p: -4 }; return 1; })()`); await p.wait(2500);
+    await p.gas();      // (ULTRA has its bodies of gas before the blast)
     await p.eval(`(() => { const a = SF.app; window.__guests = true; a.input.down.add('Space'); window.__hold(); return 1; })()`); let n = 0, t = -1;
-    for (; n < 400 && t < 0; n++) t = await p.eval(`(() => { window.__step(1000 / 60); if (${n} === 4) { SF.app.input.down.delete('Space'); window.__ship(140, 262, 30, 0, 0, 0, 256); } return window.__t; })()`);
-    if (t < 0) throw new Error('the bomb did not go off'); let f = 0; for (const want of T) { while (f / 60 < want) { await p.eval('window.__step(1000 / 60)'); f++; } pics.push([await shot(p, 'blast_' + want, 0), want.toFixed(1) + ' s']); }
+    // the picture that the page had asked for before the clock was held comes in its own time, on a slow card long after ours: nothing moves until the game's loop
+    // stands in our queue. (A fixed count of steps let the trigger go before the game had seen it: "the bomb did not go off" on a GeForce GTX 1070)
+    await p.until('window.__step(0) > 0', 60000);
+    // the trigger is held until the bomb has left the ship, then the ship is out of the picture
+    for (; n < 900 && t < 0; n++) t = await p.eval(`(() => { const a = SF.app; if (!window.__gone) { a.ctrl.weapon = 3; if (a.ship.perf.weapons[3] < 5 || ${n} > 120) { window.__gone = true; a.input.down.delete('Space'); window.__ship(140, 262, 30, 0, 0, 0, 256); } } window.__step(1000 / 60); return window.__t; })()`);
+    if (t < 0) { await p.close(); throw new Error('the bomb did not go off'); } let f = 0; for (const want of T) { while (f / 60 < want) { await p.eval('window.__step(1000 / 60)'); f++; } pics.push([await shot(p, 'blast_' + want, 0), want.toFixed(1) + ' s']); }
     await p.close(); sheet('blast.jpg', 5, pics, { crop: '150,60,700,760' });
   },
   // freshly dug rock on five worlds (the deck of Darkworld has no mountain): what melts, melts in its own colour; and the first one again when it has cooled. The ship digs itself into a mountain and moves on as the way opens; the clock is that of tools/guide_shots.js

@@ -18,9 +18,9 @@
   SF.shieldsLow = (n, max) => n < Math.min(32, max * 0.4);
   const smooth = (dt, tau) => 1 - Math.exp(-dt / tau), opt = (n, or) => (SF.uiOptions && SF.uiOptions[n] !== undefined ? SF.uiOptions[n] : or);
 
-  // ---- where everything stands. B: boxes [x, y, w, h] in units; no two of them meet, none is in the middle of the picture
+  // ---- where everything stands. B: boxes [x, y, w, h] in units; no two of them meet, none is in the middle of the picture. SF.touchDisplay (sf_touch.js): a phone in two hands
   function layout(look, w, h) {
-    const q = Math.min(w / 1280, h / 720), k = q > 1 ? Math.pow(q, 0.96) : q, W = w / k, H = h / k, cx = W / 2, cy = H / 2, s = Math.min(cx, 940), l = cx - s, r = cx + s;
+    const S = SF.touchDisplay && SF.touchDisplay(w, h, look), q = Math.min(w / (S ? S.w : 1280), h / (S ? S.h : 720)), k = q > 1 ? Math.pow(q, 0.96) : q, W = w / k, H = h / k, cx = W / 2, cy = H / 2, s = Math.min(cx, 940), l = cx - s, r = cx + s;
     const L = { look, w, h, k, W, H, cx, cy, l, r, B: null, ring: 165, arrow: [310, 206], threat: 122, hit: 146, pullUp: 84, rack: null, radar: null, wingUp: true };
     // what is said stands in one column under the goal: warnings, messages, the radio (the last two one line higher, L.up, while there is no warning). Under the middle: tip, a line of help
     const say = (y) => ({ warn: [cx - 250, y, 500, 22], toast: [cx - 270, y + 25, 540, 22], radio: [cx - 270, y + 48, 540, 16] }); L.up = 25; const top = Object.assign({ nav: [cx - 372, 66, 744, 24], sub: [cx - 270, 92, 540, 18] }, say(113));
@@ -43,6 +43,7 @@
       L.look = 'behind'; L.ring = 0; L.arrow = [Math.min(cx - 90, 430), 204]; L.threat = 142; L.hit = 172; L.flat = 0.44; L.pullUp = 60; L.radar = { x: 86, y: H - 84, r: 58 }; L.rack = { x: cx, y: H - 63, size: 22, gap: 42 };
       L.B = { corner: [28, 22, 210, 46], compass: [cx - 176, 12, 352, 42], nav: [cx - 372, 56, 744, 24], sub: [cx - 270, 82, 540, 18], fps: [W - 126, 22, 98, 20], radar: [12, H - 158, 148, 146], rack: [cx - 92, H - 83, 184, 42], shield: [cx - 92, H - 26, 184, 10], speed: [cx - 208, H - 58, 100, 44], height: [cx + 108, H - 58, 100, 44], weapon: [W - 220, H - 50, 192, 34], arms: [W - 224, H - 98, 198, 34], gain: [cx - 170, H - 126, 340, 38], tip: [cx - 250, H - 156, 500, 24], hunt: [18, H - 178, 136, 14], wing: [26, H - 310, 180, 122] }; Object.assign(L.B, say(103));
     }
+    if (S) S.place(L);
     L.near = [L.threat * 1.5, L.threat];      // (the missiles' arrows stand on a smaller oval than the others)
     return L;
   }

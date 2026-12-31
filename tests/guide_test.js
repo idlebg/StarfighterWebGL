@@ -26,7 +26,7 @@ const G = require('../tools/make_guide.js'), SF = G.SF;
 const pics = new Set(), LARGEST = 420 * 1024;
 // the head of the contents and the eight cards of its pages are drawn from other pictures and carry words in the letters of the game's menu: they have sizes of their own,
 // and no flight takes them again
-const DRAWN = (f) => (/\/00-cover\.jpg$/.test(f) ? [1676, 560] : /\/card-[1-8]\.jpg$/.test(f) ? [820, 462] : null);
+const DRAWN = (f) => (/\/00-cover\.jpg$/.test(f) ? [1676, 560] : /\/card-[1-8]\.jpg$/.test(f) ? [820, 462] : null);      // (page 9, phones and tablets, has no card: the contents lead to it with a sentence at their top)
 {
   const OUT = /^https:\/\/(idlebg\.com\/?|idlebg\.com\/StarfighterWebGL\/|idlebg\.github\.io\/StarfighterWebGL\/|x\.com\/idlebg|github\.com\/idlebg|github\.com\/idlebg\/StarfighterWebGL(\/(issues|releases))?|huggingface\.co\/FFusion|civitai\.com\/user\/idle|github\.com\/trapexit\/3do-star-fighter)$/;
   // the one-file version is made by the public build: it lies beside guide/ there, not in a working copy
@@ -46,7 +46,7 @@ const DRAWN = (f) => (/\/00-cover\.jpg$/.test(f) ? [1676, 560] : /\/card-[1-8]\.
     while (at < b.length - 9 && b[at] === 0xff) { const k = b[at + 1], n = b.readUInt16BE(at + 2); if (k >= 0xc0 && k <= 0xc3) { h = b.readUInt16BE(at + 5); w = b.readUInt16BE(at + 7); } if ((k >= 0xe1 && k <= 0xef) || k === 0xfe) more += ' ' + k.toString(16); if (k === 0xda) break; at += n + 2; }
     ok(w === want[0] && h === want[1], f + ' is ' + want.join(' x ') + ': ' + w + ' x ' + h); ok(!more, f + ' carries nothing but the picture:' + more);
   }
-  ok(sum < 18e6, 'all pictures of the guide together: ' + (sum / 1e6).toFixed(1) + ' MB');
+  ok(sum < 40e6, 'all pictures of the guide together: ' + (sum / 1e6).toFixed(1) + ' MB');
   // the tool that takes them knows every one of them
   const tool = path.join(ROOT, 'tools/guide_shots.js'); if (fs.existsSync(tool)) { const J = require(tool).JOBS, can = Object.keys(J).flatMap((k) => J[k].pictures); for (const f of all.filter((q) => /\.jpg$/.test(q) && !DRAWN(q))) ok(can.includes(path.basename(f, '.jpg')), 'tools/guide_shots.js can take ' + f + ' again'); ok(new Set(can).size === can.length, 'no picture is taken by two jobs'); }
 }
@@ -56,7 +56,7 @@ const DRAWN = (f) => (/\/00-cover\.jpg$/.test(f) ? [1676, 560] : /\/card-[1-8]\.
   const js = fs.readdirSync(path.join(ROOT, 'demo/js')).filter((f) => /\.js$/.test(f)).map((f) => read('demo/js/' + f)).join('\n'), flat = (s) => s.replace(/&middot;|\\u00b7|\u00b7/g, ' ').replace(/&amp;/g, '&').replace(/\\'/g, "'").replace(/\\u2026|\u2026/g, '...').toUpperCase().replace(/\s+/g, ' ');
   const pages = SF.HELP_PAGES.map((p) => p.html()).join(' ').replace(/<[^>]+>/g, ' '), GAME = flat(js + ' ' + pages + ' ' + JSON.stringify(G.C.SF_MISSIONS.missions.map((m) => m.title)) + ' ' + SF.allMaps().map((m) => SF.mapTitle(m.name)).join(' '));
   // words in capitals that are no names of the game; and what the display puts together (a number, a key)
-  const PLAIN = new Set(['OK', 'WASD', 'PNG', 'JPEG', 'KB', 'MB', 'GB', 'WEBGL', 'HTML', 'LB', 'RB', 'LT', 'RT', 'L3', 'R3', '3DO', '4K', '8K', '3D', 'DVD', 'I', 'A', 'WINDOWS', 'FAQ']), BUILT = [[/^INCOMING \d+$/, 'INCOMING'], [/^MEGASHIP \d+$/, 'MEGASHIP'], [/^LASER \+\d$/, 'LASER +1'], [/^PRESS SPACE TO LAUNCH$/, 'TO LAUNCH']];
+  const PLAIN = new Set(['OK', 'WASD', 'PNG', 'JPEG', 'KB', 'MB', 'GB', 'WEBGL', 'HTML', 'LB', 'RB', 'LT', 'RT', 'L3', 'R3', '3DO', '4K', '8K', '3D', 'DVD', 'I', 'A', 'WINDOWS', 'FAQ']), BUILT = [[/^INCOMING \d+$/, 'INCOMING'], [/^MEGASHIP \d+$/, 'MEGASHIP'], [/^LASER \+\d$/, 'LASER +1'], [/^PRESS SPACE TO LAUNCH$/, 'TO LAUNCH'], [/^SWITCH TO (LOW|HIGH|ULTRA)$/, 'SWITCH TO '], [/^STAY ON (LOW|HIGH|ULTRA)$/, 'STAY ON ']];
   for (const f of files) {
     // (not the tables that are made, not what a picture shows, not the names of files and keys)
     const t = text[f].replace(G.MARK, ' ').replace(/<kbd>.*?<\/kbd>/g, ' , ').replace(/\]\([^)]*\)/g, ']').replace(/<[^>]+>/g, ' , ').replace(/[*_`|#>]/g, ' , ').replace(/\u00b7/g, ' '), seen = new Set();

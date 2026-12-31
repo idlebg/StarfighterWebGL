@@ -1,5 +1,5 @@
 // node tests/ground_test.js — the ground, its plants and the sea (run "everything finer"), as far as they need no WebGL:
-//   the near mesh covers its square once and without cracks, all the way out; the beds of rock begin and end alike;
+//   the near mesh (and the rings that are LOW's whole ground) covers its square once and without cracks, all the way out; the beds of rock begin and end alike;
 //   plants, stones and blades are the same bytes every time, nothing without a collision box is higher than 3.1 units, the map's trees
 //   stay inside theirs; waves are whole numbers round their tile and never rise much over the floor; patterns repeat once a world (C31)
 'use strict';
@@ -9,21 +9,21 @@ const ctx = { console, Buffer, Math, Map, Set, Uint8Array, Uint16Array, Uint32Ar
 ctx.globalThis = ctx; ctx.window = ctx; ctx.self = ctx; vm.createContext(ctx);
 const load = (rel) => vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), ctx, { filename: rel }), warn = console.warn; console.warn = () => {};
 load('demo/vendor/three.min.js'); console.warn = warn;
-for (const f of ['sf_core.js', 'sf_ag.js', 'sf_matgen.js', 'sf_fields.js', 'sf_geology.js', 'sf_ground.js', 'sf_terrain_shader.js', 'sf_water.js', 'sf_plants.js', 'sf_flora.js', 'sf_grass.js']) load('demo/js/' + f);
+for (const f of ['sf_core.js', 'sf_ag.js', 'sf_matgen.js', 'sf_fields.js', 'sf_geology.js', 'sf_ground.js', 'sf_lowland.js', 'sf_terrain_shader.js', 'sf_water.js', 'sf_plants.js', 'sf_flora.js', 'sf_grass.js']) load('demo/js/' + f);
 const SF = ctx.SF; let fails = 0, passes = 0;
 function ok(cond, what) { if (cond) passes++; else { fails++; console.log('FAIL', what); } }
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]), sum = (m) => { let h = 0; for (const k of ['P', 'N', 'U', 'X', 'I']) for (const v of m[k]) h = (h * 31 + Math.round(v * 1e5)) | 0; return h; };
 
 // ---- the near mesh and the sea's: every ring where the shader has slid its rim onto the next grid (NEAR_VS, MESH_VS: k = 1 at the rim)
-for (const [step, rings, n] of [[0.25, 4, 256], [1, 2, 128], [0.5, 7, 128], [1, 6, 64]]) {
-  const G = SF.nearGrid(step, rings, n), P = G.pos, I = G.idx, R = G.R, top = G.top, at = (i) => { const x = P[i * 3], z = P[i * 3 + 1], s = P[i * 3 + 2], rim = Math.max(Math.abs(x), Math.abs(z)) / (s * G.half) > 0.99 && s < top; const f = (v) => { const q = v / (2 * s); return rim ? v - (q - Math.floor(q)) * 2 * s : v; }; return [f(x), f(z)]; };
+for (const [step, rings, n, low] of [[0.25, 4, 256], [1, 2, 128], [0.25, 7, 256], [1, 6, 64], [8, 3, 160, 1]]) {      // (the last: the whole ground of LOW, sf_lowland.js)
+  const G = low ? SF.lowRings() : SF.nearGrid(step, rings, n), P = G.pos, I = G.idx, R = G.R, top = G.top, at = (i) => { const x = P[i * 3], z = P[i * 3 + 1], s = P[i * 3 + 2], rim = Math.max(Math.abs(x), Math.abs(z)) / (s * G.half) > 0.99 && s < top; const f = (v) => { const q = v / (2 * s); return rim ? v - (q - Math.floor(q)) * 2 * s : v; }; return [f(x), f(z)]; };
   let area = 0, turned = 0; const edge = new Map(); for (let t = 0; t < I.length; t += 3) { const a = at(I[t]), b = at(I[t + 1]), c = at(I[t + 2]), A = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2; area += Math.abs(A); if (A * ((P[I[1] * 3] - P[I[0] * 3]) * (P[I[2] * 3 + 1] - P[I[0] * 3 + 1]) - (P[I[1] * 3 + 1] - P[I[0] * 3 + 1]) * (P[I[2] * 3] - P[I[0] * 3])) < 0) turned++; }
   ok(Math.abs(area - 4 * R * R) < 1e-3 * R * R, `grid ${step} x ${rings}: covers its square exactly once (${area.toFixed(1)} of ${4 * R * R})`); ok(!turned, 'no triangle is turned over');
   ok(R === (n / 2) * step * 2 ** (rings - 1), 'half side ' + R); void edge;
 }
 // ... and wherever the eye is: each ring's rim meets the hole of the next one (the sea had a crack right below the ship). As in MESH_VS (rings in steps of their own) and NEAR_VS (all in steps of the coarsest)
-for (const [step, rings, n, own] of [[0.5, 7, 128, 1], [1, 6, 64, 1], [0.25, 4, 256, 0], [1, 2, 128, 0]]) {
-  const G = SF.nearGrid(step, rings, n), P = G.pos, I = G.idx, top = G.top, N = P.length / 3, ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; let bad = 0, turned = 0, off = 0;
+for (const [step, rings, n, own, low] of [[0.25, 7, 256, 1], [1, 6, 64, 1], [0.25, 4, 256, 0], [1, 2, 128, 0], [8, 3, 160, 0, 1]]) {
+  const G = low ? SF.lowRings() : SF.nearGrid(step, rings, n), P = G.pos, I = G.idx, top = G.top, N = P.length / 3, ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; let bad = 0, turned = 0, off = 0;
   for (const eye of [[0, 0], [31.9, -32.1], [16.01, 15.99], [1003.3, -777.7], [-64.5, 95.5], [8, 8.001]]) {
     const X = new Float64Array(N), Z = new Float64Array(N), near = (v, m) => Math.floor(v / m + 0.5) * m, count = new Map();
     for (let i = 0; i < N; i++) {
@@ -36,6 +36,13 @@ for (const [step, rings, n, own] of [[0.5, 7, 128, 1], [1, 6, 64, 1], [0.25, 4, 
     for (const [e, v] of count) if (v) { const q = e.split('|').map((w) => w.split(',').map(Number)); if (!q.every((w) => Math.max(Math.abs(w[0] - c[0]), Math.abs(w[1] - c[1])) > R - 0.01)) bad++; }
   }
   ok(!bad && !turned && !off, `grid ${step} x ${rings}: no crack and no turned triangle wherever the eye is (${bad} open edges, ${turned} turned, ${off} with holes)`);
+}
+
+// ---- LOW's rings: near the middle every corner is a corner of the map, squares are split like the simulation's, what is near is drawn first, and all of it is a quarter of what the whole map had
+{
+  const G = SF.lowRings(), P = G.pos, I = G.idx, far = (t) => Math.min(...[0, 1, 2].map((q) => Math.max(Math.abs(P[I[t + q] * 3]), Math.abs(P[I[t + q] * 3 + 1])))); let turn = 0, split = 0; for (let t = 3; t < I.length; t += 3) if (far(t) < far(t - 3) - G.top) turn++;
+  for (let t = 0; t < I.length; t += 6) { const p = I[t], d = I[t + 2], s = P[p * 3 + 2]; if (P[d * 3] - P[p * 3] !== s || P[d * 3 + 1] - P[p * 3 + 1] !== s) split++; }
+  ok(P.every((v, i) => i % 3 === 2 || Number.isInteger(v / 8)) && I.length / 3 < 140000 && G.R >= 1900, `the rings of LOW: whole cells, ${I.length / 3} triangles, ${G.R} units far`); ok(!turn && !split, `from the middle outward (${turn}), split like the cells (${split})`);
 }
 
 // ---- plants
@@ -77,7 +84,7 @@ for (const [tile, band] of [[512, SF.SEA_BANDS[0]], [64, SF.SEA_BANDS[1]]]) {
 }
 
 // ---- patterns in the world repeat once a tile of 2048 units
-for (const f of ['sf_ground.js', 'sf_flora.js', 'sf_grass.js', 'sf_water.js']) {
+for (const f of ['sf_ground.js', 'sf_lowland.js', 'sf_flora.js', 'sf_grass.js', 'sf_water.js']) {
   const src = fs.readFileSync(path.join(ROOT, 'demo/js', f), 'utf8'), bad = (src.match(/(?:rotI\((?:wp\.)?xz(?:\.xz)?, -?\d+\.\d*[1-9]|(?:wp\.xz|\bxz) \* \(\d+\.\d*[1-9]\d* (?:\* KU|\/ 2048))/g) || []); ok(!bad.length, f + ': whole numbers of repeats round the world ' + bad.slice(0, 3).join(' | '));
 }
 console.log(`${passes} passed, ${fails} failed`);

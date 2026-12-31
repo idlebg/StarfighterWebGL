@@ -275,6 +275,12 @@
         float a2 = clamp(alpha, 0.0, 1.0);
         if (uSoft > 0.5) {
           vec2 suv = gl_FragCoord.xy * uRes; float z = -(viewMatrix * vec4(vWorldPos, 1.0)).z; if (sceneZ(suv) < z - 0.02 * z - 0.3) discard;
+          #if SF_TIER == 0
+          {      // LOW: no second picture of the scene to look into. A clear pane, a little dark, and the sky in it
+            float f = clamp(0.05 + 0.95 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0) + 0.07, 0.0, 1.0), k = step(0.5, dmg) * 0.35; vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 rf = skyRefl(R) * 1.2 + uSunCol * 2.6 * smoothstep(0.9965, 0.9993, dot(R, uSun1Dir)) * sunVis(vWorldPos, gN).x;
+            gl_FragColor = vec4(rf * f * (1.0 - k) + uAmbUp * vec3(0.030, 0.035, 0.040) * k, 1.0 - (1.0 - f) * 0.76 * (1.0 - k)); return;
+          }
+          #endif
           vec2 b = (viewMatrix * vec4(normalize(mix(gN, N, 0.12)), 0.0)).xy * vec2(uRes.x / uRes.y, 1.0) * min(0.020, 1.6 / z); if (sceneZ(suv + b) < z) b *= 0.0;
           vec3 bg = vec3(textureLod(uSceneTex, suv + b * 0.97, 0.0).r, textureLod(uSceneTex, suv + b, 0.0).g, textureLod(uSceneTex, suv + b * 1.03, 0.0).b) * vec3(0.62, 0.80, 0.88);
           float f = clamp(0.05 + 0.95 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0), 0.0, 1.0); vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 rf = skyRefl(R) * 1.2 + uSunCol * 2.6 * smoothstep(0.9965, 0.9993, dot(R, uSun1Dir)) * sunVis(vWorldPos, gN).x;
@@ -288,7 +294,7 @@
   // the shadow maps draw everything with one material of three.js: moving parts throw moving shadows
   const uMovers = { value: SF.MOVE_TABLE };
   function moveShadows() {
-    const m = gfx.shadows && gfx.shadows.depthMat; if (!m || m.userData.sfMoves || !m.isMeshDepthMaterial) return; m.userData.sfMoves = true; const was = m.onBeforeCompile;
+    const m = gfx.shadows && gfx.shadows.depthMat; if (!m || m.userData.sfMoves || !m.isMeshDepthMaterial) return; m.userData.sfMoves = true; m.defines = Object.assign({}, m.defines, SF.moveDefine); const was = m.onBeforeCompile;
     m.onBeforeCompile = function (sh, r) {
       if (was) was.call(this, sh, r); sh.uniforms.uMovers = uMovers; sh.uniforms.uTimeM = gfx.sharedUniforms({}).uTime;
       sh.vertexShader = MOVE_GLSL + 'uniform float uTimeM; attribute vec4 aExt; attribute vec2 aInst;\n' + sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position; { vec3 nn = vec3(0.0); int mv = int(aExt.z * 255.0 + 0.5); if (mv > 0) sfMove(mv, aInst.y, uTimeM, transformed, nn); }');
@@ -306,7 +312,7 @@
         uDamage: { value: opts.damage || 0 }, uAlphaScale: { value: opts.alphaScale === undefined ? 1 : opts.alphaScale },
         uEmissiveTint: { value: V3(opts.emissive || [1.15, 1.05, 0.85]) }, uGrime: { value: opts.grime || 0 },
       }),
-      defines: Object.assign({}, opts.inst ? { SF_INST: 1 } : {}, opts.refract ? { REFRACT: 1 } : {}),
+      defines: Object.assign({}, SF.moveDefine, opts.inst ? { SF_INST: 1 } : {}, opts.refract ? { REFRACT: 1 } : {}),
       vertexShader: MODEL_VS, fragmentShader: gfx.GLSL_COMMON + MODEL_FS, side: opts.side || THREE.FrontSide,
     });
     m.defaultAttributeValues = Object.assign({}, m.defaultAttributeValues, { aFace: [1, 1, 1, 1], aExt: [1, 0, 0, 0] });      // a geometry of somebody else's making: no edges

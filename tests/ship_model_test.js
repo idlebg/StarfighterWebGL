@@ -1,4 +1,4 @@
-// node tests/ship_model_test.js — the player's fighter of HIGH and ULTRA (sf_ship_model.js) beside the hull it follows (sf_models_ship.js): the same outline, guns and
+// node tests/ship_model_test.js — the player's fighter (sf_ship_model.js) beside the hull it follows (sf_models_ship.js): the same outline, guns and
 // nozzles at their hardpoints, no triangle turned inward, every level of every part another ship, the same bytes at every build, nothing drawn by dice.
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), ROOT = path.join(__dirname, '..');
@@ -12,12 +12,12 @@ const inward = (mb) => { const V = mb.verts, I = mb.indices; let n = 0; for (let
 const bytes = (mb) => { const g = mb.toGeometry(SF.SHIP_MODEL_SCALE()); let h = 0; for (const q of [g.opaque, g.translucent]) for (const k of ['position', 'aColor', 'aMat']) for (const v of q.attributes[k].array) h = (Math.imul(h, 31) + Math.round(v * 1e4)) | 0; return h + ':' + mb.indices.length; };
 
 const old = box(SF.shipModels.buildFighterMesh()), tris = {};
-for (const lod of [0, 1]) for (const o of [{}, { laser: 0, engine: 0, control: 0, shields: 0 }, { laser: 7, engine: 7, control: 7, shields: 7 }]) {
+for (const lod of [0, 1, 2]) for (const o of [{}, { laser: 0, engine: 0, control: 0, shields: 0 }, { laser: 7, engine: 7, control: 7, shields: 7 }]) {
   const mb = at(lod, o), b = box(mb), id = 'level ' + lod + ' ' + JSON.stringify(o); tris[lod] = Math.max(tris[lod] || 0, mb.indices.length / 3);
   ok(b.every((v, k) => Math.abs(v - old[k]) < 0.06), 'the outline is that of the old hull, ' + id + ': ' + b.map((v) => v.toFixed(2)) + ' against ' + old.map((v) => v.toFixed(2)));
   ok(inward(mb) === 0, 'no triangle turned inward, ' + id); ok(!mb.verts.some((v) => v !== v), 'every number is a number, ' + id);
 }
-ok(tris[1] <= 6400 && tris[0] < 20000, 'triangles of the full ship: HIGH ' + tris[1] + ', ULTRA ' + tris[0]); console.log('  triangles with all levels: HIGH ' + tris[1] + ', ULTRA ' + tris[0]);
+ok(tris[2] <= 6000 && tris[1] <= 6400 && tris[0] < 20000, 'triangles of the full ship: LOW ' + tris[2] + ', HIGH ' + tris[1] + ', ULTRA ' + tris[0]); console.log('  triangles with all levels: LOW ' + tris[2] + ', HIGH ' + tris[1] + ', ULTRA ' + tris[0]);
 // the guns end where shots begin, the nozzles where flames begin
 for (const l of [2, 4, 7]) for (const s of ['LEFT', 'RIGHT']) { const g = H[s + '_LASER'], tip = Math.min(...verts(at(1, { laser: l })).filter((p) => Math.abs(p[0] - g[0]) < 0.12 && Math.abs(p[1] - g[1]) < 0.12).map((p) => p[2])); ok(Math.abs(tip - g[2]) < 0.10, s + ' gun of laser ' + l + ' ends at its hardpoint: ' + tip.toFixed(2)); }
 for (const s of ['LEFT', 'RIGHT']) { const g = H[s + '_ENGINE'], rim = Math.max(...verts(at(1, {})).filter((p) => Math.hypot(p[0] - g[0], p[1] - g[1]) < 0.55).map((p) => p[2])); ok(rim >= g[2] && rim < g[2] + 0.12, s + ' nozzle ends round its hardpoint: ' + rim.toFixed(2)); }
@@ -50,6 +50,8 @@ ok(!/Math\.random|SF\.rng|Date\.now/.test(fs.readFileSync(path.join(ROOT, 'demo/
   const T = ctx.THREE, warn = ctx.console.error; ctx.console.error = () => {}; SF.gfx = { modelMaterial: () => new T.ShaderMaterial(), castShadow: (o) => o, U: {} }; load('demo/js/sf_ship_view.js'); const sm = new T.Group(); sm.userData.scale = SF.SHIP_MODEL_SCALE();
   const S = new SF.shipView.Stores(sm), w = [0, 10, 3, 2, 0, 0, 1, 0], hang = (k) => S.mesh[k].count, run = (s) => { for (let t = 0; t < s; t += 1 / 60) S.update(w, 1 / 60); }; ctx.console.error = warn; S.level(1); S.update(w, 0); ok(hang('atg') === 4 && hang('ata') === 3 && hang('bomb') === 2 && hang('mine') === 1 && hang('ecm') === 0, 'what hangs there is what is in stock');
   const from = [0, 1, 2].map(() => { w[1]--; return S.leave('atg'); }); S.update(w, 0); ok(hang('atg') === 1 && new Set(from.map(String)).size === 3 && from.some((p) => p[0] < 0) && from.some((p) => p[0] > 0), 'three missiles leave from three places on both sides'); run(3); ok(hang('atg') === 4, 'and more come down out of the wing, seven are left');
+  // LOW: the same stock as one mesh, put together anew only when it changes
+  { ctx.console.error = () => {}; const w = [0, 10, 3, 2, 0, 0, 1, 0], L = new SF.shipView.Stores(sm); ctx.console.error = warn; const size = () => { const g = L.whole.geometry; return g.index ? g.index.count / 3 : 0; }; L.level(2); L.update(w, 0); const full = size(), g = L.whole.geometry; ok(L.whole.visible && full > 1500 && full < 5000 && !g.attributes.position.array.some((v) => v !== v) && Math.max(...g.index.array) < g.attributes.position.count, 'LOW carries it in one mesh: ' + full + ' triangles'); L.update(w, 1); ok(L.whole.geometry === g, 'made once'); w[3] = 0; L.update(w, 0); ok(size() < full && L.whole.geometry !== g, 'and again when a bomb is gone: ' + size()); L.level(1); L.update(w, 0); ok(!L.whole.visible && L.mesh.ata.count === 3, 'another level, the other way'); }
   w[2]--; ok(!!S.leave('ata'), 'one of three leaves'); run(3); ok(hang('ata') === 2, 'its place stays empty'); w[2] = 0; S.update(w, 0); ok(hang('ata') === 0 && S.leave('ata') === null, 'none left, none leaves'); const sent = S.mesh.atg.instanceMatrix.version; run(1); ok(S.mesh.atg.instanceMatrix.version === sent, 'nothing is sent to the card while nothing changes');
 }
 // the hangar of the page SHIP: built in small steps while the page is open; the crystals; the supplies

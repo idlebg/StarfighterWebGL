@@ -13,7 +13,7 @@ All of it is free under the [MIT licence](https://github.com/idlebg/StarfighterW
 | You want to | Go to |
 |---|---|
 | **hear them** | [The listening page](https://idlebg.github.io/StarfighterWebGL/workshop/sounds/listen.html). It plays every sound through the mixer of the game: near and far, left and right, before and after the remaster. In a copy of this repository a double-click on `workshop/sounds/listen.html` opens the same page |
-| **have the WAV files** | [The release page](https://github.com/idlebg/StarfighterWebGL/releases/tag/v1.0.0-rc.1): one ZIP with all 238 generated files (94 MB), one with the 145 remastered ones (69 MB) |
+| **have the WAV files** | [The release page](https://github.com/idlebg/StarfighterWebGL/releases/tag/v1.0.0-rc.2): one ZIP with all 238 generated files (94 MB), one with the 145 remastered ones (69 MB) |
 | **look one up** | The eight pages below. Every sound has its picture there, what it is for, how it is built and which lines of code make it |
 | **see how it is done** | [How a sound is made](#how-a-sound-is-made), [how they were remastered](remaster.md), [ten pairs, before and after](before-after.md) |
 | **change one** | [Make your own](#make-your-own) |

@@ -111,7 +111,7 @@
       oAO = vec4(s / w, c.g, 0.0, 1.0); oHz = h / hw;
     }`;
   const MERGE_FS = /* glsl */`
-    varying vec2 vUv; uniform sampler2D uScene, uFx, uAO, uHz; uniform float uAOk, uHzk, uTime; uniform vec4 uWave[6]; uniform int uWaveN;
+    varying vec2 vUv; uniform sampler2D uScene, uFx, uAO, uHz; uniform float uAOk, uHzk, uTime, uFxOn; uniform vec4 uWave[6]; uniform int uWaveN;
     ${DEPTH}
     ${SF.GLSL_AIR}
     void main() {
@@ -130,9 +130,19 @@
       if (uAOk > 0.0) { float a = mix(1.0, texture(uAO, vUv).r, uAOk); c *= mix(vec3(a), vec3(1.0), smoothstep(0.7, 2.6, l)); }
       if (uHzk > 0.0) { vec4 h = texture(uHz, vUv); c = c * (1.0 - h.a) + h.rgb; }
       if (uAirOn > 0.5) { float z = texture(uDepth, vUv).r; vec4 q = uInvProj * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0), a = airAt(vUv, z > 0.99999 ? 2000.0 : length(q.xyz / q.w)); c = c * a.a + a.rgb; }      // the clouds (sf_air.js); on ULTRA they are in the picture already
-      vec4 f = texture(uFx, vUv);
-      gl_FragColor = vec4(c * (1.0 - clamp(f.a, 0.0, 1.0)) + min(max(f.rgb, 0.0), vec3(60.0)), 1.0);
+      if (uFxOn > 0.5) { vec4 f = texture(uFx, vUv); c = c * (1.0 - clamp(f.a, 0.0, 1.0)) + min(max(f.rgb, 0.0), vec3(60.0)); }
+      gl_FragColor = vec4(c, 1.0);
     }`;
+  // LOW and phones: the clouds straight over the picture (premultiplied: what they add, how much of what lies behind shines through); the effects are drawn over that. No second and no third picture of full size
+  const OVER_FS = /* glsl */`
+    uniform mat4 uInvProj; uniform highp sampler2D uDepth;
+    ${SF.GLSL_AIR}
+    void main() { ivec2 c = ivec2(gl_FragCoord.xy); vec2 uv = gl_FragCoord.xy / vec2(textureSize(uDepth, 0)); float z = texelFetch(uDepth, c, 0).r, w = uInvProj[2][3] * (z * 2.0 - 1.0) + uInvProj[3][3]; vec2 q = vec2(uInvProj[0][0], uInvProj[1][1]) * (uv * 2.0 - 1.0); gl_FragColor = airAt(uv, z > 0.99999 ? 2000.0 : length(vec3(q, 1.0)) / w); }`;
+  // the first and only large step of LOW's glow: a quarter of the size at once, every texel of the picture in it (four looks between texels), so nothing small and bright flickers
+  const QUART_FS = /* glsl */`
+    varying vec2 vUv; uniform sampler2D uT, uEye; uniform vec2 uPx; uniform float uFirst; float ex = 1.0;
+    vec3 s(vec2 o) { vec3 c = texture(uT, vUv + o * uPx).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return c * (smoothstep(1.0, 4.2, l * ex) / (1.0 + l * 0.055)); }
+    void main() { ex = uFirst * exp2(texelFetch(uEye, ivec2(0), 0).r); gl_FragColor = vec4((s(vec2(-1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0)) + s(vec2(1.0))) * 0.25, 1.0); }`;
   // camera motion blur from the depth buffer: what is near (ship, cockpit) stays sharp and does not smear into the rest
   const BLURM_FS = /* glsl */`
     varying vec2 vUv; uniform sampler2D uT; uniform mat4 uReproj; uniform float uK; uniform int uN;
@@ -198,24 +208,44 @@
     varying vec2 vUv; uniform sampler2D uScene, uBloom, uEye, uEyeWas; uniform float uEyeK, uBloomK, uExposure, uSharp, uTime; uniform vec2 uPx; uniform vec3 uFlare;
     uniform vec3 uGradeLo, uGradeHi; uniform float uGradeEx;      // SF.GRADES: saturation, vignette, S-curve, tone curve; shadow and highlight tints; gain
     uniform sampler2D uLoc, uLocWas; uniform float uLocK, uGlare; uniform vec2 uGrain;
+    #if SF_TIER == 1
+    // HIGH: what the camera's motion smears, in this pass: what is near (ship, cockpit) stays sharp and does not smear into the rest (ULTRA: BLURM_FS)
+    uniform highp sampler2D uDepth; uniform mat4 uReproj, uInvProj; uniform vec2 uSmear;      // x: how much of the way, y: how many looks
+    float far1(float z) { return smoothstep(7.5, 15.0, 1.0 / (uInvProj[2][3] * (z * 2.0 - 1.0) + uInvProj[3][3])); }
+    #endif
     uniform vec4 uShade;      // a menu lies over the picture: how much light is left (x), at the left edge (y), how far that reaches (z), and how much top and bottom lose (w)
     ${TONE}
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
     vec3 squash(vec3 c, float k) { c = max(c, 0.0) * k; return c / (1.0 + max(c.r, max(c.g, c.b))); }
+    #if SF_TIER < 2
+      varying vec4 vEye;      // the eye, the light round this place, the menu's shade: reckoned for the corners of a coarse grid (LEAN_VS)
+      #define AROUND vEye.z
+    #else
+      #define AROUND mix(around(uLocWas), around(uLoc), uEyeK)
+    #endif
     // the light round a place of the picture, powers of two, from the grid of 16 x 9: four looks make a soft hill of every field
     float around(sampler2D t) {
       const vec2 S = vec2(${'16.0, 9.0'}); vec2 p = vUv * S - 0.5, i = floor(p), f = p - i, a = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, d = f * f * f / 6.0, b = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, c = 1.0 - a - b - d, g0 = a + b, g1 = c + d; vec4 u = vec4(i - 0.5 + b / g0, i + 1.5 + d / g1) / S.xyxy;
       return (textureLod(t, u.xy, 0.0).r * g0.x + textureLod(t, u.zy, 0.0).r * g1.x) * g0.y + (textureLod(t, u.xw, 0.0).r * g0.x + textureLod(t, u.zw, 0.0).r * g1.x) * g1.y;
     }
     void main() {
-      vec3 c = texture(uScene, vUv).rgb;
+      vec3 c = texture(uScene, vUv).rgb; float still = 1.0;
+      #if SF_TIER == 1
+      if (uSmear.y > 0.5) {
+        float z = texture(uDepth, vUv).r; vec4 q = uReproj * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0); vec2 v = (vUv - (q.xy / q.w * 0.5 + 0.5)) * uSmear.x; float f = far1(z), l = length(v); v *= min(1.0, 0.014 / max(l, 1e-5)) * f;
+        if (l * f > 0.0006) {
+          float w = 1.0, j = (ign(gl_FragCoord.xy) - 0.5) * 0.4; c = min(c, vec3(24.0)); for (int i = 0; i < 8; i++) { if (float(i) >= uSmear.y) break; vec2 uv = vUv + v * ((float(i) + 0.5 + j) / uSmear.y - 0.5); float k = far1(texture(uDepth, uv).r) + 0.001; c += min(texture(uScene, uv).rgb, vec3(24.0)) * k; w += k; } c /= w; still = 1.0 - smoothstep(0.0006, 0.0025, l * f);
+        }
+      }
+      #endif
       if (uSharp > 0.5) {                                           // ULTRA: the frames laid over each other are calm but soft. Sharper as far as the neighbours allow, so no edge gets a rim (after AMD's RCAS)
         float k = uExposure * uGradeEx * exp2(texelFetch(uEye, ivec2(0), 0).r); vec3 e = squash(c, k), b = squash(texture(uScene, vUv + vec2(0.0, uPx.y)).rgb, k), d = squash(texture(uScene, vUv - vec2(uPx.x, 0.0)).rgb, k), f = squash(texture(uScene, vUv + vec2(uPx.x, 0.0)).rgb, k), h = squash(texture(uScene, vUv - vec2(0.0, uPx.y)).rgb, k);
         vec3 lo = min(min(b, d), min(f, h)), hi = max(max(b, d), max(f, h)), l3 = max(-min(lo, e) / (4.0 * hi + 1e-4), (1.0 - max(hi, e)) / (4.0 * lo - 4.0 - 1e-4)); float lobe = max(-0.1875, min(max(l3.r, max(l3.g, l3.b)), 0.0)) * uSharp;
-        e = clamp((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 0.0, 0.9995); c = e / ((1.0 - max(e.r, max(e.g, e.b))) * k);
-      } else if (uSharp > 0.0) {                                    // a light unsharp on what is not already glowing
+        // (a lone dark point among bright ones was pulled down to black: dots beside the twigs on snow. It may pass its neighbours by three tenths, no more; the same upward)
+        e = clamp((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 0.7 * min(lo, e), min(0.3 + 0.7 * max(hi, e), 0.9995)); c = e / ((1.0 - max(e.r, max(e.g, e.b))) * k);
+      } else if (uSharp * still > 0.0) {                            // a light unsharp on what is not already glowing
         vec3 b = (texture(uScene, vUv + vec2(uPx.x, 0.0)).rgb + texture(uScene, vUv - vec2(uPx.x, 0.0)).rgb + texture(uScene, vUv + vec2(0.0, uPx.y)).rgb + texture(uScene, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
-        c = max(c + clamp(c - b, -0.12, 0.12) * uSharp, 0.0);
+        c = max(c + clamp(c - b, -0.12, 0.12) * (uSharp * still), 0.0);
       }
       c += texture(uBloom, vUv).rgb * uBloomK;
       if (uFlare.z > 0.0) {                                         // a restrained lens flare: three faint ghosts
@@ -229,12 +259,20 @@
       if (uGlare > 0.0 && uFlare.z > 0.0) {                         // ULTRA: looking into the sun blinds a little: its rim dissolves in its own light, as in every lens and every eye. As strong as it shines there now (a cloud before it: hardly)
         float r = length((vUv - uFlare.xy) * vec2(uPx.y / uPx.x, 1.0)); vec3 b = min(textureLod(uBloom, clamp(uFlare.xy, 0.0, 1.0), 0.0).rgb, vec3(16.0)); b *= pow(b / max(max(b.r, max(b.g, b.b)), 1e-3), vec3(1.6)); c += b * (uGlare * min(uFlare.z * 1.6, 1.0) * (0.22 * exp(-r * r * 330.0) + 0.050 * exp(-r * 15.0) + 0.0075 * exp(-r * 4.5)));
       }
+      #if SF_TIER < 2
+      vec2 eye = vEye.xy;
+      #else
       vec2 eye = mix(texelFetch(uEyeWas, ivec2(0), 0).rg, texelFetch(uEye, ivec2(0), 0).rg, uEyeK);
+      #endif
       if (uLocK > 0.0) {                                            // as an eye does, or a good photographer: the shaded side of a hill gets a little more, the bright sky a little less. What is next to it does not
-        float own = log2(dot(c, vec3(0.2126, 0.7152, 0.0722)) + 0.0002), near = own + clamp(mix(around(uLocWas), around(uLoc), uEyeK) - own, -1.3, 1.3); eye.r -= uLocK * clamp(near - eye.g, -3.2, 3.0);      // change, or there would be a glow round every ridge
+        float own = log2(dot(c, vec3(0.2126, 0.7152, 0.0722)) + 0.0002), near = own + clamp(AROUND - own, -1.3, 1.3); eye.r -= uLocK * clamp(near - eye.g, -3.2, 3.0);      // change, or there would be a glow round every ridge
       }
       // (taken away here, before the tones are set: a dark sheet over the finished picture made the sun a grey disc)
+      #if SF_TIER < 2
+      c *= vEye.w;
+      #else
       c *= mix(uShade.y, uShade.x, smoothstep(uShade.z * 0.36, uShade.z, vUv.x)) * (1.0 - uShade.w * (smoothstep(0.26, 0.0, vUv.y) + 0.8 * smoothstep(0.78, 1.0, vUv.y)));
+      #endif
       c = tone(c * uExposure * uGradeEx * exp2(eye.r));
       // grade: tints of shadow and light, colour, vignette, gentle S
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -247,6 +285,37 @@
         vec2 g = floor(gl_FragCoord.xy / uGrain.y) + floor(fract(uTime * 0.37) * 911.0) * vec2(17.0, 59.0); float n = fract(sin(dot(mod(g, 1024.0), vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(mod(g + 311.0, 1024.0), vec2(39.3461, 11.1351))) * 24634.6345) - 1.0, m = dot(c, vec3(0.3, 0.6, 0.1)); c += n * uGrain.x * (0.25 + 3.0 * m * (1.0 - m));
       }
       gl_FragColor = vec4(c + (ign(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 255.0 * 1.5, 1.0);
+    }`;
+  // the last pass of LOW: the same curve, grade and local exposure, but what changes slowly over the picture (the eye, the light round a place, the menu's shade) is reckoned for the corners of a coarse
+  // grid (LEAN_VS, HIGH's last pass has it too); and smooth edges for little: where five neighbours differ in what the eye will see, two or four more looks along the edge (after Timothy Lottes' FXAA, the small one), in the same pass
+  const LEAN_VS = /* glsl */`
+    varying vec2 vUv; varying vec4 vEye; uniform sampler2D uEye, uEyeWas, uLoc, uLocWas; uniform float uEyeK; uniform vec4 uShade;
+    float around(sampler2D t) {
+      const vec2 S = vec2(16.0, 9.0); vec2 p = vUv * S - 0.5, i = floor(p), f = p - i, a = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, d = f * f * f / 6.0, b = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, c = 1.0 - a - b - d, g0 = a + b, g1 = c + d; vec4 u = vec4(i - 0.5 + b / g0, i + 1.5 + d / g1) / S.xyxy;
+      return (textureLod(t, u.xy, 0.0).r * g0.x + textureLod(t, u.zy, 0.0).r * g1.x) * g0.y + (textureLod(t, u.xw, 0.0).r * g0.x + textureLod(t, u.zw, 0.0).r * g1.x) * g1.y;
+    }
+    void main() {
+      vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); vec2 eye = mix(texelFetch(uEyeWas, ivec2(0), 0).rg, texelFetch(uEye, ivec2(0), 0).rg, uEyeK);
+      vEye = vec4(eye, mix(around(uLocWas), around(uLoc), uEyeK), mix(uShade.y, uShade.x, smoothstep(uShade.z * 0.36, uShade.z, vUv.x)) * (1.0 - uShade.w * (smoothstep(0.26, 0.0, vUv.y) + 0.8 * smoothstep(0.78, 1.0, vUv.y))));
+    }`;
+  const LEAN_FS = /* glsl */`
+    varying vec2 vUv; varying vec4 vEye; uniform sampler2D uScene, uBloom; uniform float uBloomK, uExposure, uGradeEx, uLocK, uTime, uCrisp; uniform vec2 uPx; uniform vec3 uGradeLo, uGradeHi;      // uCrisp: how much a smaller picture is sharpened when it is enlarged (0: it has every point)
+    ${TONE}
+    const vec3 W = vec3(0.2126, 0.7152, 0.0722); float kE = 1.0;
+    vec3 squash(vec3 c) { c = max(c, 0.0) * kE; return c / (1.0 + max(c.r, max(c.g, c.b))); }
+    vec3 look(vec2 o) { return squash(texture(uScene, vUv + o * uPx).rgb); }
+    float seen(vec3 c) { return sqrt(dot(c, W)); }
+    void main() {
+      kE = uExposure * uGradeEx * exp2(vEye.x);
+      vec3 M = look(vec2(0.0)), a = look(vec2(-0.5, 0.5)), b2 = look(vec2(0.5, 0.5)), c2 = look(vec2(-0.5, -0.5)), d2 = look(vec2(0.5, -0.5)); float nw = seen(a), ne = seen(b2) + 0.0026, sw = seen(c2), se = seen(d2), m = seen(M), lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
+      if (hi - lo > max(0.045, hi * 0.125)) {
+        vec2 d = vec2((sw - ne) + (se - nw), (sw - ne) - (se - nw)); d /= max(length(d), 1e-4); vec3 A = (look(d * -0.5) + look(d * 0.5)) * 0.5; vec2 e = clamp(d / (min(abs(d.x), abs(d.y)) * 8.0 + 1e-4), -2.0, 2.0) * 2.0; vec3 B = (look(-e) + look(e)) * 0.25 + A * 0.5; float b = seen(B); M = b < lo || b > hi ? A : B;
+      } else if (uCrisp > 0.0) M = clamp(M + (M - (a + b2 + c2 + d2) * 0.25) * uCrisp, min(min(a, b2), min(c2, d2)) * 0.9, min(max(max(a, b2), max(c2, d2)) * 1.1, 0.985));
+      vec3 c = M / ((1.0 - min(max(M.r, max(M.g, M.b)), 0.985)) * kE) + texture(uBloom, vUv).rgb * uBloomK;
+      float own = log2(dot(c, W) + 0.0002), near = own + clamp(vEye.z - own, -1.3, 1.3); c = tone(c * (vEye.w * uExposure * uGradeEx * exp2(vEye.x - uLocK * clamp(near - vEye.y, -3.2, 3.0))));
+      float l = dot(c, W); c *= mix(uGradeLo, uGradeHi, smoothstep(0.02, 0.55, l)); c = mix(vec3(l), c, uGrade.x); vec2 q = vUv - 0.5; c = clamp(c * (1.0 - dot(q, q) * uGrade.y), 0.0, 1.0);
+      c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c = mix(c, c * c * (3.0 - 2.0 * c), uGrade.z);
+      gl_FragColor = vec4(c + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0 * 1.5, 1.0);
     }`;
   // the brightness grid: 48 looks into every one of 16 x 9 fields. r: as bright as on the screen, g: log2 of the light itself, b: the brightest look
   const LUM_FS = /* glsl */`
@@ -292,51 +361,92 @@
       this.mAO = mk(AO_FS, Object.assign({ uDirs: v(4), uSteps: v(4), uProjY: v(1) }, dep));
       this.mHaze = mk(gfx.GLSL_SKY + HAZE_FS, gfx.sharedUniforms(Object.assign({ uCamWorld: v(new THREE.Matrix4()), uCamP: v(new THREE.Vector3()), uN: v(16), uMist: v(new THREE.Vector4()) }, dep)));
       this.mBlur = mk(BLUR_FS, { uAO: v(null), uHz: v(null), uDir: v(new THREE.Vector2()) }, { glslVersion: THREE.GLSL3 });
-      this.mMerge = mk(MERGE_FS, { uScene: v(null), uFx: v(null), uAO: v(null), uHz: v(null), uAOk: v(0), uHzk: v(0), uTime: U.uTime, uWave: v(new Float32Array(24)), uWaveN: v(0), uAir: v(null), uAirD: v(null), uAirOn: v(0), uDepth: dep.uDepth, uInvProj: dep.uInvProj, uPx: dep.uPx, uWaterPl: dep.uWaterPl });
+      this.mMerge = mk(MERGE_FS, { uScene: v(null), uFx: v(null), uAO: v(null), uHz: v(null), uAOk: v(0), uHzk: v(0), uFxOn: v(1), uTime: U.uTime, uWave: v(new Float32Array(24)), uWaveN: v(0), uAir: v(null), uAirD: v(null), uAirOn: v(0), uDepth: dep.uDepth, uInvProj: dep.uInvProj, uPx: dep.uPx, uWaterPl: dep.uWaterPl });
+      this.mOver = mk(OVER_FS, { uAir: v(null), uAirD: v(null), uAirOn: v(1), uDepth: dep.uDepth, uInvProj: dep.uInvProj, uFrom: v(null), uTiles: v(new THREE.Vector3(1, 1, 0)) }, { vertexShader: SF.AIR_TILES, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor });
       this.mBlurM = mk(BLURM_FS, Object.assign({ uT: v(null), uReproj: v(new THREE.Matrix4()), uK: v(1), uN: v(8) }, dep)); this.prevVP = new THREE.Matrix4(); this.prevPos = new THREE.Vector3(1e9, 0, 0); this.dt = 1 / 60; this.waves = [];
       this.mDown = mk(DOWN_FS, { uT: v(null), uEye: v(null), uPx: v(new THREE.Vector2()), uFirst: v(0) });
+      this.mQuart = mk(QUART_FS, { uT: v(null), uEye: v(null), uPx: v(new THREE.Vector2()), uFirst: v(1) });
       this.mUp = mk(UP_FS, { uT: v(null), uBase: v(null), uPx: v(new THREE.Vector2()), uK: v(1) });
-      this.mComp = mk(COMPOSITE_FS, { uScene: v(null), uBloom: v(null), uEye: this.eye = v(null), uEyeWas: v(null), uEyeK: v(1), uLoc: v(null), uLocWas: v(null), uLocK: v(0.34), uGlare: v(0), uGrain: v(new THREE.Vector2()), uShade: v(new THREE.Vector4(1, 1, 0.6, 0)), uBloomK: v(0.2), uExposure: v(1), uSharp: v(0), uPx: v(new THREE.Vector2()), uFlare: v(new THREE.Vector3()), uTime: U.uTime,
+      this.mComp = mk(COMPOSITE_FS, { uScene: v(null), uBloom: v(null), uEye: this.eye = v(null), uEyeWas: v(null), uEyeK: v(1), uLoc: v(null), uLocWas: v(null), uLocK: v(0.34), uGlare: v(0), uGrain: v(new THREE.Vector2()), uCrisp: v(0), uDepth: dep.uDepth, uInvProj: dep.uInvProj, uReproj: v(new THREE.Matrix4()), uSmear: v(new THREE.Vector2()), uShade: v(new THREE.Vector4(1, 1, 0.6, 0)), uBloomK: v(0.2), uExposure: v(1), uSharp: v(0), uPx: v(new THREE.Vector2()), uFlare: v(new THREE.Vector3()), uTime: U.uTime,
         uGrade: v(new THREE.Vector4()), uGradeLo: v(new THREE.Vector3()), uGradeHi: v(new THREE.Vector3()), uGradeEx: v(1.35) }); this.setGrade('classic');
+      this.mComp.vertexShader = '#if SF_TIER < 2\n' + LEAN_VS + '\n#else\n' + FS_VS + '\n#endif\n';      // (ULTRA asks for every pixel)
+      this.mLean = new THREE.ShaderMaterial({ vertexShader: LEAN_VS, fragmentShader: LEAN_FS, uniforms: this.mComp.uniforms, depthTest: false, depthWrite: false });
       this.mLum = mk(LUM_FS, { uT: v(null), uEye: this.eye, uEx: v(1), uGrade: this.mComp.uniforms.uGrade }); this.rtLum = new THREE.WebGLRenderTarget(LW, LH, { depthBuffer: false }); this._lum = { buf: null, sync: null, raw: new Uint8Array(LW * LH * 4), n: 0 }; gfx.lum = null; gfx.lumLog = null;
       this.taa = new SF.Taa(this);
       this.mEye = mk(EYE_FS, { uLum: v(this.rtLum.texture), uOld: v(null), uWish: v(new THREE.Vector4(-2.7, 0.53, -0.72, 1.9)), uRate: v(new THREE.Vector2()) }); this.rtEye = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })); this.eye.value = this.rtEye[0].texture; this.mComp.uniforms.uEyeWas.value = this.rtEye[1].texture; this._see = true;
       this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mComp); this.quad.frustumCulled = false;
-      this.qscene = new THREE.Scene(); this.qscene.add(this.quad); this.qcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      this.sheet = new THREE.PlaneGeometry(2, 2, 32, 18); this.flat = this.quad.geometry; this.qscene = new THREE.Scene(); this.qscene.add(this.quad); this.qcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       this.mLoc = mk('uniform sampler2D uLum, uOld; uniform float uRate; void main() { ivec2 p = ivec2(gl_FragCoord.xy); gl_FragColor = vec4(mix(texelFetch(uOld, p, 0).r, texelFetch(uLum, p, 0).g * 20.0 - 13.0, uRate), 0.0, 0.0, 1.0); }', { uLum: v(this.rtLum.texture), uOld: v(null), uRate: v(1) }); this.rtLoc = [0, 1].map(() => new THREE.WebGLRenderTarget(LW, LH, { type: THREE.HalfFloatType, depthBuffer: false }));      // the grid, calmed over a quarter of a second
       this.mComp.uniforms.uLoc.value = this.mComp.uniforms.uLocWas.value = this.rtLoc[0].texture; this._v = new THREE.Vector3(); this._flare = 0;
     }
     resize(w, h, force) {
       if (!force && w === this.w && h === this.h) return;
       this.w = w; this.h = h;
-      const Q = gfx.quality, half = { type: THREE.HalfFloatType, depthBuffer: false };
-      for (const k of ['rtScene', 'rtFx', 'rtHdr', 'rtHdr2', 'rtAO', 'rtHz', 'rtB', 'rtC']) if (this[k]) { if (this[k].depthTexture) this[k].depthTexture.dispose(); this[k].dispose(); }
-      if (this.mips) for (const m of this.mips) { m[0].dispose(); m[1].dispose(); }
-      this.rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Q.msaa, depthBuffer: true });
+      const Q = gfx.quality, half = { type: THREE.HalfFloatType, depthBuffer: false }, lean = this.lean = this.leanNow(), thin = Q.light < 2 && this.thin() ? { type: THREE.HalfFloatType, format: 'RGB', internalFormat: 'R11F_G11F_B10F' } : { type: THREE.HalfFloatType };
+      for (const k of ['rtScene', 'rtOver', 'rtBack', 'rtFx', 'rtHdr', 'rtHdr2', 'rtAO', 'rtHz', 'rtB', 'rtC']) if (this[k]) { if (this[k].depthTexture) this[k].depthTexture.dispose(); this[k].dispose(); this[k] = null; }
+      if (this.mips) for (const m of this.mips) { if (m[0]) m[0].dispose(); m[1].dispose(); }
+      this.rtScene = new THREE.WebGLRenderTarget(w, h, Object.assign({ samples: Math.round(Q.msaa * gfx.ease.msaa), depthBuffer: true }, thin));
       const dt = this.rtScene.depthTexture = new THREE.DepthTexture(w, h); dt.format = THREE.DepthFormat; dt.type = THREE.UnsignedIntType; dt.minFilter = dt.magFilter = THREE.NearestFilter;
-      this.rtFx = new THREE.WebGLRenderTarget(w, h, half); this.rtHdr = new THREE.WebGLRenderTarget(w, h, half); this.rtHdr2 = Q.blur ? new THREE.WebGLRenderTarget(w, h, half) : null;
+      if (lean) {      // LOW: this one picture, and a small pyramid that begins at a quarter of its size
+        this.thinOf = Object.assign({ depthBuffer: false }, thin); this.hw = Math.max(2, w >> 1); this.hh = Math.max(2, h >> 1); this.taa.resize(w, h); this.mips = [];
+        for (let i = 0, a = Math.max(2, w >> 2), b = Math.max(2, h >> 2); i < LEVELS - 1; i++, a = Math.max(2, a >> 1), b = Math.max(2, b >> 1)) this.mips.push([new THREE.WebGLRenderTarget(a, b, this.thinOf), new THREE.WebGLRenderTarget(a, b, this.thinOf), a, b]); return;
+      }
+      const flat = Object.assign({ depthBuffer: false }, thin); this.rtFx = new THREE.WebGLRenderTarget(w, h, half); this.rtHdr = new THREE.WebGLRenderTarget(w, h, flat); this.rtHdr2 = Q.blur && Q.light > 1 ? new THREE.WebGLRenderTarget(w, h, half) : null;      // (HIGH blurs what moves in its last pass)
       const hw = this.hw = Math.max(2, w >> 1), hh = this.hh = Math.max(2, h >> 1);
-      this.rtAO = new THREE.WebGLRenderTarget(hw, hh, half); this.rtHz = new THREE.WebGLRenderTarget(hw, hh, half);
-      const two = () => { const r = new THREE.WebGLMultipleRenderTargets(hw, hh, 2, half); for (const t of r.texture) { t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; } return r; };
+      this.rtAO = new THREE.WebGLRenderTarget(hw, hh, Object.assign({ format: THREE.RGFormat }, half)); this.rtHz = new THREE.WebGLRenderTarget(hw, hh, half);
+      const two = () => { const r = new THREE.WebGLMultipleRenderTargets(hw, hh, 2, half); r.texture.forEach((t, i) => { t.type = THREE.HalfFloatType; t.format = i ? THREE.RGBAFormat : THREE.RGFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; }); return r; };
       this.rtB = two(); this.rtC = two();
       this.taa.resize(w, h); this.mips = [];
-      for (let i = 0, a = hw, b = hh; i < LEVELS; i++, a = Math.max(2, a >> 1), b = Math.max(2, b >> 1)) this.mips.push([new THREE.WebGLRenderTarget(a, b, half), new THREE.WebGLRenderTarget(a, b, half), a, b]);
+      for (let i = 0, a = hw, b = hh; i < LEVELS; i++, a = Math.max(2, a >> 1), b = Math.max(2, b >> 1)) this.mips.push([new THREE.WebGLRenderTarget(a, b, flat), new THREE.WebGLRenderTarget(a, b, flat), a, b]);
     }
     setGrade(id) {
       const g = SF.GRADES[id] || SF.GRADES.classic, u = this.mComp.uniforms, L = gfx.look, w = (L && L.grade) || { ex: 1, sat: 1, lo: [1, 1, 1], hi: [1, 1, 1] }; this.grade = SF.GRADES[id] ? id : 'classic';
       u.uGrade.value.set(g.sat * w.sat, g.vig, g.s, g.tone); u.uGradeLo.value.fromArray(g.lo.map((v, i) => v * w.lo[i])); u.uGradeHi.value.fromArray(g.hi.map((v, i) => v * w.hi[i])); u.uGradeEx.value = g.ex * w.ex * ((L && L.gain) || 1); return this.grade;
     }
+    // LOW takes the short way, but for a photo of many exposures, and where the card does not know one of its shaders
+    leanNow() { return gfx.quality.light === 0 && !this.film && !this.noLean; }
+    // may pictures of light have 11 + 11 + 10 bits instead of four halves? Half the traffic, which is what a card without memory of its own lacks most
+    thin() { const gl = gfx.renderer && gfx.renderer.getContext(); return !!(gl && gl.R11F_G11F_B10F && gl.getExtension('EXT_color_buffer_float')); }
+    // the scene's picture as a target without its depth (the clouds and the effects look at that depth while they are drawn over it)
+    over(r) {
+      if (this.rtOver) return this.rtOver; const T = this.rtOver = new THREE.WebGLRenderTarget(4, 4, this.thinOf), P = r.properties, gl = r.getContext(), tex = P.get(this.rtScene.texture).__webglTexture; r.setRenderTarget(T); const own = P.get(T.texture);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); if (own.__webglTexture && own.__webglTexture !== tex) gl.deleteTexture(own.__webglTexture); own.__webglTexture = tex; T.width = this.w; T.height = this.h; T.viewport.set(0, 0, this.w, this.h); T.scissor.set(0, 0, this.w, this.h);
+      const free = T.dispose.bind(T); T.dispose = () => { own.__webglTexture = undefined; free(); }; return T;      // (the picture belongs to rtScene)
+    }
+    // LOW and phones: the scene, the clouds and the effects in one picture, a small glow, the last pass. Fewer targets, less traffic; on a card that works in tiles every change of the target costs
+    short(r, scene, fxScene, camera) {
+      const ac = r.autoClear; this.draw(r, scene, camera); U.uPrevK.value.z = 0; const air = gfx.air && gfx.air.draw(r, camera, false), persp = camera.isPerspectiveCamera && U.uFogOn.value > 0.5, O = this.over(r); r.autoClear = false;
+      this.mMerge.uniforms.uAirOn.value = this.mMerge.uniforms.uHzk.value = 0;      // (whoever looks at the picture finds the clouds in it)
+      if (air) { const o = this.mOver.uniforms; o.uAir.value = gfx.air.over.uAir.value; o.uAirD.value = gfx.air.over.uAirD.value; gfx.air.lay(r, this.mOver, O); }
+      if (fxScene) {
+        gfx.fxDepth.value = this.rtScene.depthTexture; gfx.fxInvProj.value.copy(camera.projectionMatrixInverse); gfx.fxRes.value.set(1 / this.w, 1 / this.h); let see = null;
+        const C = SF.app && SF.app.cloak; if (C && C.group.children.some((m) => m.visible)) {      // cloaked ships show what lies behind them (sf_cloak.js): a copy of the picture, only then
+          if (!this.rtBack) this.rtBack = new THREE.WebGLRenderTarget(this.w, this.h, this.thinOf); r.setRenderTarget(this.rtBack); const gl = r.getContext(), P = r.properties; r.setRenderTarget(O); r.state.bindTexture(gl.TEXTURE_2D, P.get(this.rtBack.texture).__webglTexture); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.w, this.h); r.state.unbindTexture(); see = this.rtBack.texture;
+        }
+        gfx.fxScene3.value = see; r.setRenderTarget(O); r.render(fxScene, camera);
+      }
+      r.autoClear = ac; const pic = this.rtScene.texture, c = this.mComp.uniforms;
+      if (this.bloom) {
+        const M = this.mips, L = M.length, f = this.mQuart.uniforms, d = this.mDown.uniforms, u = this.mUp.uniforms; f.uT.value = pic; f.uPx.value.set(1 / this.w, 1 / this.h); f.uFirst.value = this.exposure * c.uGradeEx.value; f.uEye.value = this.eye.value; this.pass(r, this.mQuart, M[0][0]);
+        d.uFirst.value = 0; d.uEye.value = this.eye.value; for (let i = 1; i < L; i++) { d.uT.value = M[i - 1][0].texture; d.uPx.value.set(1 / M[i - 1][2], 1 / M[i - 1][3]); this.pass(r, this.mDown, M[i][0]); }
+        let src = M[L - 1][0].texture; for (let i = L - 2; i >= 0; i--) { u.uT.value = src; u.uBase.value = M[i][0].texture; u.uPx.value.set(1.2 / M[i + 1][2], 1.2 / M[i + 1][3]); u.uK.value = 0.78; this.pass(r, this.mUp, M[i][1]); src = M[i][1].texture; }
+      }
+      this.prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.prevPos.copy(camera.position); this.look(r, pic, persp); c.uScene.value = pic; c.uBloom.value = this.mips[0][1].texture; c.uBloomK.value = this.bloom ? 0.27 : 0; c.uExposure.value = this.exposure; c.uPx.value.set(1 / this.w, 1 / this.h);      // (0.27: the finest step of the pyramid is missing, the next stands in for it)
+      c.uCrisp.value = gfx.ease.scale < 0.99 ? 0.8 + (1 - gfx.ease.scale) * 2.4 : 0; this.quad.geometry = this.sheet; this.pass(r, this.mLean, null); this.quad.geometry = this.flat; if (!this._known) { this._known = true; if ([this.mLean, this.mOver, this.mQuart].some(gfx.refused)) this.noLean = true; }
+    }
     pass(r, mat, target) { this.quad.material = mat; r.setRenderTarget(target); r.render(this.qscene, this.qcam); }
     render(r, scene, fxScene, camera) {
+      if (this.lean !== this.leanNow()) this.resize(this.w, this.h, true);
+      if (this.lean) return this.short(r, scene, fxScene, camera);
       const Q = gfx.quality, dep = this.dep, ac = r.autoClear, film = this.film; if (film) film.aim(camera, this);      // film: many exposures, one picture (sf_photo.js); it gathers by itself: T then only keeps the last picture for the light
       const T = Q.taa && camera.isPerspectiveCamera && U.uFogOn.value > 0.5 ? this.taa : null;
       if (T && T.begin(camera, film)) { this.draw(r, scene, camera); T.straight(camera); T.keep(r, this.rtScene.texture, camera); T.begin(camera, film); }      // after a cut: once for the light only
       this.draw(r, scene, camera); if (!T) U.uPrevK.value.z = 0; const air = gfx.air && gfx.air.draw(r, camera, !!film);      // (clouds, in space the dust of the field)
       const persp = camera.isPerspectiveCamera && U.uFogOn.value > 0.5, ao = Q.ao && persp && !T, hz = Q.haze && persp && !U.uSlab.value.w;      // (space has no air to light)
       if (ao || hz) {
-        this.mAO.uniforms.uDirs.value = 5; this.mAO.uniforms.uSteps.value = 4; this.mAO.uniforms.uProjY.value = camera.projectionMatrix.elements[5];
+        this.mAO.uniforms.uDirs.value = gfx.ease.ao < 1 ? 3 : 5; this.mAO.uniforms.uSteps.value = 4; this.mAO.uniforms.uProjY.value = camera.projectionMatrix.elements[5];
         this.pass(r, this.mAO, this.rtAO);
-        const h = this.mHaze.uniforms; h.uCamWorld.value.copy(camera.matrixWorld); h.uCamP.value.copy(camera.position); h.uN.value = Q.haze; const am = (gfx.look && gfx.look.mist) || 0; h.uMist.value.set(am * 0.010, 12, 9, U.uCloudVol.value.y > 0 ? 1 : 0);
+        const h = this.mHaze.uniforms; h.uCamWorld.value.copy(camera.matrixWorld); h.uCamP.value.copy(camera.position); h.uN.value = Math.max(8, Math.round(Q.haze * gfx.ease.haze)); const am = (gfx.look && gfx.look.mist) || 0; h.uMist.value.set(am * 0.010, 12, 9, U.uCloudVol.value.y > 0 ? 1 : 0);
         if (hz) this.pass(r, this.mHaze, this.rtHz);
         const b = this.mBlur.uniforms;
         b.uAO.value = this.rtAO.texture; b.uHz.value = this.rtHz.texture; b.uDir.value.set(1 / this.hw, 0); this.pass(r, this.mBlur, this.rtB);
@@ -347,7 +457,7 @@
       // particles, beams, plumes: premultiplied colour + coverage on a clear layer
       gfx.fxScene3.value = pic; gfx.fxDepth.value = this.rtScene.depthTexture; gfx.fxInvProj.value.copy(camera.projectionMatrixInverse); gfx.fxRes.value.set(1 / this.w, 1 / this.h);
       const ca = r.getClearAlpha(); r.setRenderTarget(this.rtFx); r.setClearAlpha(0); r.clear(true, false, false); r.autoClear = false;
-      if (fxScene) r.render(fxScene, camera);
+      const calls = r.info.render.calls; if (fxScene) r.render(fxScene, camera); this.mMerge.uniforms.uFxOn.value = r.info.render.calls > calls ? 1 : 0;      // (nothing burns, no glass, no beam: nobody looks at an empty layer)
       r.autoClear = ac; r.setClearAlpha(ca);
       const m = this.mMerge.uniforms;
       m.uScene.value = pic; m.uFx.value = this.rtFx.texture; m.uAO.value = this.rtC.texture[0]; m.uHz.value = this.rtC.texture[1]; m.uAOk.value = ao ? 0.85 : 0; m.uHzk.value = hz ? 1 : 0;
@@ -355,8 +465,9 @@
       this.distort(camera); this.pass(r, this.mMerge, this.rtHdr); if (T) T.keep(r, this.rtHdr.texture, camera);
       let hdr = this.rtHdr;
       const vp = this._vp || (this._vp = new THREE.Matrix4()), jump = this.prevPos.distanceToSquared(camera.position) > 900; vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      if (Q.blur && this.rtHdr2 && persp && !jump && this.motion !== false) {
-        const b = this.mBlurM.uniforms; b.uT.value = hdr.texture; b.uN.value = Q.blur; b.uK.value = Math.min(0.5, 0.0040 / Math.max(this.dt, 0.002)); b.uReproj.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse).premultiply(this.prevVP);
+      const smear = Q.blur && gfx.ease.blur && persp && !jump && this.motion !== false, wayK = Math.min(0.5, 0.0040 / Math.max(this.dt, 0.002)); { const c = this.mComp.uniforms; c.uSmear.value.set(wayK, smear && !this.rtHdr2 && !film ? Math.min(8, Q.blur) : 0); if (smear && !this.rtHdr2) c.uReproj.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse).premultiply(this.prevVP); }
+      if (smear && this.rtHdr2) {
+        const b = this.mBlurM.uniforms; b.uT.value = hdr.texture; b.uN.value = Q.blur; b.uK.value = wayK; b.uReproj.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse).premultiply(this.prevVP);
         this.pass(r, this.mBlurM, this.rtHdr2); hdr = this.rtHdr2;
       }
       this.prevVP.copy(vp); this.prevPos.copy(camera.position);
@@ -369,9 +480,9 @@
       this.look(r, hdr.texture, persp);
       const c = this.mComp.uniforms;
       c.uScene.value = hdr.texture; c.uBloom.value = this.mips[0][1].texture; c.uBloomK.value = this.bloom ? 0.20 : 0; c.uExposure.value = this.exposure; c.uPx.value.set(1 / this.w, 1 / this.h);
-      c.uGlare.value = Q.taa && this.bloom ? 1 : 0; c.uSharp.value = Q.taa ? 0.85 : Q.detail ? 0.35 : 0; c.uGrain.value.set(Q.taa ? 0.014 : 0, Math.max(1, Math.round(this.h / 1500)));
+      c.uGlare.value = Q.taa && this.bloom ? 1 : 0; c.uSharp.value = Q.taa ? 0.85 : Q.detail ? 0.35 + (1 - gfx.ease.scale) * 1.1 : 0; c.uGrain.value.set(Q.taa ? 0.014 : 0, Math.max(1, Math.round(this.h / 1500)));
       this.flare(camera);
-      this.pass(r, this.mComp, null);
+      this.quad.geometry = Q.light < 2 ? this.sheet : this.flat; this.pass(r, this.mComp, null); this.quad.geometry = this.flat;
       if (Q.detail) this.readLum(r);
     }
     // the scene itself, and what the passes after it need to know about its depth

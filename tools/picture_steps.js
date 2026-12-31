@@ -68,7 +68,9 @@ const POST = 'SF.gfx.post', LIT = `() => ${POST}.rtHdr.texture`, STEPS = [      
   ['glow', 'what glows, blurred', `window.__peek(0, () => ${POST}.mips[0][1].texture, 0, 0.5)`],
   ['light', 'put together, before the tones', `window.__peek(0, ${LIT}, 7, 1.35)`],
   ['done', 'the finished picture', `window.__peek(0, null)`],
-  ['bare', 'the plain shape in the light', `window.__peek(7, ${LIT}, 0, ${1.35 * GAIN})`],      // (only when it is asked for)
+  // (only when it is asked for.) On LOW the ground is looked up in baked pictures and never asks the light function, and LOW has no picture of light of its own: there the ground gets a plain
+  // grey skin for this one picture, on its own mesh and with its own vertex shader, lit from the shape of its triangles
+  ['bare', 'the plain shape in the light', Q === 'low' ? `window.__plain(); window.__peek(7, null)` : `window.__peek(7, ${LIT}, 0, ${1.35 * GAIN})`],
 ];
 
 async function take(Q, want, pics) {
@@ -78,6 +80,10 @@ async function take(Q, want, pics) {
     await p.eval(`(() => { const a = SF.app, d = [0, 1, 2].map((i) => ${JSON.stringify(AT)}[i] - ${JSON.stringify(EYE)}[i]), S = ${JSON.stringify(SHIP)}, D = SF.ROT / 360, R = SF.ROT_LIMIT, css = document.createElement('style'); css.textContent = 'body > :not(#view), body > :not(#view) * { visibility: hidden !important; }'; document.head.appendChild(css);
       a._look = { x: ${EYE[0]}, y: ${EYE[1]}, z: ${EYE[2]}, h: Math.atan2(-d[0], -d[1]) * 180 / Math.PI, p: Math.atan2(d[2], Math.hypot(d[0], d[1])) * 180 / Math.PI${FOV ? ', fov: ' + FOV : ''} }; a.game.combat.groundUpdate = () => {}; const q = a.ship.perf; q.engine = q.control = q.shields = 6; q.weapons[0] = 5; q.weapons[1] = q.weapons[2] = 8;
       a._pin = () => { const s = a.ship; s.x = S[0]; s.y = S[1]; s.z = S[2]; s.x_rot = s.x_dir = Math.round(S[3] * D) & R; s.y_rot = s.y_dir = Math.round(S[4] * D) & R; s.z_rot = Math.round(S[5] * D) & R; s.speed = 1200; s.thrust_control = 1024; s.savePrev(); }; if (${FIRE}) { q.weapons[0] = 7; a.input.down.add('KeyF'); } ${HOUR ? `SF.gfx.setLook(SF.lookAtHour(SF.gfx.look, ${HOUR}, 1));` : ''}
+      window.__plain = () => { let n = 0; const made = new Map(), FS = 'varying vec3 vWorldPos; uniform vec3 uPlainSun, uPlainCol; void main() { vec3 n = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos))); if (n.y < 0.0) n = -n; gl_FragColor = vec4(vec3(0.5) * (uPlainCol * max(dot(n, normalize(uPlainSun)), 0.0) + vec3(0.42, 0.46, 0.55) * (0.55 + 0.45 * n.y)), 1.0); }';
+        const plain = (m) => { if (!m || !m.fragmentShader || m.fragmentShader.indexOf(SF.LOWLAND_FS) < 0) return m; n++;
+          if (!made.has(m)) made.set(m, new THREE.ShaderMaterial({ uniforms: Object.assign({}, m.uniforms, { uPlainSun: SF.gfx.U.uSun1Dir, uPlainCol: SF.gfx.U.uSunCol }), defines: m.defines, vertexShader: m.vertexShader, glslVersion: m.glslVersion, fragmentShader: FS })); return made.get(m); };
+        a.scene.traverse((o) => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map(plain) : plain(o.material); }); if (!n) throw new Error('picture_steps: no ground of LOW found'); return n; };      // (the rings of LOW are one mesh with two materials)
       window.__wires = (on) => { a.scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (m !== SF.gfx.skyMat && 'wireframe' in m) m.wireframe = on; }); return 1; }; SF.gfx.cut = true; return 1; })()`); await p.until('/SCENE DONE/.test(document.title)', 240000); await p.wait(2500); await p.eval(SHOW); await p.eval(LEAVES); await p.wait(2500);
     for (const [name, , js] of STEPS) {
       if (!want.includes(name)) continue; await p.eval(js + '; SF.gfx.cut = true; 1'); await p.wait(1600); const f = path.join(OUT, name + '.png'); await p.shot(f); pics[name] = f; if (name === 'mesh') await p.eval('window.__wires(false)'); }

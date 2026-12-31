@@ -283,10 +283,11 @@ void main() {
     // every prompt that names a key (sf_main.js calls it at the start and when a key was changed)
     refreshKeys() {
       const K = SF.keymap, L = (id) => (K ? K.label(id) : ''), b = (s) => '<b>' + String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) + '</b>'; if (!K) return;
-      this.elBtnControls.textContent = '[' + L('controls') + '] Controls';
-      this.elMapClose.textContent = 'RESUME [' + L('map') + ']';
+      const T = K.fingers; this.elBtnControls.textContent = T ? 'Controls' : '[' + L('controls') + '] Controls';      // (T: somebody flies with fingers, sf_touch.js)
+      this.elMapClose.textContent = T ? 'RESUME' : 'RESUME [' + L('map') + ']'; this.elMapClose.previousSibling.nodeValue = T ? '\u00d72 and \u00d74: closer \u00b7 drag: move the map' : 'Wheel: closer \u00b7 drag: move the map';
       const keys = ['pitchDown', 'rollLeft', 'pitchUp', 'rollRight'].map((id) => b(L(id))).join(' '); this._promptV = !!this.V;
-      this.elPrompt.innerHTML = this.V ? '<b>Click</b> to fly with the mouse, or use ' + keys + ' &middot; ' + b(L('controls')) + ' shows all keys' : '<b>Click</b> to fly with the mouse &middot; or ' + keys + ' + ' + b(L('thrust')) +
+      if (T) this.elPrompt.innerHTML = (SF.app && SF.app.opts && SF.app.opts.touch === 'drag' ? 'Slide a <b>finger</b> to aim' : 'Your <b>left thumb</b> steers') + ' &middot; <b>FIRE</b> shoots &middot; the <b>lever</b> is your speed';
+      else this.elPrompt.innerHTML = this.V ? '<b>Click</b> to fly with the mouse, or use ' + keys + ' &middot; ' + b(L('controls')) + ' shows all keys' : '<b>Click</b> to fly with the mouse &middot; or ' + keys + ' + ' + b(L('thrust')) +
         ' &middot; ' + b(L('camera')) + ' cockpit &middot; ' + b(L('controls')) + ' controls and options';
       const help = document.getElementById('help'); if (help && SF.debugKeys) help.textContent = SF.debugKeys();
     }

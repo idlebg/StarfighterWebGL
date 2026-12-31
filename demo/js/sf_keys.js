@@ -15,7 +15,7 @@
   'use strict';
   const SF = root.SF, FK = SF.FLIGHT_KEYS, PB = SF.PAD_BUTTONS, STORE = 'idleStarF.keys';
   const T = [], BY = Object.create(null);
-  // more: mouse / stick (words), pad (buttons), tdo (button of the 3DO pad), note (a sentence for the help panel), fixed
+  // more: mouse / stick (words), pad (buttons), tdo (button of the 3DO pad), note (a sentence for the help panel), fixed. touch: TOUCH below
   const add = (id, group, ctx, name, keys, more) => { const a = Object.assign({ id, group, ctx, name, def: keys.slice(0, 8), keys: keys.slice(0, 8), pad: PB[id] || [], fixed: false }, more); T.push(a); BY[id] = a; };
 
   add('pitchDown', 'FLY', 'flight', 'Nose down', FK.pitchDown, { tdo: 'up', stick: 'left stick', mouse: 'move', note: 'Push the nose down to dive. On the 3DO pad that was UP on the cross, like the stick of a real aircraft.' });
@@ -102,6 +102,22 @@
   add('palette', 'DEBUG', 'debug', 'Map colours', ['F8'], { note: 'Paints the ground by its height.' });
   add('testFx', 'DEBUG', 'debug', 'Test explosion', ['F9'], { note: 'An explosion ahead of you that breaks nothing.' });
 
+  // what a finger does for it (sf_touch.js): the word on the glass, or how one says it; a sentence of its own where the key's does not fit; held: a long press.
+  // What is not here has no place on the glass: the pause menu and the options have it
+  const TOUCH = {
+    pitchDown: ['the stick down', 'The ship flies where your thumb points: down is a dive. PITCH above turns it round.'], pitchUp: ['the stick up', 'The ship flies where your thumb points: up is a climb. PITCH above turns it round.'],
+    rollLeft: ['the stick left', 'Hold it there and the ship goes on turning. Let go and it flies straight on.'], rollRight: ['the stick right', 'Hold it there and the ship goes on turning. Let go and it flies straight on.'],
+    thrust: ['the lever', 'Your speed. The lever stays where you leave it, also when you lift your thumb.'], brake: ['the lever right down', 'Pull the lever to its lowest end: the ship brakes for as long as your thumb stays there.'],
+    fire: ['FIRE'], nextWeapon: ['WEAPON', 'Takes the next weapon you have ammunition for. The button shows which one you have now, and how much is left.'], ecm: ['ECM', 'Destroys every missile and mine in the air, your own too. On a phone the button comes when a missile is on its way to you.'],
+    cycleTarget: ['TARGET', 'A tap takes the next target near your nose. It stays yours until it is gone, and your missiles lock on to it. Works in MODERN.'], eyes: ['TARGET', 'Keep your thumb on it: you look at your target while the ship flies on. Works in MODERN.', true],
+    rearView: ['the eye', 'Keep your thumb on it: you see what is behind you, and the ship flies on. A tablet has a button of its own for it.', true], camera: ['the eye', 'A tap: from behind the ship, or from the cockpit.'],
+    map: ['a tap on the round map'], recipes: ['a tap on the crystals', 'Which crystals give which bonus. The four places are at the lower edge of the display.'], pause: ['the two bars', 'Stops the game and opens the menu.'], controls: ['the two bars', 'This page is in the pause menu.'],
+    battleNext: ['SHIP \u25b8'], battlePrev: ['\u25c2 SHIP'], battleView: ['VIEW'], battleFree: ['FREE CAMERA', 'Fly the camera yourself: the left thumb flies it, the right one turns it.'], battleAuto: ['AUTOMATIC'], battleMarks: ['MARKS'],
+    battleHide: ['HIDE ALL', 'Nothing but the picture, for a film or a photo. A tap brings the text back.'], battleJoin: ['JOIN'], battleMenu: ['MENU', 'Stops the battle and opens the menu.'],
+    obsForward: ['the stick'], obsBack: ['the stick'], obsLeft: ['the stick'], obsRight: ['the stick'], obsLook: ['the right thumb', 'Slide it over the picture and the camera turns.'],
+  };
+  for (const id in TOUCH) { const a = BY[id], t = TOUCH[id]; a.touch = t[0]; a.touchNote = t[1] || ''; a.touchHeld = !!t[2]; }
+
   // ---- names of keys. The browser knows what is printed on them (QWERTZ, AZERTY ...); without that, the US names
   const NAMES = { Space: 'Space', Tab: 'Tab', Enter: 'Enter', NumpadEnter: 'Num Enter', Escape: 'Esc', Backspace: 'Backspace', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl',
     ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: '\'', Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<',
@@ -163,6 +179,8 @@
 
   const M = SF.keymap = {
     actions: T, locked: false, panel: false,          // panel: the debug panel is open
+    fingers: false,                                   // somebody flies with fingers: the words are those of the glass (sf_touch.js sets it and says told())
+    told: changed,
     get: (id) => BY[id] || null,
     keys: (id) => (BY[id] ? BY[id].keys.slice() : []),
     is(id, code) { const a = BY[id]; return !!a && a.keys.indexOf(code) >= 0; },
@@ -173,10 +191,21 @@
     },
     codeLabel,
     // for a prompt: the first key, short (either Shift is just Shift)
-    label(id) { const a = BY[id]; if (!a) return ''; if (a.show) return a.show; return a.keys.length ? codeLabel(a.keys[0]).replace(/^(Left|Right) /, '') : 'no key'; },
-    labels(id, sep) { const a = BY[id]; if (!a) return ''; if (a.show) return a.show; const l = a.keys.map((c) => codeLabel(c)); return l.join() === 'Left Shift,Right Shift' ? 'Shift' : l.join(sep || ' / ') || 'no key'; },
+    label(id) { const a = BY[id]; if (!a) return ''; if (M.fingers && a.touch) return a.touch; if (a.show) return a.show; return a.keys.length ? codeLabel(a.keys[0]).replace(/^(Left|Right) /, '') : 'no key'; },
+    labels(id, sep) { const a = BY[id]; if (!a) return ''; if (M.fingers && a.touch) return a.touch; if (a.show) return a.show; const l = a.keys.map((c) => codeLabel(c)); return l.join() === 'Left Shift,Right Shift' ? 'Shift' : l.join(sep || ' / ') || 'no key'; },
     padLabel: (id) => { const a = BY[id]; return a ? a.stick || a.pad.map((b) => PAD_NAMES[b]).join(' / ') : ''; },
     mouseLabel: (id) => (BY[id] && BY[id].mouse) || '',
+    touchLabel: (id) => { const a = BY[id]; return a && a.touch ? a.touch + (a.touchHeld ? ', held' : '') : ''; },
+    // a text with {actions}, before the words go in, for whoever reads it. Fingers: a sentence about a key that the glass has not goes ('' when nothing is left), the
+    // orders to the wingmen are in the pause menu, and a sentence begins with a capital letter
+    speak(s) {
+      if (!M.fingers || String(s).indexOf('{') < 0) return String(s); let orders = false;
+      const fits = (q) => (q.match(/\{\w+\}/g) || []).every((k) => { const a = BY[k.slice(1, -1)]; if (a && a.group === 'WINGMEN') orders = true; return !a || !!a.touch; });
+      let r = String(s).split('  \u00b7  ').map((p) => (p.match(/[^.]+(?:\.(?!\s|$)[^.]*)*(?:\.\s*|$)/g) || []).filter(fits).join('').trim()).filter(Boolean).join('  \u00b7  ');
+      if (orders) r += (r ? ' ' : '') + 'Orders to your wingmen: the pause menu, SQUADRON.';
+      return r.replace(/(^|\. |  \u00b7  )\{(\w+)\}/g, '$1{+$2}');
+    },
+    word: (id, up) => { const t = M.labels(id); return up ? t.charAt(0).toUpperCase() + t.slice(1) : t; },      // up: {+action}, the first word of a sentence
     padButtons: (id) => (BY[id] ? BY[id].pad : []),
     find: (code) => T.filter((a) => a.keys.indexOf(code) >= 0).map((a) => a.id),
     owns: (code) => T.some((a) => a.ctx !== 'menu' && a.keys.indexOf(code) >= 0),

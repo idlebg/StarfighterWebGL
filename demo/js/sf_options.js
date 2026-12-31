@@ -5,6 +5,8 @@
 // A row: { id, name, values: [[value, label], ...] or range: [from, to, step], text, was, preset? }
 //   text  what it does, one to three plain sentences        was  what the 3DO game did, where it differs
 //   act   a button instead of a value        live  a value that is not saved (full screen, the sound set)
+//   fingers  true: only there while somebody flies with fingers (sf_touch.js), false: only while nobody does. Of a page: its text for them
+//   touch    [name, text] for them, where the mouse has another
 // {action} in a text is the key of that action today (SF.keyText).
 (function (root) {
   'use strict';
@@ -19,7 +21,7 @@
     grade: 'classic', bloom: true, shadows: true, minimap: true, fps: true, clips: false,
     cockpit: 'glass', view: 'chase', calmHorizon: true, lines: 50, sides: false, calmFx: false, rumble: true,
     sound: true, volAll: 100, volEffects: 100, volWarnings: 100, volEngine: 100, volAmbience: 100, volMenu: 100,
-    sens: 1, steerSoft: 50, invert: false,
+    sens: 1, steerSoft: 50, invert: false, touch: 'stick',
     // the switches that belong to no preset; those of the presets follow (page ADVANCED)
     fixBug: false, jackpot: false, terraform: false, showMe: false, undermine: false,
   }, SF.GAMEPLAY_PRESETS.modern);
@@ -38,7 +40,7 @@
       { id: 'wipe', name: 'CLEAR MISSION PROGRESS', act: true, text: 'Forgets which missions you have finished, and your scores. This cannot be undone.' },
     ] },
     { id: 'graphics', name: 'GRAPHICS', text: 'How it looks, and how much work the computer has.', rows: [
-      { id: 'quality', name: 'QUALITY', live: true, def: 'high', values: [['low', 'LOW'], ['high', 'HIGH'], ['ultra', 'ULTRA']], text: 'If the picture is not smooth, choose a lower one. ULTRA is for a strong graphics card. {quality} changes it while you fly.' },
+      { id: 'quality', name: 'QUALITY', live: true, def: 'low', values: [['low', 'LOW'], ['high', 'HIGH'], ['ultra', 'ULTRA']], text: 'The game starts on LOW, the fastest. HIGH shows much more, ULTRA is for a strong graphics card. {quality} changes it while you fly.' },
       { id: 'grade', name: 'COLOUR GRADE', values: [['classic', 'CLASSIC'], ['natural', 'NATURAL'], ['cinematic', 'CINEMATIC']], text: 'The mood of the colours. CLASSIC is warm, NATURAL is calm, CINEMATIC is strong like in a film.' },
       { id: 'bloom', name: 'BLOOM', values: ONOFF, text: 'Bright lights, flames and explosions glow.' },
       { id: 'shadows', name: 'SHADOWS', values: ONOFF, text: 'Hills, buildings and ships throw shadows. OFF is faster.' },
@@ -65,11 +67,12 @@
       { id: 'volAmbience', name: 'VOLUME: SURROUNDINGS', range: [0, 100, 10], text: 'The sea, the wind and the planets around you. SYNTH only knows the volume of ALL.' },
       { id: 'volMenu', name: 'VOLUME: MENU', range: [0, 100, 10], text: 'The menu, messages and the sounds of crystals. SYNTH only knows the volume of ALL.' },
     ] },
-    { id: 'controls', name: 'CONTROLS', text: 'All keys, the mouse, the gamepad and the pad of the 3DO. Choose a key to change it.', rows: [
-      { id: 'sens', name: 'MOUSE SPEED', range: [0.3, 3, 0.1], text: 'How far the aim moves when you move the mouse.' },
-      { id: 'steerSoft', name: 'STEERING SOFTNESS', range: [0, 100, 10], text: 'How gently the ship follows your keys and your mouse. Less is quicker, more is calmer. Works with SMOOTH STEERING and SOFT MOUSE on the page ADVANCED.', was: 'There was no such setting.' },
-      { id: 'rumble', name: 'GAMEPAD VIBRATION', values: ONOFF, text: 'A gamepad that can do it shakes a little when you fire, when you are hit and when something big explodes.', was: 'The pad of the 3DO could not do it.' },
-      { id: 'invert', name: 'PITCH', values: [[false, 'NORMAL'], [true, 'TURNED ROUND']], text: 'NORMAL: up means nose down, like the stick of a real aircraft; with the mouse you simply point. TURNED ROUND swaps up and down. {invert} does it while you fly.', was: 'NORMAL.' },
+    { id: 'controls', name: 'CONTROLS', text: 'All keys, the mouse, the gamepad and the pad of the 3DO. Choose a key to change it.', fingers: 'What the stick, the lever and the buttons on the glass do, and how the ship follows your thumb.', rows: [
+      { id: 'touch', name: 'FINGER STEERING', fingers: true, values: [['stick', 'STICK'], ['drag', 'DRAG TO AIM']], text: 'STICK: it is there wherever your left thumb lands. Push it to a side and hold it, and the ship goes on turning. DRAG TO AIM: your finger slides the aim, as a mouse does. That is very exact, but a long turn takes several strokes.' },
+      { id: 'sens', name: 'MOUSE SPEED', range: [0.3, 3, 0.1], text: 'How far the aim moves when you move the mouse.', touch: ['AIM SPEED', 'How far the aim goes when your finger slides. Counts with DRAG TO AIM.'] },
+      { id: 'steerSoft', name: 'STEERING SOFTNESS', range: [0, 100, 10], text: 'How gently the ship follows your keys and your mouse. Less is quicker, more is calmer. Works with SMOOTH STEERING and SOFT MOUSE on the page ADVANCED.', was: 'There was no such setting.', touch: ['STEERING SOFTNESS', 'How gently the ship follows your thumb. Less is quicker, more is calmer. Works with SMOOTH STEERING on the page ADVANCED.'] },
+      { id: 'rumble', name: 'GAMEPAD VIBRATION', fingers: false, values: ONOFF, text: 'A gamepad that can do it shakes a little when you fire, when you are hit and when something big explodes.', was: 'The pad of the 3DO could not do it.' },
+      { id: 'invert', name: 'PITCH', values: [[false, 'NORMAL'], [true, 'TURNED ROUND']], text: 'NORMAL: up means nose down, like the stick of a real aircraft; with the mouse you simply point. TURNED ROUND swaps up and down. {invert} does it while you fly.', was: 'NORMAL.', touch: ['PITCH', 'NORMAL: the ship flies where your thumb points, up is up. TURNED ROUND swaps up and down, like the stick of a real aircraft.'] },
     ] },
     { id: 'advanced', name: 'ADVANCED', text: 'Every small difference from the 3DO game, one by one. CLASSIC and MODERN on the GAME page switch many of them on, ORIGINAL 1995 none.', rows: [
       { id: 'smoothSteer', preset: true, name: 'SMOOTH STEERING', values: ONOFF, text: 'Keys and gamepad steer evenly: a soft start, a limit to the lean, a calm way back to level. Hold a turn, and it gets tighter. Bank and rudder to the same side together ({rollLeft} and {rudderLeft}) roll the ship right over.', was: 'The stick jumped, the ship rolled over, and it kept leaning until you levelled it.' },
@@ -171,5 +174,5 @@
   SF.cockpitFor = (gameplay, look) => (gameplay === 'original' && look === 'glass' ? 'cabin' : gameplay !== 'original' && look === 'cabin' ? 'glass' : look);
 
   // {map} -> M: the key of an action, as it is today
-  SF.keyText = (s) => String(s).replace(/\{(\w+)\}/g, (m, id) => (SF.keymap && SF.keymap.get(id) ? SF.keymap.labels(id) : m));
+  SF.keyText = (s) => (SF.keymap ? SF.keymap.speak(s) : String(s)).replace(/\{(\+?)(\w+)\}/g, (m, up, id) => (SF.keymap && SF.keymap.get(id) ? SF.keymap.word(id, up) : m));
 })(typeof window !== 'undefined' ? window : globalThis);

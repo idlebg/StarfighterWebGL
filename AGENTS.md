@@ -33,6 +33,8 @@ Read this page, then only what your task touches:
 | sound | `workshop/sounds/`, `docs/audio/README.md` |
 | missions | `docs/missions.md`, `demo/js/sf_briefs.js` (our own briefings) |
 | help texts, keys, options | `demo/js/sf_help.js`, `sf_keys.js`, `sf_options.js`; the guide in `guide/` is partly written from them (`node tools/make_guide.js`) |
+| fingers on phones and tablets | `demo/js/sf_touch.js`, the table `TOUCH` in `sf_keys.js`, contract C108; `node tools/touch_try.js`, `node tools/touch_flight.js` |
+| how fast it is, and on what | `workshop/picture/README.md` (*What it costs*), contracts C32 and C109; `node tools/frame_times.js` |
 | what is worth doing | `docs/dev/TASKS.md` |
 | a command that is not on this page | `docs/dev/COMMANDS.md` |
 
@@ -65,7 +67,9 @@ Read this page, then only what your task touches:
 2. Look at it. `python tools/screens.py --gpu look-base look-lava` photographs scripted scenes (with the display a player sees: add
    `--extra "&hud=new"`), `node tools/walk.js --out DIR` goes through every page and mode, takes a picture of each and reports errors. Both need
    Chrome or Edge.
-3. After a change to a shader: `node tools/quality_try.js`. A shader the card refuses makes HIGH look like LOW without a word.
+3. After a change to a shader: `node tools/quality_try.js`. A shader the card refuses puts the game one level lower, with one sentence on the page that is easy to miss. `--old` behind
+   any node tool that opens the page shows it as on an old desktop (the weak one of two graphics cards, the page four times slower), `--phone` in
+   the window of a phone with a phone's limits. Scripted scenes are made in one go and hide faults of a real start: look at one of those too.
 4. After a change to a reference program: `python tools/arm_referee.py` (needs the original's files).
 5. The notes still tell the truth.
 6. You give away the one-file version? `python tools/build_single.py` writes it anew; no test notices when it is old.

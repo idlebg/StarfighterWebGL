@@ -184,6 +184,16 @@
       for (int i = 1; i < 7 * uOne; i++) { vec3 p = wp + to * (float(i) / 7.0); v = min(v, smoothstep(-2.2, 0.4, p.y - textureLod(uShoreTex, cellUv(p), 0.0).r)); if (v < 0.02) break; }
       return v;
     }
+    // does something in the picture stand between a point and a lamp? Ten looks through the last picture, close ones first: ships, pillars and walls throw shade in the light of fires, engines and lamps. L: the whole way
+    // to the lamp. What the picture does not show throws none, and at the edges of the picture it fades
+    float lampPast(vec3 wp, vec3 N, vec3 L) {
+      if (uPrevK.z < 0.5) return 1.0; vec4 q0 = uPrevVP * vec4(wp + N * 0.06, 1.0), dq = uPrevVP * vec4(L * 0.94, 0.0); if (q0.w < 0.5 || q0.w > 420.0) return 1.0; float n = fract(dither() * 5.31 + 0.19), v = 1.0, len = length(L);
+      for (int i = 0; i < 10 * uOne; i++) {
+        float t = (float(i) + n) * 0.1; t = t * (0.35 + 0.65 * t); vec4 q = q0 + dq * t; if (q.w < 0.3) break; vec2 uv = q.xy / q.w * 0.5 + 0.5, e = min(uv, 1.0 - uv); if (min(e.x, e.y) < 0.0) break;
+        float d = q.w - textureLod(uPrev, uv, 0.0).a; if (d > 0.03 + q0.w * 0.006 + t * len * 0.02 && d < 1.0 + len * 0.22) v = min(v, 1.0 - smoothstep(0.0, 0.05, min(e.x, e.y)));
+      }
+      return v;
+    }
     // every lamp of this column. dif: surface colour; F0, a: highlight (a = roughness squared; F0.x < 0: none)
     vec3 lampsAt(vec3 wp, vec3 N, vec3 V, vec3 dif, vec3 F0, float a) {
       vec3 sum = vec3(0.0); if (uLGridO.z < 0.5) return sum;
@@ -197,6 +207,7 @@
           float d2 = dot(L, L), r2 = p.w * p.w; if (d2 > r2) continue;
           float d = sqrt(d2); L /= max(d, 1e-3); vec3 li = q.rgb * lampFall(d2 / r2); float nl = max(dot(N, L), 0.0);
           if (p.w > 14.0 && d > 5.0) li *= lampLand(wp + N * 0.6, L * d);
+          if (nl > 0.0 && d > 1.2 && max(li.r, max(li.g, li.b)) > 0.035) li *= lampPast(wp, N, L * d);
           vec3 s = dif * (nl * 0.88 + 0.12);
           if (F0.x >= 0.0 && nl > 0.0) { vec3 H = normalize(L + V); float a2 = min(1.0, a + q.w / (d * 2.0 + 1.0)); s += (F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0)) * min(ggx(max(dot(N, H), 0.0), a2) * (a * a) / (a2 * a2) * 0.5, 14.0) * nl; }
           sum += li * s;

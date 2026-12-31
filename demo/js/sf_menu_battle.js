@@ -88,7 +88,7 @@
       if (a === 'opt:godBattle') return this.optionInfo('godBattle');
       const m = /^b:([fe])(fighters|type|big)$/.exec(a), t = m ? INFO[m[2]] : INFO[a]; if (!t) return null;
       return '<h2>' + (m ? (m[1] === 'f' ? 'FRIENDLY SIDE: ' : 'ENEMY SIDE: ') : '') + t[0] + '</h2><p>' + SF.keyHtml(t[1]) + '</p>' +
-        (a === 'back' || m || !/^b:(original|space|endless|join|last)$/.test(a) ? '' : '<p class="sf-dim">While you watch: ' + ['battlePrev', 'battleNext'].map((id) => '<kbd>' + esc(SF.keymap.label(id)) + '</kbd>').join(' ') + ' other ship, <kbd>' + esc(SF.keymap.label('battleView')) + '</kbd> view, <kbd>' + esc(SF.keymap.label('battleHide')) + '</kbd> hide all text, <kbd>Esc</kbd> menu.</p>');
+        (a === 'back' || m || SF.keymap.fingers || !/^b:(original|space|endless|join|last)$/.test(a) ? '' : '<p class="sf-dim">While you watch: ' + ['battlePrev', 'battleNext'].map((id) => '<kbd>' + esc(SF.keymap.label(id)) + '</kbd>').join(' ') + ' other ship, <kbd>' + esc(SF.keymap.label('battleView')) + '</kbd> view, <kbd>' + esc(SF.keymap.label('battleHide')) + '</kbd> hide all text, <kbd>Esc</kbd> menu.</p>');
     },
 
     // ------------------------------------------------------------------------------------------------- set up your own

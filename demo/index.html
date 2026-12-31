@@ -10,7 +10,7 @@
 <meta property="og:title" content="Starfighter WebGL">
 <meta property="og:description" content="All 60 missions of the 1995 3DO game Star Fighter, rebuilt for your browser: six planets and space, battles, wingmen, a ship that grows. Free, nothing to install. A fan project.">
 <meta property="og:url" content="https://idlebg.com/StarfighterWebGL/">
-<meta property="og:image" content="https://idlebg.com/StarfighterWebGL/preview.jpg?v=20261225-cdb7c6d">
+<meta property="og:image" content="https://idlebg.com/StarfighterWebGL/preview.jpg?v=20261231-6026c37">
 <meta name="twitter:card" content="summary_large_image">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1420; color: #dfe9f3;
@@ -53,6 +53,7 @@
 <link rel="stylesheet" href="css/sf_splash.css">
 <link rel="stylesheet" href="css/sf_battle.css">
 <link rel="stylesheet" href="css/sf_extras.css">
+<link rel="stylesheet" href="css/sf_touch.css">
 </head>
 <body>
 <div id="sf-splash"><b>STAR<i>FIGHTER</i></b><u></u></div>
@@ -124,11 +125,13 @@
 <script src="js/sf_fields.js"></script>
 <script src="js/sf_geology.js"></script>
 <script src="js/sf_ground.js"></script>
+<script src="js/sf_lowland.js"></script>
 <script src="js/sf_sky.js"></script>
 <script src="js/sf_light.js"></script>
 <script src="js/sf_space_sky.js"></script>
 <script src="js/sf_gfx.js"></script>
 <script src="js/sf_switch.js"></script>
+<script src="js/sf_ladder.js"></script>
 <script src="js/sf_model_shader.js"></script>
 <script src="js/sf_taa.js"></script>
 <script src="js/sf_air.js"></script>
@@ -245,6 +248,7 @@
 <script src="js/sf_menu_stage.js"></script>
 <script src="js/sf_save.js"></script>
 <script src="js/sf_menu_news.js"></script>
+<script src="js/sf_fit.js"></script>
 <!-- parts of the page (SF.addPart, sf_core.js) -->
 <script src="js/sf_goal.js"></script>
 <script src="js/sf_aim.js"></script>
@@ -260,6 +264,7 @@
 <script src="js/sf_photo.js"></script>
 <script src="js/sf_killcam.js"></script>
 <script src="js/sf_clips.js"></script>
+<script src="js/sf_touch.js"></script>
 <script src="js/sf_main.js"></script>
 <script>/* Everything of the game is here: it starts. The browser's own signals (DOMContentLoaded, load) wait for whatever a server or an extension puts into the page as well, for many seconds when that hangs. */ window.dispatchEvent(new Event('sf-ready'));</script>
 </body>

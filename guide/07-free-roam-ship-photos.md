@@ -51,7 +51,7 @@ Every hill can be shot away, bit by bit. Hold the trigger, fly slowly, and go ri
 
 ![The page SHIP: twelve parts with their levels, the crystals that are missing for the next one, the recipe for each; at the right the ship in its hangar](pictures/07-ship.jpg)
 
-**SHIP** on the main menu shows what you have made of it. For every part you see the level, how many crystals of which colour are missing, and the recipe that does it at once. Choose a part, and the ship turns it towards you. On HIGH and ULTRA you can also see it from outside: every level changes something on the ship.
+**SHIP** on the main menu shows what you have made of it. For every part you see the level, how many crystals of which colour are missing, and the recipe that does it at once. Choose a part, and the ship turns it towards you. You can also see it from outside: every level changes something on the ship.
 
 You keep the ship when you lose, when you leave, and when you close the browser. ORIGINAL 1995 does not use it: there every game begins with the ship of 1995, and yours waits.
 

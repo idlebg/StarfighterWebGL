@@ -33,6 +33,7 @@ const table = (head, rows) => ['| ' + head.join(' | ') + ' |', '|' + head.map(()
 const kbd = (id) => { const a = M.get(id); return a.keys.length || a.show ? M.labels(id, '\u0000').split('\u0000').map((k) => '<kbd>' + k.replace(/</g, '&lt;') + '</kbd>').join(' ') : ''; };
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1), low = (s) => String(s).toLowerCase(), many = (n, a, b) => n + ' ' + (n === 1 ? a : b || a + 's');
 const keys = (ids, head) => table(head || ['', 'Key', 'Mouse', 'Gamepad'], ids.map((id) => [M.get(id).name, kbd(id), M.mouseLabel(id), M.padLabel(id)]));
+const fingers = (which) => table(['', 'With your fingers'], M.actions.filter((a) => which(a) && M.touchLabel(a.id)).map((a) => [a.name, upper(M.touchLabel(a.id))]));
 const group = (g, not) => M.actions.filter((a) => a.group === g && !(not || []).includes(a.id)).map((a) => a.id);
 const COLOUR = SF.CRYSTAL_NAMES.map((n) => (n ? low(n) : null)), gem = (c) => '<img src="pictures/crystals/' + COLOUR[c] + '.svg" width="20" alt="' + COLOUR[c] + ' crystal">';
 
@@ -56,7 +57,7 @@ const missions = (set) => table(['', 'Mission', 'What to do', 'How hard'], C.SF_
 
 // ---- what stands where. A table is a function without arguments; the line of a page gets its name
 const PAGES = [['README.md', 'Contents'], ['01-first-five-minutes.md', 'The first five minutes'], ['02-flying.md', 'Flying'], ['03-reading-the-screen.md', 'Reading the screen'], ['04-weapons-and-crystals.md', 'Weapons and crystals'], ['05-missions-docking-help.md', 'Missions, docking, help'],
-  ['06-wingmen-battles-observer.md', 'Wingmen, battles, observer'], ['07-free-roam-ship-photos.md', 'Free roam, your ship, photos'], ['08-options-and-questions.md', 'Options, questions and answers']];
+  ['06-wingmen-battles-observer.md', 'Wingmen, battles, observer'], ['07-free-roam-ship-photos.md', 'Free roam, your ship, photos'], ['08-options-and-questions.md', 'Options, questions and answers'], ['09-phones-and-tablets.md', 'Phones and tablets']];
 const O = SF.Orders.ORDERS, ORDER = { orderNormal: 'normal', orderAggressive: 'aggressive', orderDefensive: 'defensive', orderRegroup: 'regroup', orderAttack: 'attack', orderMine: 'mine', orderMe: 'me', orderMother: 'mother', orderHold: 'hold' };
 const PART = { laser: 'LASER', shields: 'SHIELDS', engine: 'ENGINE', control: 'CONTROL', atg: 'ATG missiles', ata: 'ATA missiles', ecm: 'ECM' };
 const RECIPE = (a) => { const t = SF.recipeWords(a); return t === 'THE MEGASHIP, 51 SECONDS' ? '**THE MEGASHIP** for 51 seconds' : / QUICK CRYSTALS$/.test(t) ? upper(low(t)) + ', one after the other' : t; };
@@ -66,6 +67,8 @@ const TABLES = {
   version: () => 'This guide is for version ' + SF.VERSION.number + '.',
   'keys-most': () => table(['', 'Key', 'Mouse'], [['Steer', ['pitchDown', 'rollLeft', 'pitchUp', 'rollRight'].map((id) => '<kbd>' + M.label(id) + '</kbd>').join(' '), 'move'], ...['thrust', 'brake', 'fire', 'nextWeapon', 'map', 'camera', 'ecm', 'recipes', 'pause'].map((id) => [{ thrust: 'Fly faster', brake: 'Brake', fire: 'Fire', nextWeapon: 'Next weapon', map: 'Map', camera: 'Into the cockpit and out', ecm: 'Destroy all missiles in the air (ECM)', recipes: 'What your crystals can make', pause: 'Menu' }[id], kbd(id), M.mouseLabel(id)])]),
   'keys-fly': () => keys(group('FLY')), 'keys-weapons': () => keys(group('WEAPONS')), 'keys-view': () => keys(group('VIEW')),
+  // what a finger does on a phone or a tablet (the table TOUCH of sf_keys.js): in flight, and while one watches a battle or flies the observer's camera
+  'keys-fingers': () => fingers((a) => a.ctx === 'flight' || a.ctx === 'any'), 'keys-fingers-battle': () => fingers((a) => a.ctx === 'battle' || a.ctx === 'observer'),
   // the three ways to play: what is switched on in each, the names of the page ADVANCED
   modes: () => { const P = SF.GAMEPLAY_PRESETS, on = (k, v) => (v === true || (k === 'playerDamageScale' && v < 1) || (k === 'shieldRegenScale' && v > 1) ? '\u2713' : ''); return table(['Switch on the page ADVANCED', 'MODERN', 'CLASSIC', 'ORIGINAL 1995'], SF.OPTION_PAGES.find((p) => p.id === 'advanced').rows.filter((r) => r.preset).map((r) => [r.name, on(r.id, P.modern[r.id]), on(r.id, P.classic[r.id]), on(r.id, P.original[r.id])])); },
   recipes: () => table(['Catch these, one after the other', 'You get', ''], SF.CRYSTAL_AWARDS.map((a) => { const s = a.seq.filter(Boolean), trap = /trap/.test(a.name); return [s.map(gem).join(' ') + ' ' + s.map((c) => COLOUR[c]).join(', '), RECIPE(a), trap ? 'a trap' : a.fn === 'weapon' && a.p[0] === 0 ? '7 is the most' : a.fn === 'performance' ? '7 is the most' : a.fn === 'wingpod' ? 'four at the most' : '']; })),

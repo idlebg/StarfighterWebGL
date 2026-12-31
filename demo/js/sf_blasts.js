@@ -41,16 +41,18 @@
           s0: 6.5 * s * kk, s1: (16 + rnd() * 9) * s * kk, life: tau * (air ? 2.0 + rnd() * 1.8 : 0.8 + rnd() * 0.45), c: air ? W.smoke : thin, a: air ? 0.96 : 0.90, grav: air ? -7 * s : 0, drag, heat: hot, cool: tau * (air ? 0.75 + rnd() * 0.85 : 0.75 + rnd() * 0.45), grp });
       }
     };
-    const N = [6, 12, 18, 26][cls]; ball(x, y, z, n(cls > 1 ? N * 0.55 : N), 1);
-    if (cls > 1) for (let i = 0, m = cls + 1; i < m; i++) this.later((0.05 + rnd() * 0.30) * Math.sqrt(s), () => { const a = rnd() * TAU, r = (3 + rnd() * 5) * s; ball(x + Math.cos(a) * r, y + rnd() * 5 * s, z + Math.sin(a) * r, n(N * 0.5 / m), 0.72); });
+    const gas = this.letLoose(x, y, z, s, low, floor, dir, D), N = [6, 12, 18, 26][cls]; if (!gas) ball(x, y, z, n(cls > 1 ? N * 0.55 : N), 1);
+    // LOW has few puffs: a large one in the middle holds them together, or one sees four balls and not one blast
+    if (!this.fire && cls > 0) this.add(x, y + 2.5 * s, z, { v: [dir ? dir[0] : 0, (air ? 7 : 0) * s + (dir ? dir[1] : 0), dir ? dir[2] : 0], s0: 9 * s, s1: 33 * s, life: tau * (air ? 2.9 : 1.0), c: air ? W.smoke : thin, a: 0.96, grav: air ? -5 * s : 0, drag: air ? 1.6 : 0.6, heat: 1.24, cool: tau * 1.25, grp });
+    if (cls > 1 && !gas) for (let i = 0, m = cls + 1; i < m; i++) this.later((0.05 + rnd() * 0.30) * Math.sqrt(s), () => { const a = rnd() * TAU, r = (3 + rnd() * 5) * s; ball(x + Math.cos(a) * r, y + rnd() * 5 * s, z + Math.sin(a) * r, n(N * 0.5 / m), 0.72); });
     if (air) {
       // smoke that rolls up out of it, hot from below at first; over the ground a big blast grows a stem and a cap
       const rise = (up, wide, hot, cc) => { const a = rnd() * TAU, r = rnd() * wide * s; this.add(x + Math.cos(a) * r, y + (1 + rnd() * 4) * s, z + Math.sin(a) * r, { v: [Math.cos(a) * r * 0.6, up * s * (0.7 + rnd() * 0.6), Math.sin(a) * r * 0.6], s0: 8 * s, s1: (24 + rnd() * 14) * s, life: tau * (3.4 + rnd() * 2.6), c: cc || W.smoke, a: 0.86, grav: -1.6, drag: 0.75, heat: hot, cool: tau * (0.6 + rnd() * 0.6), fin: 0.12, grp }); };
-      for (let i = 0, m = n([2, 6, 8, 10][cls]); i < m; i++) rise(12, 4.5, 0.85);
-      if (cls > 1 && low) { this.emit(tau * 1.5, n(9), (t) => rise(17 - 8 * t, 3.2, 0.95 - 0.7 * t), 0.08); this.later(0.12, () => { for (let i = 0, m = n(cls > 2 ? 14 : 7); i < m; i++) { const a = (i + rnd()) / m * TAU; this.add(x + Math.cos(a) * 4 * s, y + 9 * s, z + Math.sin(a) * 4 * s, { v: [Math.cos(a) * 9 * s, (15 + rnd() * 4) * s, Math.sin(a) * 9 * s], s0: 9 * s, s1: (25 + rnd() * 10) * s, life: tau * (3.8 + rnd() * 2), c: W.smoke, a: 0.92, grav: -0.8, drag: 0.95, heat: 1.05, cool: tau * (1.0 + rnd() * 0.6), grp }); } }); }
+      if (!gas) for (let i = 0, m = n([2, 6, 8, 10][cls]); i < m; i++) rise(12, 4.5, 0.85);
+      if (cls > 1 && low && !gas) { this.emit(tau * 1.5, n(9), (t) => rise(17 - 8 * t, 3.2, 0.95 - 0.7 * t), 0.08); this.later(0.12, () => { for (let i = 0, m = n(cls > 2 ? 14 : 7); i < m; i++) { const a = (i + rnd()) / m * TAU; this.add(x + Math.cos(a) * 4 * s, y + 9 * s, z + Math.sin(a) * 4 * s, { v: [Math.cos(a) * 9 * s, (15 + rnd() * 4) * s, Math.sin(a) * 9 * s], s0: 9 * s, s1: (25 + rnd() * 10) * s, life: tau * (3.8 + rnd() * 2), c: W.smoke, a: 0.92, grav: -0.8, drag: 0.95, heat: 1.05, cool: tau * (1.0 + rnd() * 0.6), grp }); } }); }
       if (W.steam) for (let i = 0, m = n([2, 6, 11, 18][cls]); i < m; i++) this.add(x + spread(7 * s), floor + rnd() * 5 * s, z + spread(7 * s), { v: [spread(7) * s, (6 + rnd() * 9) * s, spread(7) * s], s0: 8 * s, s1: (26 + rnd() * 16) * s, life: tau * (3 + rnd() * 3), c: [0.55, 0.60, 0.66], a: 0.55, grav: -1.5, drag: 0.9, f0: 0.35, fin: 0.25 });
       // what stands over the place for a while and drifts off
-      if (cls > 0) this.emit([0, 1.6, 5, 9][cls], q * [0, 2.2, 1.8, 1.8][cls], (t) => { const a = rnd() * TAU, r = rnd() * 7 * s; this.add(x + Math.cos(a) * r, floor + (low ? 0 : y - floor) + (2 + rnd() * 10) * s, z + Math.sin(a) * r, { v: [spread(1.2), (3.2 + rnd() * 2) * Math.sqrt(s), spread(1.2)], s0: 10 * s, s1: (30 + rnd() * 16) * s, life: 4.5 + rnd() * 3.5 + s, c: W.smoke.map((v) => v * 1.15), a: 0.42 * (1 - 0.4 * t), grav: -0.25, drag: 0.35, f0: 0.35, fin: 0.7, grp }); }, tau * 0.8);
+      if (cls > 0 && !gas) this.emit([0, 1.6, 5, 9][cls], q * [0, 2.2, 1.8, 1.8][cls], (t) => { const a = rnd() * TAU, r = rnd() * 7 * s; this.add(x + Math.cos(a) * r, floor + (low ? 0 : y - floor) + (2 + rnd() * 10) * s, z + Math.sin(a) * r, { v: [spread(1.2), (3.2 + rnd() * 2) * Math.sqrt(s), spread(1.2)], s0: 10 * s, s1: (30 + rnd() * 16) * s, life: 4.5 + rnd() * 3.5 + s, c: W.smoke.map((v) => v * 1.15), a: 0.42 * (1 - 0.4 * t), grav: -0.25, drag: 0.35, f0: 0.35, fin: 0.7, grp }); }, tau * 0.8);
     } else {                                                          // no air: no ring and no smoke that stands; a breath of light without an edge, and splinters that fly straight on
       this.add(x, y, z, { s0: 22 * s, s1: 84 * s, life: 0.13 + 0.10 * s, c: W.flash.map((v) => v * 0.55 * k), type: T.GLOW }); this.splinters(x, y, z, s, n([5, 14, 24, 40][cls]), dir, low);
     }
@@ -60,13 +62,27 @@
     if (cls > 0) for (let i = 0, m = n([0, 8, 16, 30][cls]); i < m; i++) this.add(x + spread(4 * s), y + (3 + rnd() * 6) * s, z + spread(4 * s), { v: [spread(16) * s, (10 + rnd() * 20) * Math.sqrt(s), spread(16) * s], s0: 0.16 + rnd() * 0.16, s1: 0.10, life: 1.6 + rnd() * 1.6 + 0.4 * s, c: col().map((v) => v * 0.8), type: T.SPARK, grav: air ? 9 : 0, drag: air ? 0.8 : 0, bounce: 1 });
     // the ground answers: a front of dust, a skirt that runs out, soot, and the shadow of the smoke
     if (soil && s > 0.24) {
-      const lit = soil.map((v) => v * 1.5 + 0.06); if (air) this.marks.add({ kind: M.FRONT, x, y: floor, z, r0: 4 * s, r1: 52 * s, deep: 12 + 8 * s, life: 0.45 + 0.30 * s, c: lit, a: 0.8 });
+      const lit = soil.map((v) => v * 1.5 + 0.06); if (air) this.marks.add({ kind: M.FRONT, x, y: floor, z, r0: 4 * s, r1: 52 * s, deep: 12 + 8 * s, life: 0.45 + 0.30 * s, c: lit, a: gas ? 0.42 : 0.66 });
       this.marks.add({ kind: M.BURN, x, y: floor, z, r0: (7 + 3 * rnd()) * s, deep: 3 + 4 * s, life: 14 + 10 * s, c: W.light, a: 0.75, heat: 0.95, cool: 2.0 + 2.2 * s });
-      if (air && cls > 0) this.marks.add({ kind: M.SHADE, x: x - 6 * s, y: floor, z: z - 3 * s, r0: 14 * s, r1: 30 * s, deep: 10 + 6 * s, life: tau * 5, a: 0.42 });
-      if (air) for (let i = 0, m = n([4, 9, 15, 24][cls]); i < m; i++) { const a = (i + rnd()) / m * TAU, v = (24 + rnd() * 22) * Math.sqrt(s) * (0.6 + 0.4 * s); this.add(x + Math.cos(a) * 3 * s, floor + s, z + Math.sin(a) * 3 * s, { v: [Math.cos(a) * v, 2.5 * s, Math.sin(a) * v], s0: 5 * s, s1: (17 + rnd() * 10) * s, life: 1.1 + rnd() * 1.3 + s * 0.9, c: soil, a: 0.50, drag: 2.3, hug: 1, f0: 0.22, grp: dust }); }
+      if (air && cls > 0 && !gas) this.marks.add({ kind: M.SHADE, x: x - 6 * s, y: floor, z: z - 3 * s, r0: 14 * s, r1: 30 * s, deep: 10 + 6 * s, life: tau * 5, a: 0.42 });
+      const roll = gas && s > 0.3 && this.rollDust(x, floor, z, 70 * s, tau * 1.1, soil, 1.2 + 0.8 * s);
+      if (air) for (let i = 0, m = n([4, 9, 15, 24][cls] * (roll ? 0.5 : 1)); i < m; i++) { const a = (i + rnd()) / m * TAU, v = (24 + rnd() * 22) * Math.sqrt(s) * (0.6 + 0.4 * s); this.add(x + Math.cos(a) * 3 * s, floor + s, z + Math.sin(a) * 3 * s, { v: [Math.cos(a) * v, 2.5 * s, Math.sin(a) * v], s0: 5 * s, s1: (17 + rnd() * 10) * s, life: 1.1 + rnd() * 1.3 + s * 0.9, c: soil, a: 0.50, drag: 2.3, hug: 1, f0: 0.22, grp: dust }); }
       if (air && cls > 0) for (let i = 0, m = n(3 + 2 * cls); i < m; i++) this.add(x + spread(13 * s), floor + (1 + rnd() * 3) * s, z + spread(13 * s), { v: [spread(2), 1.2, spread(2)], s0: 14 * s, s1: (30 + rnd() * 12) * s, life: 4 + rnd() * 3 + s, c: soil, a: 0.22, drag: 0.5, f0: 0.4, fin: 0.8, grp: dust });
-    } else if (sea && low && s > 0.2) this.spawnWaterSplash(x, SF.WATER_Y, z, 0.5 + s * 1.1);
+    } else if (sea && low && s > 0.2) this.spawnWaterSplash(x, SF.WATER_Y, z, (0.5 + s * 1.1) * (gas ? 0.6 : 1));
     if (withDebris) this.spawnDebrisBurst(x, y, z, n(12 * Math.min(1.8, 0.4 + s * 0.6)), Math.min(1.6, 0.35 + s * 0.7), 1, !low || cls < 1 || !!(o && o.iron), dir);
+  };
+
+  // ULTRA: the body of a blast is one that was let loose (SF.Gas, sf_fire.js), a big one several, one after the other. What is far away or too small for that stays a heap of puffs. true: it is there
+  P.letLoose = function (x, y, z, s, low, floor, dir, D) {
+    const G = this.gas, W = this.world(), big = s >= 0.9, take = !W.air || !low ? 'burst' : s >= 1.7 || (big && rnd() < 0.5) ? 'cap' : 'heap'; if (!G || s < 0.13 || D > 1200 || D > 2600 * s || !G.has(take)) return false; const tau = 0.26 + 0.46 * s, v = dir || [0, 0, 0], foot = floor - 0.4 * s;
+    const add = (take, dx, dy, dz, k, q) => G.add({ take, x: x + dx, y: low && W.air ? foot : y + dy, z: z + dz, size: ({ burst: 58, heap: 42, cap: 40 }[take] || 50) * (W.air ? 1 : 1.3) * s * k * (0.9 + 0.2 * rnd()), tau: tau * q * (W.air ? 1 : 0.75), v, smoke: W.smoke, only: W.air ? 0 : 1, hold: W.air ? (1.7 + 1.5 * Math.min(2.5, s)) * q : 0.25, wind: W.air ? 1 : 0 });
+    if (!add(take, 0, 0, 0, 1, 1)) return false; const m = s >= 1.7 ? 3 : big ? 1 : 0; for (let i = 0; i < m; i++) this.later((0.10 + 0.16 * i + rnd() * 0.12) * Math.sqrt(s), () => { const a = rnd() * TAU, r = (9 + rnd() * 9) * s; add(low && W.air ? 'heap' : 'burst', Math.cos(a) * r, spread(7) * s, Math.sin(a) * r, 0.45 + rnd() * 0.25, 0.75); }); return true;
+  };
+
+  // ULTRA: a wall of dust that rolls away over the ground, as a body of gas. c: its colour. true: it is there
+  P.rollDust = function (x, y, z, size, tau, c, hold = 2.0, k = 0.12, flat = 0.6) {
+    const G = this.gas; if (!G || !this.world().air || this.space || !G.has('dust') || this.far(x, y, z) > 900) return false;
+    return !!G.add({ take: 'dust', x, y: y - 0.6, z, size, tau, smoke: c.map((v) => v * 1.25 + 0.02), heat: 0, hold, wind: 0.8, full: k, flat, eat: 0.68 });
   };
 
   // the mega bomb: a flash that lights the whole land, a dome of fire that tears itself loose and climbs, a cap that rolls and glows in its folds, a stem of
@@ -79,18 +95,19 @@
     this.spawnFlashLight(x, y + 64, z, 520, W.flash[0], W.flash[1], W.flash[2], 3.0, 0.16); this.spawnFlashLight(x, y + 40, z, 420, W.light[0], W.light[1], W.light[2], 2.0, 2.8, 24);
     this.waves.push({ x, y: y + 8, z, t: 0, life: 1.5, size: 270, k: 0.045 }); this.add(x, y + 6, z, { s0: 60, s1: 330, life: 0.42, c: [0.6, 0.62, 0.68], a: 0.11, type: T.RING, heat: 0.6 });
     // the dome, then the ball that climbs out of it: its rim rolls outwards, its middle is the hottest and the last to go dark
-    ring(n(44), (c, s) => { const e = low ? 0.06 + rnd() * 1.4 : Math.asin(spread(1)), v = 44 + rnd() * 52, h = Math.cos(e) * v; this.add(x + c * 4, y + 4, z + s * 4, { v: [c * h, Math.sin(e) * v, s * h], s0: 12, s1: 27 + rnd() * 15, life: 1.7 + rnd() * 1.4, c: grey, a: 0.96, grav: -7, drag: 2.5, heat: 1.12 + rnd() * 0.16, cool: 0.9 + rnd() * 0.8, grp: cap }); });
+    const gas = this.gas && this.gas.has('cap'), body = (take, dx, dz, size, tau, hold, heat = 1) => this.gas.add({ take, x: x + dx, y: low ? floor - 1.5 : y, z: z + dz, size, tau, smoke: grey, hold, heat }); if (gas) { body(low ? 'cap' : 'burst', 0, 0, 138, 2.5, 5.5, 1.06); if (low) for (let i = 0; i < 4; i++) this.later(0.10 + 0.09 * i, () => { const a = i * 1.571 + rnd(), r = 20 + rnd() * 12; body('heap', Math.cos(a) * r, Math.sin(a) * r, 50 + rnd() * 16, 1.5 + rnd() * 0.4, 4); }); }
+    if (!gas) ring(n(44), (c, s) => { const e = low ? 0.06 + rnd() * 1.4 : Math.asin(spread(1)), v = 44 + rnd() * 52, h = Math.cos(e) * v; this.add(x + c * 4, y + 4, z + s * 4, { v: [c * h, Math.sin(e) * v, s * h], s0: 12, s1: 27 + rnd() * 15, life: 1.7 + rnd() * 1.4, c: grey, a: 0.96, grav: -7, drag: 2.5, heat: 1.12 + rnd() * 0.16, cool: 0.9 + rnd() * 0.8, grp: cap }); });
     // (it slows down at about eight cells: higher up its cap left the picture of whoever looks on from sixteen cells away)
-    this.later(0.09, () => {
+    if (!gas) this.later(0.09, () => {
       ring(n(24), (c, s) => { const o = 17 + rnd() * 8; this.add(x + c * 11, y + 14 + rnd() * 6, z + s * 11, { v: [c * o, 34 + rnd() * 6, s * o], s0: 15, s1: 36 + rnd() * 14, life: 5.4 + rnd() * 2.6, c: grey, a: 0.92, grav: -0.4, drag: 0.80, heat: 1.16 + rnd() * 0.14, cool: 1.7 + rnd() * 1.1, grp: cap }); });
       ring(n(15), (c, s) => { const o = rnd() * 9; this.add(x + c * o, y + 12 + rnd() * 12, z + s * o, { v: [c * o, 38 + rnd() * 7, s * o], s0: 16, s1: 34 + rnd() * 12, life: 5 + rnd() * 2.4, c: grey, a: 0.92, grav: -0.4, drag: 0.80, heat: 1.3, cool: 2.2 + rnd() * 1.0, grp: cap }); });
     });
     // the stem: what the ball sucks up after itself
-    if (low) this.emit(2.4, n(17), (t) => { const a = rnd() * TAU, r = 3 + rnd() * 6, c = grey.map((v, i) => v + (dust[i] - v) * 0.55 * t); this.add(x + Math.cos(a) * r, floor + 3, z + Math.sin(a) * r, { v: [-Math.cos(a) * r * 0.3, 43 - 25 * t + rnd() * 6, -Math.sin(a) * r * 0.3], s0: 11, s1: 21 + rnd() * 9, life: 3.4 + rnd() * 1.8, c, a: 0.86, grav: -0.4, drag: 0.82, heat: 1.05 * (1 - t), cool: 0.8 + 0.8 * (1 - t), grp: cap }); }, 0.10);
+    if (low && !gas) this.emit(2.4, n(17), (t) => { const a = rnd() * TAU, r = 3 + rnd() * 6, c = grey.map((v, i) => v + (dust[i] - v) * 0.55 * t); this.add(x + Math.cos(a) * r, floor + 3, z + Math.sin(a) * r, { v: [-Math.cos(a) * r * 0.3, 43 - 25 * t + rnd() * 6, -Math.sin(a) * r * 0.3], s0: 11, s1: 21 + rnd() * 9, life: 3.4 + rnd() * 1.8, c, a: 0.86, grav: -0.4, drag: 0.82, heat: 1.05 * (1 - t), cool: 0.8 + 0.8 * (1 - t), grp: cap }); }, 0.10);
     if (low) {
       const lit = dust.map((v) => v * (sea ? 1.4 : 2.4));
       if (sea) { this.spawnWaterSplash(x, SF.WATER_Y, z, 4.6); this.marks.add({ kind: M.FOAM, x, y: SF.WATER_Y, z, r0: 12, r1: 170, deep: 3, life: 3.0, c: [0.80, 0.86, 0.90], a: 0.75 }); }
-      else { this.marks.add({ kind: M.FRONT, x, y: floor, z, r0: 14, r1: 190, deep: 34, life: 1.7, c: dust.map((v) => v * 1.5 + 0.06), a: 0.9 }); this.marks.add({ kind: M.BURN, x, y: floor, z, r0: 26, deep: 22, life: 34, c: W.light, a: 0.85, heat: 1.0, cool: 8 }); this.marks.add({ kind: M.SHADE, x: x - 14, y: floor, z: z - 8, r0: 40, r1: 76, deep: 26, life: 8, a: 0.42 }); }
+      else { this.marks.add({ kind: M.FRONT, x, y: floor, z, r0: 14, r1: 190, deep: 34, life: 1.7, c: dust.map((v) => v * 1.5 + 0.06), a: gas ? 0.6 : 0.8 }); this.rollDust(x, floor, z, 270, 2.2, dust, 3.5, 0.16, 0.55); this.marks.add({ kind: M.BURN, x, y: floor, z, r0: 26, deep: 22, life: 34, c: W.light, a: 0.85, heat: 1.0, cool: 8 }); if (!gas) this.marks.add({ kind: M.SHADE, x: x - 14, y: floor, z: z - 8, r0: 40, r1: 76, deep: 26, life: 8, a: 0.42 }); }
       ring(n(sea ? 56 : 72), (c, s) => { const v = 90 + rnd() * 96; this.add(x + c * 12, floor + 2, z + s * 12, { v: [c * v, 3, s * v], s0: 6, s1: 15 + rnd() * 15, life: 1.3 + rnd() * 1.3, c: sea ? dust : lit.map((v) => v * 0.55), a: 0.46, drag: 1.45, hug: 1, grp: skirt, type: T.SPRAY }); });
       this.later(0.16, () => ring(n(40), (c, s) => { const v = 30 + rnd() * 52; this.add(x + c * 12, floor + 4, z + s * 12, { v: [c * v, 2 + rnd() * 5, s * v], s0: 13, s1: 32 + rnd() * 18, life: 3.4 + rnd() * 3.0, c: dust, a: 0.42, drag: 0.95, hug: rnd() < 0.6 ? 1 : 0, f0: 0.25, fin: 0.25, grp: skirt }); }));
     }
@@ -134,7 +151,8 @@
     if (W.air) { this.waves.push({ x, y: y + 8 * s, z, t: 0, life: 1.25, size: 210 * s, k: 0.045 }); this.add(x, y + 5 * s, z, { s0: 26 * s, s1: 150 * s, life: 0.44, c: [0.55, 0.56, 0.62], a: 0.11, type: T.RING, heat: 0.6 }); }
     else { this.add(x, y, z, { s0: 60 * s, s1: 230 * s, life: 0.34, c: W.light.map((v) => v * 0.9 * k), type: T.GLOW }); for (const [t, m] of [[0, 46], [0.16, 26]]) this.later(t, () => this.splinters(x, y, z, 2.2 * s, this.fire ? m : m >> 1, null, low)); }
     if (low) {
-      if (soil) this.marks.add({ kind: M.FRONT, x, y: floor, z, r0: 10 * s, r1: 112 * s, deep: 30, life: 1.7, c: soil.map((v) => v * 1.5 + 0.06), a: 0.95 }); else this.marks.add({ kind: M.FOAM, x, y: SF.WATER_Y, z, r0: 8 * s, r1: 100 * s, deep: 3, life: 2.2, c: [0.8, 0.86, 0.9], a: 0.8 });
+      if (soil) this.marks.add({ kind: M.FRONT, x, y: floor, z, r0: 10 * s, r1: 112 * s, deep: 30, life: 1.7, c: soil.map((v) => v * 1.5 + 0.06), a: 0.8 }); else this.marks.add({ kind: M.FOAM, x, y: SF.WATER_Y, z, r0: 8 * s, r1: 100 * s, deep: 3, life: 2.2, c: [0.8, 0.86, 0.9], a: 0.8 });
+      if (soil) this.rollDust(x, floor, z, 170 * s, 1.6, soil, 3, 0.12, 0.5);
       if (W.air) for (let i = 0, m = this.fire ? 30 : 14; i < m; i++) { const a = (i + rnd()) / m * TAU, v = (88 + rnd() * 24) * s; this.add(x + Math.cos(a) * 9 * s, floor + s, z + Math.sin(a) * 9 * s, { v: [Math.cos(a) * v, 2, Math.sin(a) * v], s0: 7 * s, s1: (24 + rnd() * 12) * s, life: 2.0 + rnd() * 1.6, c: soil || [0.5, 0.55, 0.6], a: 0.40, drag: 1.55, hug: 1, f0: 0.25, grp, type: soil ? T.SMOKE : T.SPRAY }); }
     }
     this.spawnFlashLight(x, y + 40 * s, z, 330 * s, W.light[0], W.light[1], W.light[2], 1.1, 1.0);
@@ -171,10 +189,12 @@
   // more a cruiser's
   P.spawnWaterSplash = function (x, y, z, scale = 1.0) {
     if (this.space) return; const k = scale, r = Math.sqrt(k), w = Math.pow(k, 0.75), W = this.world(), c = W.water, D = this.far(x, SF.WATER_Y, z), q = (D > 520 ? 0.35 : D > 240 ? 0.65 : 1) * (this.fire ? 1 : 0.5), n = (v) => Math.round(v * q + rnd() * 0.5), y0 = SF.WATER_Y, G = 34, m3 = Math.min(3, k), grp = k > 0.6 ? this.group() : 0; if (D > 1300) return;
+    // ULTRA: what is larger than a shot throws up a body of water
+    const body = this.gas && k > 0.5 && D < 1000 && this.gas.add({ take: 'geyser', x, y: y0 - 0.4, z, size: 14.5 * k * (0.9 + 0.2 * rnd()), tau: 1.5 * r, smoke: c, heat: 0, hold: 0.7 + 0.5 * r, wind: 0.5, full: 0.32, eat: 0.62 }), part = body ? 0.3 : 1;
     this.marks.add({ kind: M.FOAM, x, y: y0, z, r0: 1.5 * k, r1: 12 * k, deep: 1.2, life: 0.9 + 0.5 * k, c: [0.75, 0.80, 0.86], a: 0.6 });
-    for (let i = 0, m = Math.max(6, n(12 + 24 * m3)); i < m; i++) { const a = (i + rnd()) / m * TAU, e = rnd(), o = (4 + e * 9) * r, u = (8 + (1 - e) * 9 + rnd() * 6) * r; this.add(x + Math.cos(a) * k, y0 + 0.2, z + Math.sin(a) * k, { v: [Math.cos(a) * o, u, Math.sin(a) * o], s0: 0.7 * w + 0.15, s1: (1.9 + rnd() * 2.0) * w + 0.35, life: 2 * u / G + 0.1, c, a: 0.36, type: T.SPRAY, grav: G, drag: 0.30, grp }); }
+    for (let i = 0, m = Math.max(6, n((12 + 24 * m3) * part)); i < m; i++) { const a = (i + rnd()) / m * TAU, e = rnd(), o = (4 + e * 9) * r, u = (8 + (1 - e) * 9 + rnd() * 6) * r; this.add(x + Math.cos(a) * k, y0 + 0.2, z + Math.sin(a) * k, { v: [Math.cos(a) * o, u, Math.sin(a) * o], s0: 0.7 * w + 0.15, s1: (1.9 + rnd() * 2.0) * w + 0.35, life: 2 * u / G + 0.1, c, a: 0.36, type: T.SPRAY, grav: G, drag: 0.30, grp }); }
     const jet = (hi, wide, m, t0) => this.emit(0.09 + 0.13 * r, m / (0.09 + 0.13 * r), (t) => { const u = Math.sqrt(2 * G * hi * (0.03 + 0.97 * rnd())) * (1 - 0.25 * t), a = rnd() * TAU, o = rnd() * wide; this.add(x + Math.cos(a) * o, y0 + 0.3, z + Math.sin(a) * o, { v: [Math.cos(a) * o * 1.5, u, Math.sin(a) * o * 1.5], s0: wide * 1.2 + 0.2, s1: wide * (2.7 + rnd() * 1.9) + 0.4, life: 2 * u / G * (0.9 + 0.2 * rnd()) + 0.12, c, a: 0.42, type: T.SPRAY, grav: G, drag: 0.10, fin: 0.04, grp }); }, t0);
-    if (k > 0.3) jet(12.5 * k, 0.62 * w, n(20 + 26 * m3), 0); if (k > 0.8) jet(8.5 * k, 0.36 * w, n(12 + 8 * m3), 0.52 * r);
+    if (k > 0.3 && !body) jet(12.5 * k, 0.62 * w, n(20 + 26 * m3), 0); if (k > 0.8 && !body) jet(8.5 * k, 0.36 * w, n(12 + 8 * m3), 0.52 * r);
     for (let i = 0, m = n(7 + 17 * m3); i < m; i++) { const a = rnd() * TAU, o = rnd() * 10 * r, u = (13 + rnd() * 21) * r; this.add(x, y0 + 0.4, z, { v: [Math.cos(a) * o, u, Math.sin(a) * o], s0: 0.09 + rnd() * 0.10 * (1 + k), s1: 0.07, life: 2 * u / G * (0.8 + 0.3 * rnd()), c: [0.78, 0.85, 0.92], type: T.FLAKE, grav: G, drag: 0.2 }); }
     if (k > 0.5) this.later(0.55 * r, () => { for (let i = 0, m = n(1 + 2.4 * m3); i < m; i++) this.add(x + spread(3 * k), y0 + (1 + rnd() * 3) * k, z + spread(3 * k), { v: [spread(1.5), 1.0 + 1.4 * r, spread(1.5)], s0: 4 * w, s1: (10 + rnd() * 7) * w, life: 1.9 + rnd() * 1.6 + r, c, a: 0.12, drag: 0.7, grav: -0.2, f0: 0.5, fin: 0.5, grp }); });
   };
@@ -230,15 +250,15 @@
   // ---- rubble that tumbles, bounces, trails smoke while it is hot
   P.spawnDebrisBurst = function (x, y, z, count, forceScale = 1.0, hotGlow = 0.5, iron = false, dir = null) {      // dir: the way of what broke: its pieces fly on
     for (let i = 0; i < count; i++) {
-      const d = this.debris[this.debrisCursor]; this.debrisCursor = (this.debrisCursor + 1) % this.rubble; const a = rnd() * 6.283, s = (10 + rnd() * 40) * forceScale, big = Math.pow(rnd(), 3.2);
-      d.active = true; d.x = x + spread(3 * forceScale); d.y = y + 1 + rnd() * 5 * forceScale; d.z = z + spread(3 * forceScale);
+      const d = this.shard(), a = rnd() * 6.283, s = (10 + rnd() * 40) * forceScale, big = Math.pow(rnd(), 3.2);
+      d.x = x + spread(3 * forceScale); d.y = y + 1 + rnd() * 5 * forceScale; d.z = z + spread(3 * forceScale);
       d.vx = Math.cos(a) * s; d.vy = this.space ? spread(40) * forceScale : (16 + rnd() * 42) * forceScale; d.vz = Math.sin(a) * s; if (dir) { d.vx += dir[0]; d.vy += dir[1]; d.vz += dir[2]; } d.rx = rnd() * 6; d.ry = rnd() * 6; d.rz = rnd() * 6; d.vrx = spread(7); d.vry = spread(7); d.vrz = spread(7);
       d.iron = iron; d.scale = (0.16 + big * 1.5 * Math.min(1, forceScale * forceScale * 1.3)) * Math.min(1.3, forceScale); d.sx = 0.6 + rnd() * 1.1; d.sy = 0.5 + rnd() * 0.8; d.sz = 0.6 + rnd() * 1.1; d.hot = hotGlow; d.trail = hotGlow > 0.7 && forceScale > 0.3 && rnd() < 0.30 ? 1 : 0; d.key = {}; d.age = 0; d.life = 2.6 + rnd() * 2.4;
     }
   };
   // one piece that falls out of something: speed, size, how hot
   P.crumb = function (x, y, z, vx, vy, vz, scale, hot) {
-    const d = this.debris[this.debrisCursor]; this.debrisCursor = (this.debrisCursor + 1) % this.rubble; d.active = true; d.x = x; d.y = y; d.z = z; d.vx = vx; d.vy = vy; d.vz = vz; d.rx = rnd() * 6; d.ry = rnd() * 6; d.rz = rnd() * 6; d.vrx = spread(6); d.vry = spread(6); d.vrz = spread(6);
+    const d = this.shard(); d.x = x; d.y = y; d.z = z; d.vx = vx; d.vy = vy; d.vz = vz; d.rx = rnd() * 6; d.ry = rnd() * 6; d.rz = rnd() * 6; d.vrx = spread(6); d.vry = spread(6); d.vrz = spread(6);
     d.iron = false; d.scale = scale; d.sx = 0.6 + rnd() * 1.1; d.sy = 0.5 + rnd() * 0.8; d.sz = 0.6 + rnd() * 1.1; d.hot = hot; d.trail = hot > 0.7 && scale > 0.3 ? 1 : 0; d.key = {}; d.age = 0; d.life = 2.6 + rnd() * 2.0; return d;
   };
   P._shard = function (d, dt, groundY) {
@@ -255,12 +275,20 @@
 
   // ---- standing fires: key -> { x, y, z, size (footprint radius), fire 0..1, smoke 0..1, ttl seconds (Infinity = until removed) }
   P.setFire = function (key, f) { if (f) this.fires.set(key, Object.assign(this.fires.get(key) || { t: rnd() * 0.2 }, f)); else this.fires.delete(key); };
+  // a fire as bodies of gas: they burn as long as somebody says so
+  P._body = function (f, G, W, fire, fade, dt) {
+    const s = f.size, set = (k, o) => { let g = f[k]; if (!g || g.gone) g = f[k] = G.add(o); if (g) { g.keep = 0.3; g.x = f.x; g.y = f.y - 0.3; g.z = f.z; g.heat = o.heat; } };
+    if (f.smoke > 0.25) set('col', { take: 'column', x: f.x, y: f.y, z: f.z, size: s * 5.2, rate: 34 / Math.sqrt(s * 5.2), smoke: W.smoke, heat: 0.45 + 0.65 * fire, lean: 0.45 }); if (fire > 0.35) set('fla', { take: 'flame', x: f.x, y: f.y, z: f.z, size: s * 3.0, rate: 46 / Math.sqrt(s * 3.0), smoke: W.smoke, heat: 0.55 + 0.45 * fire, lean: 0.25 });
+  };
   P._fires = function (dt) {
-    const W = this.world();
+    const W = this.world(), G = this.gas && W.air && this.gas.has('column') ? this.gas : null;
+    // ULTRA: the nearest dozen are bodies of gas: a black column with fire at its foot, flames beside it. Who is near is looked up three times a second
+    if (G && (this._near = (this._near || 0) - dt) < 0) { this._near = 0.35; const L = [...this.fires.values()]; for (const f of L) f.far = Math.hypot(this.near(f.x - this.cx), f.y - this.cy, this.near(f.z - this.cz)) - f.size * 8; L.sort((a, b) => a.far - b.far).forEach((f, i) => { f.body = i < 12 && f.far < 760; }); }
     for (const [key, f] of this.fires) {
       f.ttl -= dt; if (f.ttl <= 0) { this.fires.delete(key); continue; }
       const d = Math.hypot(this.near(f.x - this.cx), this.near(f.z - this.cz)); if (d > 900) continue;
-      const fade = Math.min(1, f.ttl / 8), fire = f.fire * fade, s = f.size; f.t -= dt * (d > 350 ? 0.5 : 1); if (fire > 0.05 && d < 260) this.glow(f.x, f.y + s * 0.5, f.z, 20 + s * 5, W.light[0], W.light[1], W.light[2], 1.5 * fire * (0.75 + 0.25 * Math.sin(f.ttl * 23 + f.x))); if (f.t > 0) continue; f.t = 0.085 + rnd() * 0.06;
+      const fade = Math.min(1, f.ttl / 8), fire = f.fire * fade, s = f.size, body = G && f.body; if (body) this._body(f, G, W, fire, fade, dt); f.t -= dt * (d > 350 ? 0.5 : 1); if (fire > 0.05 && d < 260) this.glow(f.x, f.y + s * 0.5, f.z, 20 + s * 5, W.light[0], W.light[1], W.light[2], 1.5 * fire * (0.75 + 0.25 * Math.sin(f.ttl * 23 + f.x))); if (f.t > 0) continue; f.t = 0.085 + rnd() * 0.06;
+      if (body) { if (fire > 0.05 && rnd() < 0.4) this.sparks(f.x + spread(s * 0.4), f.y + s * 0.5, f.z + spread(s * 0.4), 1, 9 + s, 0.13, W.spark, 1.8, 2.0, { grav: 1 }); if (f.smoke * fade > 0.2 && rnd() < 0.30) this.add(f.x + 0.95 * s + spread(s * 0.7), f.y + s * 4.6, f.z + 0.55 * s + spread(s * 0.7), { v: [2.2 + spread(1.2), 7 + rnd() * 3, 1.2 + spread(1.2)], s0: s * 2.6, s1: s * (6.2 + rnd() * 2.4), life: 6 + rnd() * 3, c: W.smoke, a: 0.46 * f.smoke, grav: -0.3, drag: 0.22, f0: 0.30, fin: 1.1 }); continue; }      // (over its top the smoke goes on as puffs that drift away)
       if (fire > 0.05) {
         this.add(f.x + spread(s * 0.5), f.y + rnd() * s * 0.2, f.z + spread(s * 0.5), { v: [spread(1.2), (3.4 + rnd() * 4) * (0.6 + s * 0.06), spread(1.2)], s0: s * (0.34 + rnd() * 0.25), s1: s * (0.70 + rnd() * 0.4), life: 0.75 + rnd() * 0.5, c: W.smoke, a: 0.85, grav: -5, drag: 0.6, heat: 1.05 * (0.6 + 0.4 * fire), cool: 0.80, f1: 0.8 });
         if (rnd() < 0.25) this.sparks(f.x + spread(s * 0.4), f.y + s * 0.3, f.z + spread(s * 0.4), 1, 9 + s, 0.14, W.spark, 1.6, 2.0, { grav: 2 });

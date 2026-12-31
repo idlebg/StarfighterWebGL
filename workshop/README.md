@@ -13,7 +13,7 @@ How Starfighter WebGL is made, for people who want to learn from it, take someth
 
 ## What all of it has in common
 
-- **It is made of code.** There is no model file, no texture and no font file. What you see in flight is computed while the page starts. The sounds were computed before, by scripts that lie here too. The only photographs are on the first screen, and they show the game itself.
+- **It is made of code.** There is no model file, no texture and no font file. What you see in flight is computed while the page starts. The sounds were computed before, by scripts that lie here too. The only photographs are on the first screen and on the page while it starts, and they show the game itself.
 - **The rules are old, the rest is new.** How the ship flies and what a laser does comes from the original's released source, exactly. Pictures, models, sounds and menus are my own work.
 - **Every number here can be checked.** The tools that made these pages are in [tools/](../tools), the tests in [tests/](../tests). The pages name them.
 

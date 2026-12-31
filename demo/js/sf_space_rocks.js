@@ -83,6 +83,8 @@
       gl_FragColor = vec4(col, 1.0);
     }`;
 
+  SF.ROCK_FS = ROCK_FS;      // (ULTRA's rubble is made of the same stuff: sf_space_belt.js)
+
   // ---- the layer ---------------------------------------------------------------------------------------------------------------
   const FL = 20, MISS = [0, 0.05, 0.30, 0.95, 1.9], FAR = { low: [620, 520], high: [860, 760], ultra: [1150, 780] };      // numbers an instance; how much of the skin a level leaves out; how far off a rock is still drawn: from the first number on they become fewer (every rock has a limit of its own), so the field has no edge
   // the skins of all bodies, levels 1 to 4, in one picture: three texels a point, 1024 points a row, ROWS rows a body

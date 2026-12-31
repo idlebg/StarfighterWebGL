@@ -208,7 +208,7 @@
       for (const n of ['mousedown', 'wheel', 'touchstart']) root.addEventListener(n, () => this.awake(), { capture: true, passive: true });
       root.addEventListener('mousemove', (e) => { if (e.movementX || e.movementY) this.awake(); }, { capture: true, passive: true });
       document.addEventListener('visibilitychange', () => this.awake());
-      this._pad = { t: 0, held: '', wait: true }; this._fitN = 0;
+      this._pad = { t: 0, held: '', wait: true };
     }
     get isOpen() { return !!this.screen; }
     // the screens that stop the game's own keys (the loading screen passes nothing either). keep: { focus, scroll }, a page
@@ -301,7 +301,7 @@
       if (this.grab) { this.grab = null; this.redraw(); return; }
       if (this.ask && !c('.sf-ask')) return;
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') { this.setFocus(this.items().indexOf(t), true); return; }
-      if (!t || t.classList.contains('sf-dis')) { const p = c('[data-pad]'), m = c('[data-mouse]'); if (this.padPart && (p || m)) this.padPart(p ? p.dataset.pad : '', m ? m.dataset.mouse : ''); return; }
+      if (!t || t.classList.contains('sf-dis')) { const p = c('[data-pad]'), m = c('[data-mouse]'), q = c('[data-touch]'); if (q && this.touchPart) this.touchPart(q.dataset.touch); else if (this.padPart && (p || m)) this.padPart(p ? p.dataset.pad : '', m ? m.dataset.mouse : ''); return; }
       if (t.tagName === 'A') { this.setFocus(this.items().indexOf(t), true); return; }      // the browser opens it
       const i = this.items().indexOf(t), s = c('[data-d]'), r = c('[data-range]'), k = c('[data-slot]'); if (i >= 0) this.setFocus(i, true);
       if (k && this.slotClick) { this.slotClick(t.dataset.act, k.dataset.slot, !!c('[data-clear]')); return; }
@@ -415,7 +415,7 @@
         case 'restart': h.restart(); break;
         case 'quit': if (this.data.kind === 'battle') { h.battleLeave(); break; } h.quit(); this.home(this.data.kind, this.data.id); break;
         case 'menu': { const d = this.data; this.aidLeft(); h.quit(); this.home('mission', d.won && d.next ? d.next : d.id); break; }
-        default: if (this.moreFirst(a) || (this.moreSave && this.moreSave(a)) || this.moreAid(a, d) || (this.morePilot && this.morePilot(a)) || (this.moreFree && this.moreFree(a, d)) || (this.moreNews && this.moreNews(a)) || (a.indexOf('link:') === 0 && this.openLink(a))) break; if (this.more) this.more(a, d);         // the pages of sf_menu_options.js and sf_menu_battle.js
+        default: if (this.moreFirst(a) || (this.moreSave && this.moreSave(a)) || this.moreAid(a, d) || (this.morePilot && this.morePilot(a)) || (this.moreFree && this.moreFree(a, d)) || (this.moreNews && this.moreNews(a)) || (this.moreFit && this.moreFit(a)) || (a.indexOf('link:') === 0 && this.openLink(a))) break; if (this.more) this.more(a, d);         // the pages of sf_menu_options.js and sf_menu_battle.js
       }
     }
     // after a flight one is back where it began: in the list, on this mission (or the next one, when it was won), on FREE ROAM with the same choice, or on the title
@@ -470,21 +470,20 @@
     h_first() {
       const d = this.data, P = d.pick = d.pick || this.firstNow(), o = this.h.options(); d.was = d.was || Object.assign({}, P);
       const card = (id, name, tag, text) => '<div class="sf-card' + (P.card === id ? ' sf-on sf-first' : '') + '" role="button" data-act="first:' + id + '"><img class="sf-art" alt="" src="' + ((SF.MENU_PICTURES || {})[id] || 'data:,') + '"><b>' + name + '</b>' + (tag ? '<i>' + tag + '</i>' : '') + '<p>' + text + '</p></div>';
-      const row = (id, name, list, text) => '<div class="sf-pick" role="button" data-act="pick:' + id + '"><span>' + name + '</span><em>' + list.map(([v, s]) => '<u data-pick="' + v + '" class="' + (String(P[id]) === String(v) ? 'sf-on' : '') + '">' + s + '</u>').join('') + '</em><p>' + text + '</p></div>';
+      const row = (id, name, list, text) => '<div class="sf-pick" role="button" data-act="pick:' + id + '"><span>' + name + '</span><em>' + list.map(([v, s]) => '<u data-pick="' + v + '" class="' + (String(P[id]) === String(v) ? 'sf-on' : '') + (id === 'quality' && SF.fit && SF.fit.level === v ? ' sf-fit' : '') + '">' + s + '</u>').join('') + '</em><p>' + text + '</p></div>';
       return this.frame('<div class="sf-logo sf-logo-s"><div class="sf-logo-top">STAR<b>FIGHTER</b></div></div><div class="sf-head">HOW DO YOU WANT TO FLY?</div><div class="sf-cards">' +
         card('classic', 'CLASSIC', '', 'Fights like the 3DO game, with softer steering. You lean the ship, and the lean turns it.') +
         card('modern', 'MODERN', 'recommended', 'Easy to fly: point left or right and the ship turns there. It forgives more and shows more help.') +
         card('cockpit', 'MODERN COCKPIT', 'try this next', 'MODERN, seen from inside the ship. The display is made of light: you see the fight through it.') +
         card('original', 'ORIGINAL 1995', '', 'The game of the 3DO step by step, with its habits: every hit counts, and nothing helps you.') + '</div>' +
-        '<div class="sf-picks">' + row('quality', 'GRAPHICS', [['low', 'LOW'], ['high', 'HIGH'], ['ultra', 'ULTRA']], 'LOW if the picture is not smooth, ULTRA for a strong graphics card.' + this.fits()) +
+        '<div class="sf-picks">' + row('quality', 'GRAPHICS', [['low', 'LOW'], ['high', 'HIGH'], ['ultra', 'ULTRA']], this.fitLine ? this.fitLine() : 'LOW is the fastest, ULTRA is for a strong graphics card.') +
         row('sound', 'SOUND', [['studio', 'STUDIO'], ['classic', 'SYNTH'], ['off', 'OFF']], 'STUDIO is the full set. SYNTH is made by a small synthesizer.') + '</div>' +
         '<div class="sf-foot sf-center">' + this.btn('go', d.again ? 'DONE' : 'LET\'S GO', '', 'sf-small sf-go' + (P.card ? '' : ' sf-first')) + '</div>' +
         '<div class="sf-note">' + (P.card ? '' : 'You fly your own mix now. ') + 'You can change all of this at any time, also in the middle of a flight.</div>',
       'sf-firstp', '<b>&larr;&rarr;</b> choose &nbsp; <b>&uarr;&darr;</b> next line &nbsp; <b>ENTER</b> select &nbsp;&middot;&nbsp; mouse and gamepad work too');
     }
-    // the quality that fits this graphics card, once it has been measured (SF.cardFit, sf_main.js)
+    // the quality that fits this device, once it has been measured (sf_fit.js, which also redraws the page then)
     fits() { const f = SF.cardFit ? SF.cardFit() : ''; return f ? ' <b class="sf-fits">' + f.toUpperCase() + ' should run smoothly here.</b>' : ''; }
-    a_first() { root.clearTimeout(this._fitT); if (SF.cardFit && !SF.cardFit()) this._fitT = root.setTimeout(() => { if (this.screen === 'first' && !this.ask) { if (SF.cardFit()) this.redraw(); else if (++this._fitN < 8) this.a_first(); } }, 1500); }
     pickFirst(id, v) { this.data.pick[id] = v; this.redraw(); }
     // left and right: another card, or another value of the line
     n_first(d, a) {
@@ -506,7 +505,7 @@
       if (a !== 'go' || this.screen !== 'first') return false;
       const h = this.h, P = this.data.pick, was = this.data.was, again = this.data.again;
       if (P.card && (P.card !== was.card || !again)) { h.setOption('gameplay', P.card === 'cockpit' ? 'modern' : P.card); h.setOption('view', P.card === 'cockpit' ? 'cockpit' : 'chase'); }
-      if (P.quality !== was.quality) h.setOption('quality', P.quality);
+      if (P.quality !== was.quality) h.setOption('quality', P.quality); else if (!again && SF.fit && SF.fit.level) SF.fit.keep(P.quality);      // (he has seen what is recommended and stays: nobody asks again)
       if (P.sound !== was.sound) { if (P.sound !== 'off') h.setOption('soundSet', P.sound); h.setOption('sound', P.sound !== 'off'); }
       h.keepOptions(); this.show('title', null, again ? this.titlePlace : null); return true;
     }

@@ -59,12 +59,25 @@ def alive(pid):
     return code.value == 259
 
 
+def pages():
+    """how many pages the card has room for (a page on ULTRA holds 2.7 GB): the number tools/gpu_turn.js found, or asked here"""
+    try:
+        return max(1, int(open(os.path.join(tempfile.gettempdir(), 'idlestarf_gpu', 'pages')).read()))
+    except (OSError, ValueError):
+        try:
+            mb = int(subprocess.run(['nvidia-smi', '--query-gpu=memory.total', '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=8).stdout.split()[0])
+            return max(1, min(7, (mb - 1500) // 2900))
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            return 3
+
+
 @contextmanager
 def turn(name):
     """a shared turn on the graphics card: the rules of tools/gpu_turn.js (whoever times frames is alone)"""
     d = os.path.join(tempfile.gettempdir(), 'idlestarf_gpu')
     os.makedirs(d, exist_ok=True)
     me = 's_%d_%s' % (os.getpid(), re.sub(r'\W', '', name))
+    room = pages()
 
     def others():
         out = []
@@ -82,7 +95,7 @@ def turn(name):
         return out
     while True:
         l = others()
-        if not any(f[0] == 'x' for f in l) and len(l) < 12:
+        if not any(f[0] == 'x' for f in l) and len(l) < room:
             open(os.path.join(d, me), 'w').close()
             if not any(f[0] == 'x' for f in others()):
                 break

@@ -174,7 +174,7 @@
       if ((this.n & 255) === 0) for (const [id, t] of T) if (t.seen !== this.n) T.delete(id); if (at) this.pmTex.needsUpdate = true;
     }
     velocity(r, scene, camera) {
-      this.collect(scene); const ca = r.getClearAlpha(), ac = r.autoClear, po = scene.overrideMaterial, m = this.mVel.uniforms; r.setRenderTarget(this.vel); r.setClearAlpha(0); r.clear(true, false, false); r.setClearAlpha(ca); if (!this.list.length || !this.ok) return;
+      this.collect(scene); const ca = r.getClearAlpha(), ac = r.autoClear, po = scene.overrideMaterial, m = this.mVel.uniforms; r.setRenderTarget(this.vel); r.setClearAlpha(0); r.clear(true, false, false); r.setClearAlpha(ca); if (this.ok && gfx.air && gfx.air.motion) gfx.air.motion(r, this); if (!this.list.length || !this.ok) return;
       m.uCurVP.value.copy(this.vp); m.uPrevVP.value.copy(this.vp0); const mask = camera.layers.mask; camera.layers.set(3); scene.overrideMaterial = this.mVel; r.autoClear = false;
       r.render(scene, camera); r.autoClear = ac; scene.overrideMaterial = po; camera.layers.mask = mask; for (const o of this.list) o.layers.disable(3);
     }

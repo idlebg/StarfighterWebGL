@@ -11,20 +11,21 @@
   const SF = root.SF, STORE = 'idleStarF.hints', S = 25, PAUSE = 6 * S;
   const load = () => { try { const v = JSON.parse(root.localStorage.getItem(STORE) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
   // after: ticks of flight before it comes; stay: ticks it stays (0: until it was done, or its moment is over); most: how many flights it comes in.
-  // The first of the list whose moment has come is shown
+  // The first of the list whose moment has come is shown. touch: the sentence for whoever flies with fingers (sf_touch.js); without one the text fits both
   const LIST = [
     { id: 'launch', after: 1.6 * S, stay: 0, most: 5, when: (s) => s.bay && !s.told, text: 'Press {fire} to fly out of the bay' },
-    { id: 'thrust', after: 2 * S, stay: 0, most: 99, when: (s) => s.slow && !s.way, text: 'Hold {thrust} to fly faster  \u00b7  {thrustLock} keeps the engine on' },
+    { id: 'thrust', after: 2 * S, stay: 0, most: 99, when: (s) => s.slow && !s.way, text: 'Hold {thrust} to fly faster  \u00b7  {thrustLock} keeps the engine on', touch: 'Push the lever up to fly faster' },
     { id: 'dock', after: 1 * S, stay: 0, most: 6, when: (s) => s.way, text: 'Fly from frame to frame  \u00b7  the engine keeps pace by itself' },
     { id: 'crystal', after: 3 * S, stay: 10 * S, most: 4, when: (s) => s.crystal, text: 'Fly through the crystal to take it' },
     { id: 'target', after: 5 * S, stay: 12 * S, most: 3, when: (s) => s.targets > 0, text: 'Red marks show your targets  \u00b7  fly there and shoot: {fire}' },
     { id: 'missile', after: 5 * S, stay: 12 * S, most: 3, when: (s) => s.missiles > 0, text: 'You carry missiles  \u00b7  {nextWeapon} chooses them, {fire} sends them to the marked target' },
-    { id: 'order', after: 10 * S, stay: 10 * S, most: 3, when: (s) => s.idle > 0 && s.big, text: '{orderMine} sends your wingmen against the ship you attack' },
-    { id: 'recipes', after: 5 * S, stay: 10 * S, most: 2, when: (s) => s.rack > 1 && s.calm, text: '{recipes} shows what your crystals can make' },
-    { id: 'map', after: 45 * S, stay: 9 * S, most: 2, when: (s) => s.mission && s.calm, text: '{map} opens the map' },
-    { id: 'view', after: 80 * S, stay: 9 * S, most: 3, when: (s) => !s.inside && s.calm, text: '{camera} puts you into the cockpit  \u00b7  {cockpitLook} changes how it looks' },
+    { id: 'order', after: 10 * S, stay: 10 * S, most: 3, when: (s) => s.idle > 0 && s.big, text: '{orderMine} sends your wingmen against the ship you attack', touch: 'Your wingmen take orders  \u00b7  the pause menu, SQUADRON' },
+    { id: 'recipes', after: 5 * S, stay: 10 * S, most: 2, when: (s) => s.rack > 1 && s.calm, text: '{recipes} shows what your crystals can make', touch: 'A tap on the four places below shows what your crystals can make' },
+    { id: 'map', after: 45 * S, stay: 9 * S, most: 2, when: (s) => s.mission && s.calm, text: '{map} opens the map', touch: 'A tap on the round map opens the big one' },
+    { id: 'view', after: 80 * S, stay: 9 * S, most: 3, when: (s) => !s.inside && s.calm, text: '{camera} puts you into the cockpit  \u00b7  {cockpitLook} changes how it looks', touch: 'The eye at the top puts you into the cockpit  \u00b7  hold it to look behind' },
   ];
   SF.HINTS = LIST;
+  const say = (h) => (SF.keymap && SF.keymap.fingers && h.touch ? h.touch : h.text);
   // out of somebody's text (sf_save.js): known hints only, done or how often they came
   SF.cleanHints = (v) => { const o = {}; for (const h of LIST) { const n = Object.prototype.hasOwnProperty.call(v, h.id) ? v[h.id] : null; if (n === true) o[h.id] = true; else if (Number.isFinite(n)) o[h.id] = Math.max(0, Math.min(h.most, Math.floor(n))); } return o; };
 
@@ -39,7 +40,7 @@
     done(id) { if (this.seen[id] === true) return; this.seen[id] = true; this.save(); if (this.now === id) this.show(null); }
     show(h) {
       if (this.now && !h) this.rest = PAUSE; this.now = h ? h.id : null; this.left = h ? h.stay : 0; if (!this.el) return;
-      this.el.hidden = !h; if (h) this.el.innerHTML = SF.keyHtml ? SF.keyHtml(h.text) : SF.keyText(h.text);
+      this.el.hidden = !h; if (h) this.el.innerHTML = SF.keyHtml ? SF.keyHtml(say(h)) : SF.keyText(say(h));
     }
     tick(s) {
       if (SF.app && SF.app.hints === this) Hints.look(SF.app, s);

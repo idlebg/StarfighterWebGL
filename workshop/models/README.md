@@ -57,7 +57,7 @@ A corner point carries more than its place and its colour. It also knows how far
 
 Only the number `age` differs between these three. The shader is [sf_model_shader.js](../../demo/js/sf_model_shader.js), the points come from [sf_meshbuilder.js](../../demo/js/sf_meshbuilder.js).
 
-The materials are pictures, but there is no image file: the page paints them at the start, 1024 pixels wide, 2048 on ULTRA. There are 23 of them: paint, steel, rubber, tread plate, cast concrete, signs, and so on. The list is at the head of [sf_model_mats.js](../../demo/js/sf_model_mats.js).
+The materials are pictures, but there is no image file: the page paints them at the start, 1024 pixels wide, 512 on LOW and 2048 on ULTRA. There are 23 of them: paint, steel, rubber, tread plate, cast concrete, signs, and so on. The list is at the head of [sf_model_mats.js](../../demo/js/sf_model_mats.js).
 
 Lamps have small programs: they blink, flash, or run in a chain toward a landing place. They also throw light on what stands beside them.
 
@@ -98,7 +98,7 @@ The game takes the coarsest level whose missing parts would be smaller than a pi
 | the tower of the pictures | 11,041 | 1,448 | 818<br>198 |
 | an enemy fighter (11 designs) | 4,409 to 7,815 | 1,829 to 3,005 | 534 to 956<br>304 to 531 |
 | a fighter of our side | 5,269 | 2,285 | 756<br>405 |
-| the player's ship, bare to full | 11,650 to 14,239 | 4,845 to 6,390 | 4,213 to 4,974<br>4,181 to 4,805 |
+| the player's ship, bare to full | 12,298 to 14,887 | 4,845 to 6,390 | 4,265 to 5,386<br>4,149 to 5,065 |
 | a cruiser (11 designs) | 36,621 to 126,746 | 8,970 to 30,210 | 1,196 to 3,418<br>698 to 2,342 |
 | the mothership | 564,934 | 201,969 | 23,651<br>8,043 |
 | a station (3 designs) | 416,902 to 713,308 | 106,561 to 311,542 | 20,380 to 40,202<br>9,708 to 20,184 |

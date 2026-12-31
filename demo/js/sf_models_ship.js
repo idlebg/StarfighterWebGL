@@ -138,15 +138,15 @@
       mb.setMaterial(0.28, 0.31, 0.36, 1, 0, 0.26, 0, TEX_METAL);
       mb.push().translate(ex, 0.06, 2.72).addCylinder(0.52, 0.43, 0.62, 14, 'Z', false).pop();
 
-      // Deep dark inner exhaust barrel + glowing amber-violet turbine core
+      // Deep dark inner exhaust barrel with a scorched rim: what glows in it is the flame (plumes below), as on HIGH
       mb.setMaterial(0.08, 0.07, 0.10, 1, 0, 0.8, 0, 0);
       mb.push().translate(ex, 0.06, 2.66).addCylinder(0.38, 0.38, 0.12, 12, 'Z').pop();
 
-      mb.setMaterial(1.0, 0.62, 0.18, 1, 0.9, 0.12, 0, 0);
+      mb.setMaterial(0.20, 0.13, 0.10, 1, 0.03, 0.7, 0, 0);
       mb.push().translate(ex, 0.06, 2.92).rotateX(Math.PI * 0.5)
         .addTorus(0.36, 0.062, 16, 6).pop();
 
-      mb.setMaterial(0.62, 0.40, 1.0, 1, 0.8, 0.1, 0, 0);
+      mb.setMaterial(0.62, 0.13, 0.03, 1, 0.55, 0.95, 0, 0);
       mb.push().translate(ex, 0.06, 2.78).addCylinder(0.28, 0.26, 0.10, 12, 'Z').pop();
 
       // Dual canted vertical tail stabilizers + crimson tip flash
@@ -276,11 +276,13 @@
       // short and hot while cruising, long only at full thrust (it takes a moment to grow): nothing under the ship is hidden from behind
       const z = group.userData.size || 1, dt = Math.min(0.1, Math.max(0, time - (group.userData.burnT || 0))), B = group.userData.burn = SF.clamp((group.userData.burn || 0) + (thr > 0.85 ? dt / 0.22 : -dt / 0.30), 0, 1), k = B * B * (3 - 2 * B); group.userData.burnT = time;
       const len = (0.55 + thr * 1.9 + k * 3.6) * (0.93 + 0.09 * Math.sin(time * 52.0) + 0.04 * Math.sin(time * 131.0)), w = 1.15 + 0.45 * k;
+      // glowing metal while cruising, blue-white at full thrust; the megaship's fire is blue at any time (the colours of sf_ship_view.js)
+      const g = SF.shipMega ? SF.shipMega.light : 0, hue = (a, b, c) => (a + (b - a) * k) * (1 - g) + c * g, R = hue(1.0, 0.62, 0.20), G = hue(0.36, 0.52, 0.46), L = hue(0.09, 1.0, 1.0);
       for (const hp of [HARDPOINTS.LEFT_ENGINE, HARDPOINTS.RIGHT_ENGINE]) {
         group.localToWorld(pa.set(hp[0] * s, hp[1] * s, (hp[2] - 0.15) * s)); group.localToWorld(pb.set(hp[0] * s, hp[1] * s, (hp[2] + len) * s));
-        fx.spawnBeam(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z, w * s * z, 0.42 + 0.13 * k, 0.22 + 0.20 * k, 1.0, 1e-4, 0.50 + thr * 0.30 + k * 0.15, 3);
+        fx.spawnBeam(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z, w * s * z, R, G, L, 1e-4, 0.34 + thr * 0.22 + k * 0.36, 3);
       }
-      group.localToWorld(pa.set(0, 0, 4.4 * s)); fx.glow(pa.x, pa.y, pa.z, 7 + thr * 4 + 5 * k, 0.55, 0.35, 1.0, 0.4 + thr * 0.4 + 0.5 * k);
+      group.localToWorld(pa.set(0, 0, 4.4 * s)); fx.glow(pa.x, pa.y, pa.z, 7 + thr * 3 + 6 * k, R, G, L, 0.12 + thr * 0.30 + 0.85 * k);
     };
     return group;
   };

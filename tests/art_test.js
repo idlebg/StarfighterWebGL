@@ -131,7 +131,7 @@ function ok(cond, what) { if (cond) passes++; else { fails++; console.log('FAIL'
 
 // ---- every world-space UV / wave frequency in the ported shaders repeats once per wrap tile ----
 {
-  const src = fs.readFileSync(path.join(ROOT, 'demo/js/sf_terrain_shader.js'), 'utf8');
+  const src = ['terrain_shader', 'lowland'].map((f) => fs.readFileSync(path.join(ROOT, 'demo/js/sf_' + f + '.js'), 'utf8')).join('\n');
   const bare = src.match(/(?:vWorldPos|pos|p)\.(?:xz|zy|xy|x|y|z)\s*\*\s*[0-9.]+\b/g) || [];
   ok(bare.length === 0, 'no raw world-space frequencies left in terrain/water shaders ' + JSON.stringify(bare));
   ok(256 * SF.CELL === 2048, 'wrap tile = 2048 scene units (KU/KW assume it)');
@@ -141,7 +141,7 @@ function ok(cond, what) { if (cond) passes++; else { fails++; console.log('FAIL'
 {
   load('demo/js/sf_sky.js'); load('demo/js/sf_light.js'); load('demo/js/sf_gfx.js'); load('demo/js/sf_post.js');
   const read = (f) => fs.readFileSync(path.join(ROOT, 'demo/js/' + f), 'utf8');
-  const post = read('sf_post.js'), ao = post.slice(post.indexOf('const AO_FS'), post.indexOf('const HAZE_FS')), ts = read('sf_terrain_shader.js'), gs = read('sf_gfx.js'), ls = read('sf_light.js');
+  const post = read('sf_post.js'), ao = post.slice(post.indexOf('const AO_FS'), post.indexOf('const HAZE_FS')), ts = read('sf_terrain_shader.js') + read('sf_ground.js') + read('sf_lowland.js'), gs = read('sf_gfx.js'), ls = read('sf_light.js');
   ok(ao.length > 400 && /vec3 P = texelPos\(c\)/.test(ao) && !/viewPos\(/.test(ao) && !/texture\(uDepth/.test(ao),
     'the AO pass reads whole depth texels only (a uv lookup between two depth rows drew dark rows on far flat ground, C47)');
   ok(/texelFetch\(uDepth, clamp\(t, ivec2\(0\), textureSize\(uDepth, 0\) - 1\), 0\)/.test(post), 'texelPos clamps the texel, keeps the place (no zero-length neighbours at the screen edge)');
@@ -169,7 +169,7 @@ function ok(cond, what) { if (cond) passes++; else { fails++; console.log('FAIL'
   ok(PG.WARRIOR.hot1.join() === PG.EARTH.hot1.join() && PG.EARTH2.lava.join() === PG.EARTH.lava.join(), 'Earth sea and Warrior dig like Earth');
   ok(PG.ICE.hot1[2] > PG.ICE.hot1[0] && PG.PLASTIC.hot1[1] > PG.PLASTIC.hot1[0] && PG.CHEMICAL.hot2[1] > PG.CHEMICAL.hot2[0], 'Ice digs blue, Plastic green, Chemical acid yellow');
   ok(PG.DEATH.deckLit === 1 && PG.DEATH.neon[2] > 1 && PG.PLASTIC.neon[1] > 0.5 && PG.PLASTIC.neon[1] > PG.PLASTIC.neon[0] && PG.PLASTIC.farRough > 0.1 && PG.SPACE === PG.DEATH, 'Darkworld: deck lamps and cyan strips; Plastic: green strips and a far sheen');
-  ok(/vec2 lp = wp\.xz \* \(368\.0 \* KU\), lc = floor\(lp \+ 0\.5\); float lr = hash12\(mod\(lc, 368\.0\)/.test(ts), 'deck lamps sit on a grid that repeats once per wrap tile (C31)');
+  ok(/vec2 t = floor\(w \/ 64\.0\), m = mod\(t, 32\.0\); float r = hash12\(m \+ 7\.0\)/.test(ts) && /vec2 q = w \/ 256\.0 \+ 0\.25/.test(ts), 'the plates and channels of the deck, with their lamps, sit on a grid that repeats once per wrap tile (C31)');
   ok(/emis = mix\(uHot0, uHot1,/.test(ts) && /return uLavaCol \*/.test(ls) && !/vec3\(4\.6, 0\.72, 0\.035\)/.test(ts), 'the heat ramp and the lava light come from the planet, not from constants in the shader');
   const main = read('sf_main.js'); for (const sc of ['look-chem-low', 'look-death-deck', 'look-death-high', 'look-plastic-low', 'look-plastic-high']) ok(main.includes("'" + sc + "': { map:"), 'bench scene ' + sc);
   for (const sc of ['look-sea-low', 'look-towers', 'look-snow']) ok(main.includes("'" + sc + "': { map:"), 'bench scene ' + sc);

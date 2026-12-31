@@ -43,6 +43,9 @@
     }
     const bad = /^shader([012]?)$/.exec(br || ''); if (bad && !why) { const gl = renderer.getContext(), was = gl.shaderSource, from = bad[1] === '' ? 2 : +bad[1]; gl.shaderSource = function (o, t) { const m = /#define SF_TIER (\d)/.exec(t); was.call(gl, o, m && +m[1] >= from ? t.replace(/void main\s*\(/, 'this is no shader; void main(') : t); }; }
     if (why) { guard.cannot(why); throw new Error('Starfighter WebGL: this card cannot draw the game (' + why + ')'); }
+    // Whole numbers of an instance reach the fragment shader `flat` (C37): all models, puffs, beams, crystals. OpenGL takes them from a triangle's last corner, Direct3D from its first, and on Windows the
+    // browser put a geometry shader between the two for every one of these programs: made at the first draw, on the card's own thread, and run for every triangle. Here all three corners say the same
+    try { const x = renderer.getContext().getExtension('WEBGL_provoking_vertex'); if (x) x.provokingVertexWEBGL(x.FIRST_VERTEX_CONVENTION_WEBGL); } catch (e) { /* then as before */ }
     guard.watch(renderer);
   };
 

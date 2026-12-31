@@ -1,5 +1,5 @@
 // tools/gpu_turn.js — whose turn it is on the graphics card, for everything that opens a page (page_driver.js, frame_times.js; screens.py has
-// the same rules). Pictures share a turn, SHARE pages at a time. Whoever times frames asks to be alone: it waits until nobody else draws and
+// the same rules). Pictures share a turn, SHARE pages at a time (a page on ULTRA holds 2.7 GB of the card's memory: seven fit on 24 GB, two on 8). Whoever times frames asks to be alone: it waits until nobody else draws and
 // keeps the others away meanwhile, so the numbers are right even while several helpers work.
 //
 //   const turn = await take(true); ... turn.done();       // true: alone
@@ -8,7 +8,15 @@
 // A turn alone counts for LONGEST seconds: measure in pieces. w_<pid>_<n>: somebody waits to share. After a turn alone the others get REST seconds before the next one may shut the door again (file: rest).
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
-const DIR = path.join(os.tmpdir(), 'idlestarf_gpu'), SHARE = 12, REST = 75, LONGEST = 150, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const DIR = path.join(os.tmpdir(), 'idlestarf_gpu'), REST = 75, LONGEST = 150, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// how many pages the card has room for; asked once a day (file: pages), without NVIDIA's tool three (graphics that live in the computer's own memory)
+// SF_GPU_PAGES=1 (any number): this program takes a turn only while fewer pages than that draw: for ULTRA at a large size when other programs hold much of the card's memory
+const SHARE = (() => {
+  const own = Math.floor(+process.env.SF_GPU_PAGES); if (own >= 1) return own;
+  const f = path.join(DIR, 'pages'); try { if (Date.now() - fs.statSync(f).mtimeMs < 864e5 && fs.statSync(f).mtimeMs > Date.now() - os.uptime() * 1000) return Math.max(1, +fs.readFileSync(f, 'utf8') || 3); } catch (e) { /* not asked yet */ }
+  let k = 3; try { k = Math.max(1, Math.min(7, Math.floor((parseInt(require('child_process').execFileSync('nvidia-smi', ['--query-gpu=memory.total', '--format=csv,noheader,nounits'], { encoding: 'utf8', timeout: 8000 }), 10) - 1500) / 2900))); } catch (e) { /* no such card */ }
+  try { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(f, String(k)); } catch (e) { /* no folder: ask again next time */ } return k;
+})();
 let n = 0;
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const drop = (f) => { try { fs.unlinkSync(path.join(DIR, f)); } catch (e) { /* gone */ } };
@@ -24,7 +32,8 @@ async function take(alone) {
   fs.mkdirSync(DIR, { recursive: true });
   const id = process.pid + '_' + ++n, me = (alone ? 'x_' : 's_') + id, put = (f) => fs.writeFileSync(path.join(DIR, f), ''), t = { done: () => drop(me) }; let asked = false;
   if (alone) { let once = false; t.done = () => { if (!once) { once = true; try { put('rest'); } catch (e) { /* no folder: nobody waits */ } } drop(me); }; }
-  process.once('exit', () => { drop('w_' + id); if (fs.existsSync(path.join(DIR, me))) t.done(); });
+  process.setMaxListeners(0); process.once('exit', () => { drop('w_' + id);      // (every page leaves one behind: node warned of a leak from the eleventh on)
+    if (fs.existsSync(path.join(DIR, me))) t.done(); });
   for (;;) {
     const l = list().filter((f) => f !== me), x = l.filter((f) => f[0] === 'x');
     if (alone) {

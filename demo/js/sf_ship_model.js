@@ -1,5 +1,5 @@
-// sf_ship_model.js — the player's fighter of HIGH and ULTRA: smooth calm surfaces with a few real joints (LOW keeps the hull of sf_models_ship.js). Same outline, guns
-// and nozzles as there (HARDPOINTS): tests/ship_model_test.js holds both together. Units: its model units (9.07 long, nose to -Z), drawn at SF.SHIP_MODEL_SCALE.
+// sf_ship_model.js — the player's fighter: smooth calm surfaces with a few real joints (on LOW, level 2, they are paint: sf_ship_skin.js). Same outline, guns and nozzles as
+// the hull of sf_models_ship.js it follows (HARDPOINTS): tests/ship_model_test.js holds both together. Units: its model units (9.07 long, nose to -Z), drawn at SF.SHIP_MODEL_SCALE.
 //   SF.shipModel.build(o)      a MeshBuilder at the level of now. o: { laser 0..7, engine 0..7, control 0..7, shields 0..7 }: every step is seen from behind and from the side;
 //                              mega: true: the same ship in the paint and the light of the megaship (what is added to it then: sf_ship_mega.js)
 //   SF.shipModel.job(o)        the same as a job of SF.workshop: it rests between the parts
@@ -56,14 +56,19 @@
     };
     const reach = (i, j, di, dj) => { let d = 0; for (let q = 0; q < 99; q++) { if (di) { if (B[j][w(di > 0 ? i + 1 : i)]) return d; if (q > n) return 1000; i = w(i + di); d += W[j][i]; } else { if (A[dj > 0 ? j + 1 : j][i]) return d; j += dj; if (j < 0 || j >= J) return 1000; d += H[j][i]; } } return 1000; };
     const U = R.map((_, j) => { const u = [0]; for (let i = 0; i < I; i++) u.push(u[i] + len(sub(at(i + 1, j), at(i, j)))); return u.map((v) => v - u[I] / 2); }), Z = [0]; for (let j = 0; j < J; j++) Z.push(Z[j] + H[j].reduce((a, b) => a + b, 0) / I);
-    const deep = k.lod === 0 ? 0.034 : 0.022;
+    // the plates: cells with no line between them belong together. Each has a tone and a gloss of its own, as if it had been painted on another day
+    const plate = F.map((f) => new Int16Array(f.length).fill(-1)); let plates = 0;
+    for (let j = 0; j < J; j++) for (let i = 0; i < I; i++) { if (plate[j][i] >= 0) continue; const Q = [[i, j]]; plate[j][i] = plates; while (Q.length) { const [a, b] = Q.pop(); for (const [c, d, e] of [[a + 1, b, B[b][w(a + 1)]], [a - 1, b, B[b][a]], [a, b + 1, A[b + 1][a]], [a, b - 1, A[b][a]]]) if (!e && d >= 0 && d < J && (shut || (c >= 0 && c < I)) && plate[d][w(c)] < 0) { plate[d][w(c)] = plates; Q.push([w(c), d]); } } plates++; }
+    const own = (id, q) => { const v = (id * 0.618 + I * 0.271 + J * 0.137 + q) * 7.13; return v - Math.floor(v) - 0.5; };
+    const deep = k.lod === 0 ? 0.034 : 0.022, cut = k.lod < 2;      // (LOW: a joint is paint, the plates meet. sf_ship_skin.js draws the line where the distance to the edge is nothing)
     for (let j = 0; j < J; j++) for (let i = 0; i < I; i++) {
       const p = o.paint ? o.paint(i, j) : ['hull', 1]; if (!p) continue; const P = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], N = [normal(i, j, 0, 0), normal(i, j, 1, 0), normal(i, j, 1, 1), normal(i, j, 0, 1)], S = [A[j][i], B[j][w(i + 1)], A[j + 1][i], B[j][w(i)]], Q = P.map((v) => v.slice());
       const pull = (x, y) => { const d = sub(P[y], P[x]), l = len(d); if (l > 1e-5) for (let c = 0; c < 3; c++) Q[x][c] += d[c] / l * Math.min(gap, l * 0.3); };      // the plate ends half a gap before the joint
-      if (S[0] === 2) { pull(0, 3); pull(1, 2); } if (S[1] === 2) { pull(1, 0); pull(2, 3); } if (S[2] === 2) { pull(2, 1); pull(3, 0); } if (S[3] === 2) { pull(3, 2); pull(0, 1); }
-      k.mat(p[0], p[1]); if (p[2]) mb.mat[0] = p[2]; face(mb, Q, N, [reach(i, j, 0, -1), reach(i, j, 1, 0), reach(i, j, 0, 1), reach(i, j, -1, 0)], o.sky ? Q.map((v, c) => o.sky(v, N[c])) : 0, [[U[j][i], Z[j]], [U[j][i + 1], Z[j]], [U[j + 1][i + 1], Z[j + 1]], [U[j + 1][i], Z[j + 1]]]);
+      if (cut) { if (S[0] === 2) { pull(0, 3); pull(1, 2); } if (S[1] === 2) { pull(1, 0); pull(2, 3); } if (S[2] === 2) { pull(2, 1); pull(3, 0); } if (S[3] === 2) { pull(3, 2); pull(0, 1); } }
+      const id = plate[j][i]; k.mat(p[0], (p[1] || 1) * (1 + 0.10 * own(id, 0))); mb.mat[1] += 0.22 * own(id, 0.37); if (p[2]) mb.mat[0] = p[2]; face(mb, Q, N, [reach(i, j, 0, -1), reach(i, j, 1, 0), reach(i, j, 0, 1), reach(i, j, -1, 0)], o.sky ? Q.map((v, c) => o.sky(v, N[c])) : 0, [[U[j][i], Z[j]], [U[j][i + 1], Z[j]], [U[j + 1][i + 1], Z[j + 1]], [U[j + 1][i], Z[j + 1]]]);
       if (k.lod === 0) for (let c = 0; c < 4; c++) if (S[c] === 2) { const e = (c + 1) & 3, a = Q[c], b = Q[e]; if (len(sub(a, b)) < 0.05) continue; const n0 = unit(sub(a, Q[(c + 3) & 3])); k.mat(p[0], (p[1] || 1) * 0.6); face(mb, [a, b, go(b, N[e], -deep), go(a, N[c], -deep)], [n0, n0, n0, n0], null, 0.5); }      // the side of the plate
     }
+    if (!cut) return;
     // the ground of the joints
     const point = (i, j) => { const S = [0, 0, 0]; for (const f of [cell(i, j), cell(i - 1, j), cell(i, j - 1), cell(i - 1, j - 1)]) if (f) for (let c = 0; c < 3; c++) S[c] += f[c]; return unit(S); }, G = gap + (k.lod === 0 ? 0.004 : 0.045); k.mat('dark', 0.45);
     const bed = (a, b, ta, tb, na, nb) => { if (len(sub(a, b)) < 0.06) return; const x = go(a, na, -deep), y = go(b, nb, -deep); face(mb, [go(x, ta, -G), go(y, tb, -G), go(y, tb, G), go(x, ta, G)], [na, nb, nb, na], null, 0.4); };
@@ -118,7 +123,7 @@
     k.slab(-0.29, 0.44, -1.98, 0.29, 0.62, -1.84, 0.03, 'dark'); glow(k, [0.28, 0.92, 1.0], 1.2); mb.push().translate(0, 0.575, -1.825).rotateX(-0.35).addBox(0.38, 0.055, 0.010).pop();
     const bow = (z0, z1) => { for (const inside of [false, true]) skin(k, [z0, z1].map((z) => a.map((w) => { const p = glass(w, z), N = unit(up(p)); return go(p, N, inside ? 0.004 : 0.016); })), { shut: false, heart: [0, 0.3, z0], inside, paint: () => (inside ? ['dark', 0.8] : ['hull2', 0.9]) }); }; bow(-1.96, -1.85); bow(-0.68, -0.58);
     for (const s of [-1, 1]) { const Q = lines([-2.46, -1.95, -1.20, -0.60], f).map((z) => [78, 96].map((w) => { const p = glass(s * Math.min(w, 90), z); return go(p, [s, 0, 0], w > 90 ? 0.035 : 0.014); })); skin(k, Q, { shut: false, heart: [0, 0.4, -1.4], paint: () => ['hull2', 0.9] }); }      // the sill
-    mb.setMaterial(0.05, 0.13, 0.20, 0.40, 0.0, 0.05, 1.0, 0); const Z = lines([-2.55, -2.25, -1.90, -1.50, -1.05, -0.60], f), G = Z.map((z) => a.map((w) => glass(w, z)));
+    mb.setMaterial(0.05, 0.13, 0.20, k.lod ? 0.40 : 0.26, 0.0, 0.05, 1.0, 0); const Z = lines([-2.55, -2.25, -1.90, -1.50, -1.05, -0.60], f), G = Z.map((z) => a.map((w) => glass(w, z)));
     for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i + 1 < a.length; i++) { const P = [G[j][i], G[j][i + 1], G[j + 1][i + 1], G[j + 1][i]], N = [[a[i], Z[j]], [a[i + 1], Z[j]], [a[i + 1], Z[j + 1]], [a[i], Z[j + 1]]].map(([w, z]) => normalOf((u, v) => glass(Math.max(-89.9, Math.min(89.9, u)), Math.max(-2.545, v)), w * 0.995, z, [Math.sin(w * RAD), Math.cos(w * RAD) + 0.05, -0.2])); face(mb, P, N, null, 0); }
   }
 
@@ -128,7 +133,7 @@
   function engine(k, s, L) {
     const e = L.engine, mb = k.mb, f = k.lod === 0 ? 2 : 1, a = lines([0, 22, 45, 68, 90, 112, 135, 158, 180, 202, 225, 248, 270, 292, 315, 338, 360], f).slice(0, -1), Z = [-1.35, -1.04, -0.75, -0.05, 0.85, 1.75, 2.10, 2.36], z = lines(Z, f), n = a.length, r = (v) => Z.indexOf(v) * f;
     const sky = (p, N) => 1 - 0.55 * Math.max(0, -N[0] * s) * step(-1.2, -0.6, p[2]) * (1 - 0.6 * step(1.9, 2.3, p[2]));
-    skin(k, z.map((q) => a.map((w) => nac(s, w, q))), { seams: [['z', r(-0.75), 0, n], ['z', r(1.75), 0, n], ['i', 5 * f, r(-0.75), r(1.75)], ['i', 11 * f, r(-0.75), r(1.75)]], sky, paint: (i, j) => (j < r(-0.75) ? ['band', 1] : j >= r(1.75) ? ['iron', j >= r(2.10) ? 0.78 : 0.98] : i >= 5 * f && i < 11 * f ? [BELLY, 0.97] : ['hull', 1]) });
+    skin(k, z.map((q) => a.map((w) => nac(s, w, q))), { seams: [['z', r(-0.75), 0, n], ['z', r(1.75), 0, n], ['i', 5 * f, r(-0.75), r(1.75)], ['i', 11 * f, r(-0.75), r(1.75)]].concat(k.lod ? [] : [['z', r(0.85), 0, n], ['i', 3 * f, r(-0.75), r(0.85)], ['i', 13 * f, r(-0.75), r(0.85)]]), sky, paint: (i, j) => (j < r(-0.75) ? ['band', 1] : j >= r(1.75) ? ['iron', j >= r(2.10) ? 0.78 : 0.98] : i >= 5 * f && i < 11 * f ? [BELLY, 0.97] : ['hull', 1]) });
     // the mouth: a steel lip, a tunnel one can look into, the fan at its end
     const ring = (q, dz) => a.map((w) => nac(s, w, -1.35, q, dz)); skin(k, [ring(1, 0), ring(0.95, -0.055), ring(0.87, -0.01)], { heart: [s * EX, EY, -0.6], ends: false, paint: () => ['steel', 0.95] });
     const round = (rr, zz) => a.map((w) => [s * (EX + rr * Math.sin(w * RAD)), EY + rr * Math.cos(w * RAD), zz]); skin(k, [ring(0.87, -0.01), ring(0.80, 0.42), round(0.34, -0.48)], { inside: true, sky: (p) => 0.55 - 0.40 * step(-1.4, -0.5, p[2]), paint: (i, j) => ['dark', j ? 0.6 : 0.9] });
@@ -194,7 +199,7 @@
   const wingS = (s) => (x) => { const [y, a, b, t] = span(x); return { a: [s * x, y, a], b: [s * x, y, b], t, up: UP }; };
   function wing(k, s, L) {
     const S = wingS(s), c = L.control, top = (x, z) => { const [, a, b] = span(x); return on(S, x, Math.max(0, Math.min(1, (z - a) / (b - a))), 1); }, mb = k.mb;
-    blade(k, S, WX, { seams: [['i', 3, 1, 2], ['i', 3, 5, 7], ['z', 7, 0, 8]], sky: (p) => 1 - 0.4 * (1 - step(1.70, 2.05, Math.abs(p[0]))), paint: (i, j) => (j === 3 ? ['band', 1] : j === 2 || j === 4 ? (i < 6 ? [PALE, 1] : [BELLY, 1]) : i > 2 && i < 6 ? [PALE, 0.96] : i > 5 ? [BELLY, 1] : ['hull', j > 6 ? 0.95 : 1]) });
+    blade(k, S, WX, { seams: [['i', 3, 1, 2], ['i', 3, 5, 7], ['z', 7, 0, 8]].concat(k.lod ? [] : [['z', 1, 0, 3], ['z', 6, 0, 3], ['i', 2, 1, 2]]), sky: (p) => 1 - 0.4 * (1 - step(1.70, 2.05, Math.abs(p[0]))), paint: (i, j) => (j === 3 ? ['band', 1] : j === 2 || j === 4 ? (i < 6 ? [PALE, 1] : [BELLY, 1]) : i > 2 && i < 6 ? [PALE, 0.96] : i > 5 ? [BELLY, 1] : ['hull', j > 6 ? 0.95 : 1]) });
     tail(k, S, 1.45, 1.79, 'hull', 0.97, BELLY); tail(k, S, 2.43, 2.50, PALE, 1, BELLY, 0); tail(k, S, 2.50, 3.10, 'band', 1, 'band', 0); tail(k, S, 3.10, 3.17, PALE, 1, BELLY, 0); tail(k, S, 5.01, 5.35, 'hull', 0.95, BELLY);
     moving(k, 'flaps', hinge(S, 1.81, 2.41, s, 'pair'), () => tail(k, S, 1.81, 2.41, 'hull2', 1, BELLY)); moving(k, 'ailerons', hinge(S, 3.19, 4.99, s, 'twin'), () => tail(k, S, 3.19, 4.99, 'hull2', 1, BELLY));
     sign(k); ringMark(k, top, UP, 3.76, 0.75, 0.285, 0.13, 20, 0.012); strip(k, top, UP, s > 0 ? 4.885 : 4.885, 0.74, 4.945, 1.16, 1, 2);
@@ -232,8 +237,20 @@
     for (let i = 0; i < n; i++) { const [p, N, two] = at[i]; for (const s of two ? [-1, 1] : [1]) eye([p[0] * s, p[1], p[2]], unit([N[0] * s, N[1], N[2]])); }
   }
 
-  function* parts(k, L) { fuselage(k); yield; cockpit(k); yield; noseGun(k, L); emitters(k, L); for (const s of [-1, 1]) { yield; engine(k, s, L); yield; fin(k, s, L); yield; wing(k, s, L); } return k.mb; }
-  const paint = (mega) => { const k = SF.kit(new SF.MeshBuilder(), { look: mega ? MEGA : LOOK, seed: 7, age: mega ? 0.12 : 0.30 }); return mega ? gild(k) : k; }, start = (o) => { const L = { laser: 1, engine: 3, control: 3, shields: 3 }; for (const q in L) if (o && o[q] !== undefined) L[q] = clampLevel(o[q]); return [paint(o && o.mega), L]; };
+  // how much of the sky a place sees past the ship itself, laid down in its corners once: body and engines are long barrels, wings and fins are boards. The gaps between them were as bright as the back
+  const BARRELS = [[0, 0.08, 0.80, 0.42, -4.6, 2.75], [EX, EY, 0.53, 0.52, -1.3, 2.9], [-EX, EY, 0.53, 0.52, -1.3, 2.9]];
+  function gloom(mb) {
+    const V = mb.verts, E = mb.ext; for (let i = 0; i < E.length / 8; i++) {
+      const o = i * 16; if (V[o + 11] < 0.995 || V[o + 12] >= 0.35) continue; const x = V[o], y = V[o + 1], z = V[o + 2], nx = V[o + 3], ny = V[o + 4], a = Math.abs(x), out = x < 0 ? -nx : nx; let open = 1;
+      for (const [cx, cy, rx, ry, z0, z1] of BARRELS) { const d = Math.hypot((cx - x) / rx, (cy - y) / ry), l = Math.hypot(cx - x, cy - y); if (d < 1.12) continue; open *= 1 - 0.80 * step(z0 - 0.7, z0 + 0.5, z) * (1 - step(z1 - 0.3, z1 + 0.6, z)) * Math.max(0, 0.22 + 0.78 * (nx * (cx - x) + ny * (cy - y)) / l) / (d * d); }
+      if (a > 1.40) { const [wy, wa, wb] = span(Math.min(a, 5.35)), h = y - wy, s = Math.sign(h); if (Math.abs(h) > 0.17) open *= 1 - 0.62 * step(wa - 0.5, wa + 0.3, z) * (1 - step(wb - 0.2, wb + 0.4, z)) * Math.max(0, 0.45 - 0.55 * s * ny) * Math.exp(-(Math.abs(h) - 0.17) * 1.6); }
+      if (z > 0.6 && z < 2.8 && y > 0.25) { const e = a - 1.28 - 0.343 * (Math.max(0.42, y) - 0.42), s = Math.sign(e); if (Math.abs(e) > 0.09) open *= 1 - 0.55 * step(0.6, 1.3, z) * Math.max(0, 0.42 - 0.58 * s * out) * Math.exp(-Math.abs(e) * 1.9); }
+      E[i * 8 + 4] *= Math.max(0.22, open);
+    }
+    return mb;
+  }
+  function* parts(k, L) { fuselage(k); yield; cockpit(k); yield; noseGun(k, L); emitters(k, L); for (const s of [-1, 1]) { yield; engine(k, s, L); yield; fin(k, s, L); yield; wing(k, s, L); } yield; return gloom(k.mb); }
+  const paint = (mega) => { const mb = new SF.MeshBuilder(); if (mb.lod > 1) mb.miss = 0.02; const k = SF.kit(mb, { look: mega ? MEGA : LOOK, seed: 7, age: mega ? 0.12 : 0.30 }); return mega ? gild(k) : k; }, start = (o) => { const L = { laser: 1, engine: 3, control: 3, shields: 3 }; for (const q in L) if (o && o[q] !== undefined) L[q] = clampLevel(o[q]); return [paint(o && o.mega), L]; };
   function build(o) { const G = parts(...start(o)); let r = G.next(); while (!r.done) r = G.next(); return r.value; }
   const key = (p, mega) => { const w = p.weapons || []; return [w[0], p.engine, p.control, p.shields].map(clampLevel).join('') + (mega ? 'm' : ''); };
   const pose = (p) => { for (const q in p) { const row = SF.moverRow(MOVE[q], SF.SHIP_MODEL_SCALE()), v = p[q]; if (row) { SF.MOVE_TABLE[row * 12 + 8] = v.length ? v[0] : v; SF.MOVE_TABLE[row * 12 + 11] = v.length ? v[1] : 0; } } };

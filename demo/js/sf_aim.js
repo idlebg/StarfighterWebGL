@@ -192,7 +192,7 @@
   function idle(app) {
     const g = app.game; if (T.idle > 0) T.idle--; if (!(wanted() || SF.uiOptions && SF.uiOptions.newHud)) return; let e = null; for (const q of g.combat.events) if ((q.type === 'noTarget' || q.type === 'click') && NAMES[q.weapon]) e = q;
     if (!e) { if (app.ctrl && app.ctrl.fire == null) T.idle = 0; return; } if (T.idle > 0) return; T.idle = 45; const A = aimOf(app), name = NAMES[e.weapon], space = g.destr.setId === SF.GRAPHICS_SET.SPACE;
-    if (e.type === 'click') { const k = SF.keymap && SF.keymap.labels ? SF.keymap.labels('laser') : ''; app.api.say('NO ' + name + ' LEFT' + (k ? '  ·  ' + k + ' FIRES THE LASER' : ''), 40); return; }
+    if (e.type === 'click') { const k = SF.keymap && SF.keymap.labels && !SF.keymap.fingers ? SF.keymap.labels('laser') : ''; app.api.say('NO ' + name + ' LEFT' + (k ? '  ·  ' + k + ' FIRES THE LASER' : ''), 40); return; }
     app.api.say(e.weapon > 2 ? name + ' NEEDS AN ENEMY NEAR YOU' : A && A.t != null && A.c && A.c.fits ? 'TURN TO THE TARGET FIRST' : name + ((e.weapon === 1) !== space ? ' NEEDS A TARGET ON THE GROUND' : ' NEEDS A TARGET IN THE AIR'), 40); app.audio.cue('none');
   }
   function choose(app, back) {

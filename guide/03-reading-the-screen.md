@@ -39,6 +39,8 @@ It looks like a lot at first. It is only four things: where to go, whom to shoot
 16. **What you fire now**, with its level or its ammunition.
 17. **Your score**, and the ships you have left.
 
+On a phone the letters are a little larger, the scanner stands under the score, where no thumb lies on it, and what you fire now is written on its button. A tablet shows the display of a computer. More: [Phones and tablets](09-phones-and-tablets.md).
+
 ## From the cockpit
 
 The signs are the same. A few things are only here:

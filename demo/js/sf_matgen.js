@@ -1,11 +1,14 @@
 // sf_matgen.js — terrain materials made on the GPU at boot: tileable 1024² layers (albedo + height, normal + rough +
-// AO) in one texture array, a world-sized macro noise map, a wave normal map and a smoke puff atlas. No image files,
+// AO) in one texture array, a world-sized macro noise map and a wave normal map. No image files,
 // so nothing to load from file://. invented look (polish run, docs/ART_DIRECTION.md "look bible").
+// How large the layers are is a matter of the quality (SF.matgen.sizeOf): 1024² on HIGH and ULTRA, 96 MB of the card; 768² on LOW, 51 MB, which nobody can tell from it at LOW's
+// resolution (512² he can: the grass under the ship is soft then); 512², 23 MB, in the small picture of a phone. After a change of quality SF.matgen.follow()
+// has them made anew in the same array (SF.textures.follow calls it): whoever holds its texture needs to know nothing of it.
 // Every noise uses an integer lattice with a period, so a layer repeats exactly; the terrain shader samples them at
 // multiples of 1/2048, so nothing pops at the wrap seam.
 (function (root) {
   'use strict';
-  const SF = root.SF;
+  const SF = root.SF; let small = null; const SMALL = () => (small === null ? (small = Math.min(root.innerWidth || 1e4, root.innerHeight || 1e4) < 600) : small);      // a phone, as the page found it (a window that is drawn smaller changes nothing any more)
   const VS = /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
   // tileable noise: uv in [0,1), per = lattice cells per repeat
@@ -388,9 +391,11 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
 
   SF.matgen = {
     LAYER: { grass: 0, soil: 1, rock: 2, sand: 3, pad: 4, crust: 5, scree: 6, canopy: 7, normals: NL, macro: 2 * NL, water: 2 * NL + 1 }, NOISE, MATS,
-    build(renderer, size) {
-      const t0 = performance.now();
-      size = size || 1024;
+    // pixels a layer at a quality; full: at HIGH
+    sizeOf: (Q, full) => (full || 1024) * (Q && Q.ground < 1 ? (SMALL() ? 0.5 : 0.75) : 1),
+    // full: the size at HIGH (sizeOf makes the one of the quality from it)
+    build(renderer, full) {
+      const t0 = performance.now(), low = () => !!(SF.gfx && SF.gfx.quality && SF.gfx.quality.ground < 1), wish = () => SF.matgen.sizeOf(SF.gfx && SF.gfx.quality, full), deep = () => 2 * NL + (low() ? 1 : 2); let size = wish();      // deep: how many layers. The patterns of the water are not for LOW: its water is a plane
       const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
       const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -399,7 +404,7 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
       const tmp = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
       // one array holds everything a ground needs, so that a shader spends one of its 16 texture units on it: the colours, the normals (+ NL), the
       // macro map, patterns for water (R, G light nets on the bottom, B foam in lace, A foam in bubbles)
-      const arr = new THREE.WebGLArrayRenderTarget(size, size, 2 * NL + 2), mats = arr.texture; arr.depthBuffer = false;
+      const arr = new THREE.WebGLArrayRenderTarget(size, size, deep()), mats = arr.texture; arr.depthBuffer = false;
       mats.format = THREE.RGBAFormat; mats.type = THREE.UnsignedByteType; mats.wrapS = mats.wrapT = THREE.RepeatWrapping; mats.magFilter = THREE.LinearFilter; mats.minFilter = THREE.LinearMipmapLinearFilter; mats.anisotropy = aniso; mats.generateMipmaps = false;
       const copy = mk('gl_FragColor = texture(uT, uv);', { uT: { value: tmp.texture } }, 'uniform sampler2D uT;');
       const nrm = mk(/* glsl */`
@@ -407,32 +412,34 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
         float l = texture(uT, uv - vec2(e, 0.0)).a, r = texture(uT, uv + vec2(e, 0.0)).a, d = texture(uT, uv - vec2(0.0, e)).a, u = texture(uT, uv + vec2(0.0, e)).a;
         vec3 n = normalize(vec3((l - r) * uStr * 4.0, (d - u) * uStr * 4.0, 1.0));
         float occ = 0.0;
-        for (int k = 0; k < 12; k++) { float a = float(k) * 2.39996, q = (2.0 + float(k) * 1.6) * e; occ += max(0.0, texture(uT, uv + vec2(cos(a), sin(a)) * q).a - c); }
+        for (int k = 0; k < 12; k++) { float a = float(k) * 2.39996, q = (2.0 + float(k) * 1.6) / 1024.0; occ += max(0.0, texture(uT, uv + vec2(cos(a), sin(a)) * q).a - c); }
         gl_FragColor = vec4(n.xy * 0.5 + 0.5, clamp(uRough + (0.5 - c) * 0.22, 0.05, 1.0), clamp(1.0 - occ * 0.30, 0.0, 1.0));`,
         { uT: { value: tmp.texture }, uSize: { value: size }, uStr: { value: 1 }, uRough: { value: 0.8 } },
         'uniform sampler2D uT; uniform float uSize, uStr, uRough;');
       // In two steps, as sf_textures.js does it: here every shader is handed to the browser (it translates them side by side as long as nobody asks for one),
       // finish() draws, right before the first picture of the game (sf_gfx.js). Measured with tools/start_line.js: 2.2 s of waiting less
-      const todo = [], hand = (list) => { const all = new THREE.Scene(); for (const m of list) { const q = new THREE.Mesh(quad.geometry, m); q.frustumCulled = false; all.add(q); } const old = renderer.getRenderTarget(); renderer.setRenderTarget(tmp); renderer.compile(all, cam); renderer.setRenderTarget(old); };
+      const todo = [], hand = (list) => SF.shaders.want(list);
       const later = (m, target, layer) => { todo.push([m, target, layer]); };
       // the layers of a planet (PLANET_MATS, Earth's bodies where a planet has none); again on a planet change
-      let plan = null;
+      let plan = null, again = true;      // again: the array is new, its copy of the macro map is missing; 2: only its small levels are out of date
       const planned = (planet) => { const P = PLANET_MATS[planet] || {}; return { list: ORDER.map((name) => { const M = P[name] || MATS[name]; return { M, m: mk('vec3 col = vec3(0.5); float h = 0.5;\n' + M.body + '\ngl_FragColor = vec4(col, h);', null, M.pre) }; }) }; };
-      const layers = () => {
-        const t1 = performance.now();
-        plan.list.forEach(({ M, m }, i) => {
-          pass(renderer, quad, scene, cam, m, tmp);
-          pass(renderer, quad, scene, cam, copy, arr, i);
-          nrm.uniforms.uStr.value = M.strength * size / 1024; nrm.uniforms.uRough.value = M.rough;
-          pass(renderer, quad, scene, cam, nrm, arr, i + NL);
-          m.dispose();
-        });
-        plan = null; SF.matgen.planetMs = performance.now() - t1;
+      // one layer: its picture, its normals
+      const lay = ({ M, m }, i) => {
+        pass(renderer, quad, scene, cam, m, tmp);
+        pass(renderer, quad, scene, cam, copy, arr, i);
+        nrm.uniforms.uStr.value = M.strength * size / 1024; nrm.uniforms.uRough.value = M.rough;
+        pass(renderer, quad, scene, cam, nrm, arr, i + NL);
+        m.dispose();
       };
       SF.matgen.planet = 'EARTH'; plan = planned('EARTH');
       SF.matgen.setPlanet = (planet) => {
         const same = (PLANET_MATS[planet] || {}) === (PLANET_MATS[SF.matgen.planet] || {}); SF.matgen.planet = planet; if (same) return;
         if (plan) for (const l of plan.list) l.m.dispose(); plan = planned(planet); hand(plan.list.map((l) => l.m));
+      };
+      // another quality: the same array in another size (three.js gives the old memory back and asks for the new one when it is first drawn into)
+      SF.matgen.follow = () => {
+        const n = wish(), d = deep(), i = todo.findIndex((t) => t[0] === wp); if (n === size && d === arr.depth) return; size = n; arr.setSize(n, n, d); tmp.setSize(n, n); nrm.uniforms.uSize.value = n; again = true;
+        if (!plan) plan = planned(SF.matgen.planet); plan.at = 0; if (i >= 0) todo.splice(i, 1); if (!low()) later(wp, arr, 2 * NL + 1); hand([...todo.map((t) => t[0]), ...plan.list.map((l) => l.m)]);
       };
 
       const rt2d = (s, type) => new THREE.WebGLRenderTarget(s, s, { type: type || THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true,
@@ -462,27 +469,6 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
         gl_FragColor = vec4(clamp(vec2(l - r, d - u) * 26.0, -1.0, 1.0) * 0.5 + 0.5, clamp(c.x, 0.0, 1.0), c.y);`, { uT: { value: wtmp.texture } }, 'uniform sampler2D uT;');
       later(wn, waves);
 
-      // smoke puffs: 4 x 4 atlas, RG = billow normal, B = density, A = detail (erosion threshold)
-      const puffs = rt2d(1024); puffs.texture.wrapS = puffs.texture.wrapT = THREE.ClampToEdgeWrapping;
-      const pt = new THREE.WebGLRenderTarget(1024, 1024, { type: THREE.HalfFloatType, depthBuffer: false });
-      const pm = mk(/* glsl */`
-        vec2 g = uv * 4.0, f = fract(g); ivec2 ci = ivec2(floor(g)); int seed = 401 + ci.x * 7 + ci.y * 31;
-        vec2 p = f * 2.0 - 1.0; float hh = 0.0;
-        for (int k = 0; k < 24; k++) {                                    // a cauliflower of small spheres
-          vec3 r = h3(ivec2(k, 5), 64, seed); float a = r.x * 6.2831853, rad = sqrt(r.y) * 0.58; float s = 0.15 + r.z * 0.20 * (1.0 - rad * 0.6);
-          vec2 d = p - vec2(cos(a), sin(a)) * rad; float q = s * s - dot(d, d); if (q > 0.0) hh = max(hh, sqrt(q) + (1.0 - rad) * 0.18);
-        }
-        float n = fbm(f, 5, 6, seed + 3), n2 = fbm(f, 16, 4, seed + 5); hh += ((n - 0.5) * 0.46 + (n2 - 0.5) * 0.22) * smoothstep(0.0, 0.25, hh);
-        float edge = 1.0 - smoothstep(0.30, 0.95, length(p) + (n - 0.5) * 0.75 + (n2 - 0.5) * 0.3);
-        gl_FragColor = vec4(hh, smoothstep(0.0, 0.42, hh) * edge, fbm(f, 7, 5, seed + 9), 1.0);`);
-      later(pm, pt);
-      const pn = mk(/* glsl */`
-        const float e = 1.5 / 1024.0; vec4 c = texture(uT, uv);
-        float l = texture(uT, uv - vec2(e, 0.0)).r, r = texture(uT, uv + vec2(e, 0.0)).r, d = texture(uT, uv - vec2(0.0, e)).r, u = texture(uT, uv + vec2(0.0, e)).r;
-        vec3 n = normalize(vec3((l - r) * 20.0, (d - u) * 20.0, 1.0));
-        gl_FragColor = vec4(n.xy * 0.5 + 0.5, c.g, c.b);`, { uT: { value: pt.texture } }, 'uniform sampler2D uT;');
-      later(pn, puffs);
-
       // the last two layers of the array: the macro map once more, and the patterns the water draws with
       const wp = mk(/* glsl */`
         vec4 q; for (int k = 0; k < 2; k++) {                              // light nets: soft cells, bent, their borders bright where three of them meet
@@ -490,18 +476,23 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
         }
         vec2 w = vec2(fbm(uv, 9, 5, 361), fbm(uv, 9, 5, 363)) * 0.10, o; vec4 l1 = voro(uv + w, 11, 365, o), l2 = voro(uv + w * 0.8, 29, 367, o), l3 = voro(uv, 90, 369, o);
         q.z = clamp((1.0 - smoothstep(0.0, 0.30, l1.y)) * 0.75 + (1.0 - smoothstep(0.0, 0.34, l2.y)) * 0.55 + (fbm(uv, 24, 5, 371) - 0.5) * 0.7, 0.0, 1.0); q.w = clamp(smoothstep(0.55, 0.15, l3.x) * (0.5 + 0.5 * l3.z) + smoothstep(0.5, 0.1, l2.x) * 0.4, 0.0, 1.0); gl_FragColor = q;`);
-      later(wp, arr, 2 * NL + 1); hand([copy, nrm, ...todo.map((t) => t[0]), ...plan.list.map((l) => l.m)]);
-      SF.matgen.finish = () => {
-        if (!plan && !todo.length) return; const t1 = performance.now(), prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = true;
-        if (plan) layers();
-        if (todo.length) {
-          for (const [m, target, layer] of todo) { pass(renderer, quad, scene, cam, m, target, layer); m.dispose(); } todo.length = 0;
-          copy.uniforms.uT.value = macro.texture; pass(renderer, quad, scene, cam, copy, arr, 2 * NL); copy.uniforms.uT.value = tmp.texture; wtmp.dispose(); pt.dispose();        // tmp, copy, nrm and the quad stay for setPlanet
+      if (!low()) later(wp, arr, 2 * NL + 1); hand([copy, nrm, ...todo.map((t) => t[0]), ...plan.list.map((l) => l.m)]);
+      // ms: so long at most, and a shader that is not translated yet is not waited for; true when everything is drawn. Without ms: all of it, now (before every picture: nearly always nothing)
+      SF.matgen.step = (ms) => {
+        if (!plan && !todo.length && !again) return true; const t1 = performance.now(), prev = renderer.getRenderTarget(), ac = renderer.autoClear, S = SF.shaders; let left = true; renderer.autoClear = true;
+        const can = (m) => { if (ms === undefined) return true; if (performance.now() - t1 > ms) return false; return [m, copy, nrm].every(S.here); };
+        if (plan) { const L = plan.list; plan.at = plan.at || 0; while (plan.at < L.length && can(L[plan.at].m)) lay(L[plan.at], plan.at++); if (plan.at >= L.length) { plan = null; again = again || 2; } }
+        while (todo.length && can(todo[0][0])) { const [m, target, layer] = todo.shift(); pass(renderer, quad, scene, cam, m, target, layer); m.dispose(); }
+        if (!plan && !todo.length) {
+          if (again === true) { copy.uniforms.uT.value = macro.texture; pass(renderer, quad, scene, cam, copy, arr, 2 * NL); copy.uniforms.uT.value = tmp.texture; wtmp.dispose(); }
+          again = false; left = false; renderer.setRenderTarget(null); arrayMips(renderer, mats); tmp.dispose();      // (tmp, 8 MB: nobody looks at it until the next world. copy, nrm and the quad stay for that)
         }
-        renderer.setRenderTarget(null); arrayMips(renderer, mats); renderer.setRenderTarget(prev); renderer.autoClear = ac; SF.matgen.finishMs = performance.now() - t1;
+        renderer.setRenderTarget(prev); renderer.autoClear = ac; SF.matgen.finishMs = performance.now() - t1; return !left;
       };
-      SF.matgen.buildMs = performance.now() - t0;
-      return { mats, macro: macro.texture, waves: waves.texture, puffs: puffs.texture };
+      SF.matgen.finish = () => { SF.matgen.step(); };
+      SF.matgen.whole = () => !plan && !todo.length && !again;      // is every picture of the ground there? Relief and ground of a world are made from them once: from half of them they would stay wrong
+      SF.matgen.size = () => size; SF.matgen.buildMs = performance.now() - t0;
+      return { mats, macro: macro.texture, waves: waves.texture };
     },
   };
 })(window);

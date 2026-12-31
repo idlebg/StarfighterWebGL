@@ -24,7 +24,7 @@ function lists(shadow) {
   for (const g of layer.groups.values()) for (const L of new Set(g.lv)) if (L) for (const p of L.parts) {
     const it = S.index.get(p); if (!it) { if (p.solid || !shadow) turned += L.n; continue; } if (it.mesh.count !== (L.n || it.mesh.count) || it.mesh.visible !== it.mesh.count > 0 || it.room < L.n) turned++; if (p !== L.parts[0]) continue;
     for (let k = 0; k < L.n; k++) {
-      const o = (it.base + k) * 18, D = S.data, key = g.model + ':' + Math.round(D[o + 12]) + ',' + Math.round(D[o + 13]) + ',' + Math.round(D[o + 14]); if (seen.has(key)) double++; seen.add(key); out.push([key, L, g, D[o + 12], D[o + 13], D[o + 14]]);
+      const o = (it.base + k) * 18, D = it.rows.data, key = g.model + ':' + Math.round(D[o + 12]) + ',' + Math.round(D[o + 13]) + ',' + Math.round(D[o + 14]); if (seen.has(key)) double++; seen.add(key); out.push([key, L, g, D[o + 12], D[o + 13], D[o + 14]]);
       if (Math.abs(Math.hypot(D[o], D[o + 2]) - 1) > 1e-6 || D[o] !== D[o + 10] || D[o + 2] !== -D[o + 8] || D[o + 5] !== 1 || D[o + 15] !== 1 || D[o + 16] !== Math.fround(L.e[k].dmg) || D[o + 17] !== Math.fround(L.e[k].seed)) turned++;
     }
   }
@@ -52,8 +52,19 @@ function search(cam, far, more, wide) {
   ok(extra === 0 && twice === 0, 'nothing is drawn that lies outside the margin (5 units, an eighth of the view) the lists keep for the next pictures (' + extra + '), nothing twice (' + twice + ')');
   ok(blind === 0, 'what a level leaves out is smaller than two pixels (' + blind + ')'); ok(wrong === 0, 'the values of every instance stand in its place of the one buffer (' + wrong + ')');
   const S = layer.now; ok(layer.passes.length === 1 && S.grown < 12, 'one target, one set of lists, laid out anew ' + S.grown + ' times on sixty places');
-  const still = [...layer.groups.values()].filter((g) => g.lv.some((l) => l && l.parts.some((p) => p.spin))); S.lo = 1e9; S.hi = 0; for (const g of still) g.entries.length = 0; layer.version++; layer.pass(cam, 1440, PICTURE); S.lo = 1e9; S.hi = 0; const v = S.buf.version;
-  layer.pass(cam, 1440, PICTURE); ok(S.buf.version === v, 'nothing goes to the card while nothing changes'); cam.position.y += 2; cam.updateMatrixWorld(); layer.pass(cam, 1440, PICTURE); ok(S.was.n === 2, 'a small step of the eye needs no new search'); cam.position.y += 9; cam.updateMatrixWorld(); layer.pass(cam, 1440, PICTURE); const some = S.hi - S.lo; ok(some > 0 && some < S.data.length / 18 * 0.9, 'and only what lies between the first and the last change afterwards (' + some + ' of ' + S.data.length / 18 + ')');
+  const [A, B] = S.rows, sent = (R) => { R.lo = 1e9; R.hi = 0; }; layer.version++; layer.pass(cam, 1440, PICTURE); sent(A); sent(B); const v = A.buf.version, w = B.buf.version;
+  layer.pass(cam, 1440, PICTURE); ok(A.buf.version === v && B.buf.version === w, 'nothing goes to the card while nothing changes'); cam.position.y += 2; cam.updateMatrixWorld(); layer.pass(cam, 1440, PICTURE); ok(S.was.n === 2, 'a small step of the eye needs no new search');
+  cam.position.y += 9; cam.updateMatrixWorld(); layer.pass(cam, 1440, PICTURE); const some = A.hi - A.lo; ok(some > 0 && some < A.data.length / 18 * 0.9, 'and only what lies between the first and the last change afterwards (' + some + ' of ' + A.data.length / 18 + ')');
+}
+{
+  // guns look at the eye and turn in every picture: they alone go to the card then, and as finely as a pixel can show it
+  const cam = new THREE.PerspectiveCamera(70, 16 / 9, 0.16, 1940), guns = [...cells].filter(([, id]) => /^(GUN|SAM[23])/.test(layer._modelFor(id))).length; cam.position.set(-900, 60, 700); cam.rotation.set(-0.15, 0.6, 0, 'YXZ'); cam.updateMatrixWorld(); layer.version++; layer.pass(cam, 1440, PICTURE);
+  const S = layer.now, [A, B] = S.rows; let still = 0, sent = 0, most = 0, worst = 0, searched = 0; A.lo = B.lo = 1e9; A.hi = B.hi = 0;
+  for (let n = 0; n < 200; n++) {
+    const v = A.buf.version; cam.position.x += 0.21; cam.updateMatrixWorld(); layer.pass(cam, 1440, PICTURE); if (S.was.n) { if (A.buf.version === v) still++; sent += Math.max(0, B.hi - B.lo); } else searched++; most = Math.max(most, S.spins.reduce((t, x) => t + x[1], 0)); A.lo = B.lo = 1e9; A.hi = B.hi = 0;
+    for (const [it, k, , X, Z] of S.spins) for (let i = 0; i < k; i++) { const D = it.rows.data, o = (it.base + i) * 18, dx = cam.position.x - X[i], dz = cam.position.z - Z[i], d = Math.hypot(dx, dz); worst = Math.max(worst, Math.acos(Math.min(1, (D[o] * dz + D[o + 8] * dx) / d)) * it.reach * cam.projectionMatrix.elements[5] * 720 / d); }
+  }
+  ok(guns > 20 && most > 5 && still === 200 - searched, 'while guns turn (' + most + ' in view) what stands is not sent again (' + still + ' of ' + (200 - searched) + ' pictures between searches)'); ok(sent / 200 < most && B.data.length < A.data.length / 2, 'their buffer is small, and not all of it goes every time: ' + (sent / 200).toFixed(1) + ' rows a picture'); ok(worst < 0.4, 'and they look at the eye as exactly as a pixel shows it (off by ' + worst.toFixed(2) + ' pixels at most)');
 }
 {
   // a flight, picture by picture: the lists of a moment ago serve again and again, and still nobody in view is ever missing

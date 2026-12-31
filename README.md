@@ -6,11 +6,12 @@
 
 [<img src="screenshots/btn-play.png" alt="Play now, at idlebg.com/StarfighterWebGL" width="477">](https://idlebg.com/StarfighterWebGL/)
 
-[<img src="screenshots/btn-guide.png" alt="The guide" width="118">](guide/README.md) [<img src="screenshots/btn-new.png" alt="What is new" width="191">](CHANGELOG.md) [<img src="screenshots/btn-file.png" alt="The whole game in one file" width="149">](https://github.com/idlebg/StarfighterWebGL/releases/download/v1.0.0-rc.1/StarfighterWebGL.html) [<img src="screenshots/btn-film.png" alt="The film" width="149">](https://github.com/idlebg/StarfighterWebGL/releases/download/v1.0.0-rc.1/StarfighterWebGL-1.0.0-rc.1-film.mp4)
+[<img src="screenshots/btn-guide.png" alt="The guide" width="118">](guide/README.md) [<img src="screenshots/btn-new.png" alt="What is new" width="191">](CHANGELOG.md) [<img src="screenshots/btn-file.png" alt="The whole game in one file" width="149">](https://github.com/idlebg/StarfighterWebGL/releases/download/v1.0.0-rc.2/StarfighterWebGL.html) [<img src="screenshots/btn-film.png" alt="The film" width="149">](https://github.com/idlebg/StarfighterWebGL/releases/download/v1.0.0-rc.1/StarfighterWebGL-1.0.0-rc.1-film.mp4)
 
-You need a computer with mouse and keyboard and a browser of today. The same game stands at [a second address](https://idlebg.github.io/StarfighterWebGL/). **One file** is the
-whole game in 18 MB: save it, double-click it, play without the internet. New here? [The first five minutes](guide/01-first-five-minutes.md)
-have a picture for every step.
+You need a browser of today: on a computer with mouse and keyboard or a gamepad, or on a phone or a tablet, where
+[your thumbs fly it](guide/09-phones-and-tablets.md). The game starts on LOW, its fastest level, and tells you which one your device can run. The same game stands at
+[a second address](https://idlebg.github.io/StarfighterWebGL/). **One file** is the whole game in 19 MB: save it, double-click it, play without the internet. New here?
+[The first five minutes](guide/01-first-five-minutes.md) have a picture for every step.
 
 Starfighter WebGL is my remake of the old game and a study of how it works, a fan project without profit. The rules are rebuilt from the source
 code that was released in 2024. Everything you see and hear is new.
@@ -22,7 +23,7 @@ code that was released in 2024. Everything you see and hear is new.
 **Dig right through a mountain.** Every shot takes something off the land. Cut a canyon, take away the ground under a base, or make a short
 way of your own.
 
-[<img src="screenshots/card-missions.jpg" alt="The whole campaign. With the display: the fighter turns away from an exploding harbour base, pink crystals fall out of it" width="49%">](guide/05-missions-docking-help.md#all-sixty-missions) [<img src="screenshots/card-worlds.jpg" alt="Six planets and space. Five views side by side: Earth at sunset, Ice, the coast of Warrior, Darkworld, a ringed planet" width="49%">](guide/05-missions-docking-help.md#in-space) [<img src="screenshots/card-ship.jpg" alt="A ship that grows. The megaship over the sea: the fighter with a second pair of wings and four more engines" width="49%">](guide/04-weapons-and-crystals.md#every-crystal-makes-you-stronger) [<img src="screenshots/card-fleets.jpg" alt="Wingmen and fleets. A white and blue fighter dives under a large black and red cruiser, trails of smoke hang in the air" width="49%">](guide/06-wingmen-battles-observer.md) [<img src="screenshots/card-cockpit.jpg" alt="Five cockpits. Seen from inside: thin lines of light show speed, shields, radar and the marked enemy, a huge cruiser passes on the left" width="49%">](guide/02-flying.md#the-cockpit) [<img src="screenshots/card-home.jpg" alt="Come home. Golden frames of light lead the fighter to the open gate between her engines, a burning planet behind her" width="49%">](guide/05-missions-docking-help.md#into-the-bay)
+[<img src="screenshots/card-missions.jpg" alt="The whole campaign. With the display: the fighter turns away from an exploding harbour base, pink crystals fall out of it" width="49%">](guide/05-missions-docking-help.md#all-sixty-missions) [<img src="screenshots/card-worlds.jpg" alt="Six planets and space. Five views side by side: Earth at sunset, Ice, the coast of Warrior, Darkworld, a ringed planet" width="49%">](guide/05-missions-docking-help.md#in-space) [<img src="screenshots/card-ship.jpg" alt="A ship that grows. The megaship low over the sea in the evening: the fighter with a second pair of wings and four more engines; behind it a tower breaks apart in a cloud of dust" width="49%">](guide/04-weapons-and-crystals.md#every-crystal-makes-you-stronger) [<img src="screenshots/card-fleets.jpg" alt="Wingmen and fleets. A white and blue fighter dives under a large black and red cruiser, trails of smoke hang in the air" width="49%">](guide/06-wingmen-battles-observer.md) [<img src="screenshots/card-cockpit.jpg" alt="Five cockpits. Seen from inside: thin lines of light show speed, shields, radar and the marked enemy, a huge cruiser passes on the left" width="49%">](guide/02-flying.md#the-cockpit) [<img src="screenshots/card-home.jpg" alt="Come home. Golden frames of light lead to the open gate of the mothership, between her two engines, high over a coast of Earth" width="49%">](guide/05-missions-docking-help.md#into-the-bay)
 
 - **Fly the whole campaign.** Sixty missions, from the first training flight to a fleet of eight cruisers, all open from the start.
 - **Visit six planets and space.** Each world has its own light, ground, plants and buildings. Eleven missions leave the ground behind.
@@ -31,10 +32,15 @@ way of your own.
 - **Sit inside.** Five cockpits, four of them drawn with thin lines of light, so that you see the fight through them.
 - **Come home.** The mothership flies on while you dock. Frames of light lead you into the bay between her engines.
 - **Just fly.** Free roam has every map, any hour and any weather. Stop time for a photo of up to 8K, or keep the last seconds as a film.
+- **Take it along.** On a phone or a tablet a stick appears under your left thumb, a lever is your speed, and a few buttons do the rest.
 
 [![The film. One of its pictures: the fighter over a field of rocks, a space station and a black hole with a bright ring ahead](screenshots/film.jpg)](https://github.com/idlebg/StarfighterWebGL/releases/download/v1.0.0-rc.1/StarfighterWebGL-1.0.0-rc.1-film.mp4)
 
-The film: 42 seconds out of the real game, with its own sounds. A click loads it from the release page (MP4, 52 MB).
+The film: 42 seconds out of the real game, with its own sounds. A click loads it from the release page of 1.0.0-rc.1 (MP4, 52 MB): this version has no film
+of its own. The film and the moving picture of the dig above were taken with 1.0.0-rc.1, before the new picture.
+
+The pictures of this page show ULTRA, the level for a very strong graphics card. The guide is taken on HIGH, and shows
+[LOW, HIGH and ULTRA side by side](guide/08-options-and-questions.md#it-is-not-smooth).
 
 ## Three ways to play
 
@@ -49,19 +55,24 @@ You choose on the first screen and can change it in the middle of a flight.
 - **Mouse:** click the picture, then move to aim · left button fires · wheel takes the next weapon
 - **Keyboard:** <kbd>W</kbd> <kbd>S</kbd> nose down and up · <kbd>A</kbd> <kbd>D</kbd> turn · <kbd>Shift</kbd> faster · <kbd>X</kbd> brake · <kbd>Space</kbd> fire
 - **Look:** <kbd>C</kbd> cockpit · <kbd>M</kbd> map · <kbd>R</kbd> crystals · <kbd>O</kbd> graphics · <kbd>Esc</kbd> menu
+- **Fingers:** the left thumb steers, wherever it lands · the lever at the right edge is the speed · FIRE, WEAPON and TARGET under the right thumb
 
-Every key can be changed. A gamepad works too, but nobody has tried a real one yet. Not smooth? Press <kbd>O</kbd> for LOW. All of it:
-[the guide](guide/README.md).
+Every key can be changed. A gamepad works too, but nobody has tried a real one yet. Not smooth? <kbd>O</kbd> steps through LOW, HIGH and ULTRA; LOW is the
+fastest. All of it: [the guide](guide/README.md).
 
 ## What is new
 
-This is version **1.0.0-rc.1**, the release candidate for a finished version 1. Since the last build:
+This is version **1.0.0-rc.2**, the second release candidate: a step on the way to a finished version 1, not yet that version. New since rc.1, a week ago:
 
-- all 60 missions and both battles of 1995; the last build had two missions
-- space, enemy fighters, wingmen, cruisers and stations
-- a new picture and nearly every model made anew
-- 135 studio sounds, generated by our own scripts
-- three ways to play, new cockpits, a ship that grows, a career, a photo mode
+- **LOW and HIGH run about twice as fast**, and LOW has the rock, the ice and the ship of HIGH
+- the game **starts on LOW** and says which level your device can run
+- **phones and tablets** fly with fingers
+- **ULTRA is made anew**, without a limit: for a very strong graphics card
+
+![The deck of Darkworld on LOW, cut in two by a leaning line. Left, as 1.0.0-rc.1 drew it: a dull grey floor. Right, as 1.0.0-rc.2 draws it: plates, grids, round hatches and lines of light](screenshots/rc2/split-low.jpg)
+
+And since the early builds, in rc.1: all 60 missions and both battles of 1995, space, enemy fighters, wingmen, cruisers and stations, nearly every model made anew,
+135 studio sounds, three ways to play, new cockpits, a ship that grows, a career and a photo mode.
 
 With pictures, before and after: [CHANGELOG](CHANGELOG.md).
 
@@ -82,18 +93,25 @@ The [workshop](workshop/README.md) shows how:
 
 ## Make it better, or make it yours
 
-Everything is here: the full source, its tests (more than 18,000 checks in a minute), the tools and the notes. Fork it and start the same day,
+Everything is here: the full source, its tests (more than 20,000 checks in a minute), the tools and the notes. Fork it and start the same day,
 alone or with an AI tool.
 
 - **Where things are, and how to prove a change:** [AGENTS.md](AGENTS.md)
 - **Found a fault, or want to send a change:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Looking for something to do:** [open tasks](docs/dev/TASKS.md)
 
-## Not tried yet
+## What is known, and what is not
 
-It was made and measured on one computer, with Chrome and an RTX 4090, and opened in Edge. Firefox, Safari, other graphics cards and a real
-gamepad have not been tried. Test programs have flown every mission; I have not flown all of them by hand in this version. Phones are not
-supported. If something is wrong on your machine, [tell me](https://github.com/idlebg/StarfighterWebGL/issues/new/choose).
+It is made and measured on one computer, with Chrome, and opened in Edge.
+
+- **Measured for this version:** a GeForce GTX 1070, and the graphics chip of an office computer (Intel UHD 770) with a page slowed down to stand for an old desktop.
+  LOW and HIGH run smoothly on the GTX 1070. ULTRA draws 9 to 15 pictures a second there, at 1920 × 1080: it wants a very strong card and 3.4 GB of its memory.
+- **Not measured since rc.1:** the RTX 4090 that the first version was made on.
+- **Phones:** I have flown it with my fingers on one phone, before the new picture was in. A tablet in the hand, other phones, iPhones: not tried.
+- **Not tried at all:** Firefox, Safari, a real gamepad.
+- Test programs have flown every mission; I have not flown all of them by hand in this version.
+
+If something is wrong on your device, [tell me](https://github.com/idlebg/StarfighterWebGL/issues/new/choose).
 
 ## Credits and rights
 

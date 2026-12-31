@@ -8,7 +8,7 @@ const path = require('path'), { open } = require('./page_driver.js'), arg = (n, 
 const MAPS = +arg('maps', 21), MIN = +arg('battle', 60), Q = arg('q', 'high'), SIZE = arg('size', '1280x720').split('x').map(Number), PRESET = arg('preset', 'D/2');
 
 (async () => {
-  const p = await open('', { file: true, root: path.join(__dirname, '..'), size: SIZE, storage: { 'idleStarF.options': JSON.stringify({ quality: Q }) } }); let bad = 0;
+  const p = await open('', { file: true, root: path.join(__dirname, '..'), size: SIZE, storage: { 'idleStarF.quality': Q } }); let bad = 0;
   await p.until('!!(window.SF && SF.app && SF.app.world && !SF.app.loading)', 60000); await p.send('HeapProfiler.enable');
   await p.eval('SF.app.holdRes = true, SF.app.resScale = 1');      // the resolution stays: on a busy computer it changes by itself, and every pass then keeps one spare set of lists for the other size (once, not more: no growth)
   const look = async (name) => {

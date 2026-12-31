@@ -1,7 +1,7 @@
 # Options, questions and answers
 
 <!-- made: way -->
-[← Free roam, your ship, photos](07-free-roam-ship-photos.md) · [Contents](README.md)
+[← Free roam, your ship, photos](07-free-roam-ship-photos.md) · [Contents](README.md) · [Phones and tablets →](09-phones-and-tablets.md)
 <!-- /made -->
 
 ## The options
@@ -21,15 +21,17 @@
 
 ## It is not smooth
 
-<kbd>O</kbd> steps through the three qualities while you fly. The flight waits until the new picture is ready.
+The game starts on **LOW**, its fastest level, on every device. While the menu stands, it measures yours and names the level that should run smoothly: on the first screen, on the main menu if you went on before it had finished, and in the options beside QUALITY. It does not change the level by itself, unless the graphics card stops or refuses it.
+
+<kbd>O</kbd> steps through LOW, HIGH and ULTRA while you fly. The flight waits until the new picture is ready.
 
 | | |
 |---|---|
-| ![A lake, a hangar and hills on LOW: smooth rock, simple ships and buildings](pictures/08-low.jpg)<br>**LOW** | ![The same moment on HIGH: rock with layers, all details on ship and hangar, clouds with depth](pictures/08-high.jpg)<br>**HIGH**, how the game begins |
+| ![A lake, a hangar and hills on LOW: rock with layers, the same ship, simpler buildings](pictures/08-low.jpg)<br>**LOW**, how the game begins | ![The same moment on HIGH: finer rock near by, all details on ship and hangar, plants and grass](pictures/08-high.jpg)<br>**HIGH** |
 
-![The same moment on ULTRA: every stone and plant is sharper, finer grass and rock, softer shade](pictures/08-ultra.jpg)
+![The same moment on ULTRA: the far mountains have ravines and spurs, smoke rises from a fire in the woods, finer plants and softer shade](pictures/08-ultra.jpg)
 
-**ULTRA** is for a strong graphics card.
+**ULTRA** has no limit. It is for a very strong graphics card: a picture costs ten to fourteen times as much as on HIGH, and it needs 3.4 GB of the card's memory.
 
 Before you give up on a quality:
 
@@ -39,9 +41,9 @@ Before you give up on a quality:
 4. **Make the window smaller.** Fewer pixels, less work.
 5. **CLIPS** off, if you do not need it.
 
-If the picture is too much for your card, the game lowers its sharpness a little by itself and raises it again later. The number of pictures a second stands at the upper right; 60 or more is smooth.
+If a flight is too much for your device, LOW and HIGH give way in small steps by themselves: first what you see least, like the plants far away, then some sharpness, and at the very end the game draws only every second picture. When there is room again, it takes them back. ULTRA gives nothing away. The number of pictures a second stands at the upper right; 60 is smooth.
 
-I have only been able to try it on one strong PC. How it runs on an older one, I do not know. If you do, [tell me](https://github.com/idlebg/StarfighterWebGL/issues).
+I have measured this version on two graphics cards. On a GeForce GTX 1070, LOW and HIGH are smooth, and ULTRA draws 9 to 15 pictures a second. On the small graphics chip of an office computer, with the page slowed down to stand for an old desktop, LOW draws 40 to 50 pictures a second in a window of 1920 × 1080 points. How it runs on your device, I do not know. If you do, [tell me](https://github.com/idlebg/StarfighterWebGL/issues).
 
 ## Questions and answers
 
@@ -79,10 +81,13 @@ Your progress, your ship, your career, your settings, keys and battles stay in t
 Yes. Download [StarfighterWebGL.html](../StarfighterWebGL.html), the whole game in one file, and open it with a double click. It needs nothing else.
 
 **On a phone or a tablet?**
-No. The game needs a keyboard and a mouse, or a gamepad, and a real graphics card.
+Yes, with your fingers: a stick under the left thumb, a lever for the speed, a few buttons. [Phones and tablets](09-phones-and-tablets.md) has all of it. I have flown it on one phone; a tablet in the hand and an iPhone: not tried yet.
+
+**Why does it start on LOW?**
+So that the first picture comes quickly on every device, a phone as well as a large computer. LOW is not the plain picture it once was: it has the same rock and ice as HIGH, and clouds with form. If your device can do more, the game says so, and one press takes the better picture.
 
 **Which browsers?**
-Chrome and Edge on Windows are the ones I have tried. Firefox, Safari, Mac and Linux: not tried yet. The browser must be able to draw with WebGL 2; all new ones can.
+Chrome and Edge on Windows are the ones I have tried, and the browser of one phone. Firefox, Safari, Mac and Linux: not tried yet. The browser must be able to draw with WebGL 2; all new ones can.
 
 **THE GAME CANNOT START.**
 The browser cannot draw 3D pictures here. Switch on hardware acceleration (see above), install a newer driver for your graphics card, or try another browser.
@@ -104,5 +109,5 @@ Please [report it](https://github.com/idlebg/StarfighterWebGL/issues). Three thi
 ![HELP, page ABOUT: the version number, what is made by us, what comes from the old game, the links](pictures/08-about.jpg)
 
 <!-- made: way -->
-[← Free roam, your ship, photos](07-free-roam-ship-photos.md) · [Contents](README.md)
+[← Free roam, your ship, photos](07-free-roam-ship-photos.md) · [Contents](README.md) · [Phones and tablets →](09-phones-and-tablets.md)
 <!-- /made -->

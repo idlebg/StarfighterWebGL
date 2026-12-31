@@ -64,14 +64,13 @@
       if (gfx.quality.models > 1 && SF.spaceRocksReady) SF.spaceRocksReady(0);      // (ULTRA: the finest bodies now, not the first time one is near: 50 ms each)
       this.rocks = new SF.SpaceRocks(app.world, gfx.scene, row); this.belt = new SF.SpaceBelt(gfx.scene, row, this.rocks); this.rocks.tones(this.belt.map); this.dust = new SF.SpaceDust(gfx.scene, gfx.fxScene, row, this.rocks); this.pieces = new SF.SpacePieces(gfx.scene, this.rocks.mat);
       this.marks = new SF.SpaceMarks(gfx, row); this.edge = o && o.quiet ? null : this.findEdge(app); this.danger = null; this.home = false; this._seen = 0; this._none = 9; this._said = -1e9;
-      // a world that stands before the sun takes the glare away with it (H/8), and a light that is no star has none (the galaxy of M/5, the giant of H/10)
-      this.dark = !row.sun.face || (row.worlds || []).some((w) => { const a = SF.skyDir(...row.sun.at), b = SF.skyDir(...w.at); return !/galaxy|comet|pulsar/.test(w.kind) && Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 57.2958 < w.r * 0.97; });
+      this.dark = !gfx.space || gfx.space.hidden(row);      // (nothing glares: sf_space_sky.js)
       this.eye = null; this.vel = { x: 0, y: 0, z: 0 }; this.turn = { x: 0, y: 0, z: 0 }; this.boost = 0;
     },
     frame(app, camera, dt) {
       const gfx = SF.gfx, S = gfx.space; if (!this.on || !S || !S.on) return;
       if (S.due || S.level !== gfx.quality.id) gfx.setLook(gfx.look);      // another level of quality: the same sky, finer or coarser
-      const h = gfx.post.h || 1080, p = camera.position, V = this.vel, E0 = this.eye; if (E0) S.update(h, wrap(p.x - E0.x), wrap(p.y - E0.y), wrap(p.z - E0.z)); else S.update(h); if (this.dark) gfx.sunClear = false;
+      const h = gfx.post.h || 1080, p = camera.position, V = this.vel, E0 = this.eye; if (E0) S.update(h, wrap(p.x - E0.x), wrap(p.y - E0.y), wrap(p.z - E0.z)); else S.update(h); S.refine(dt); if (this.dark || S.glare) gfx.sunClear = false;      // (ULTRA has a glare of its own)
       if (dt > 0) {
         const e = this.eye, k = Math.min(1, dt * 14); if (e) { const x = wrap(p.x - e.x) / dt, y = wrap(p.y - e.y) / dt, z = wrap(p.z - e.z) / dt; if (Math.hypot(x, y, z) < 900) { V.x += (x - V.x) * k; V.y += (y - V.y) * k; V.z += (z - V.z) * k; }
           // how it turns: the small rotation between two pictures, as an axis times radians a second (a cut to another camera is none)

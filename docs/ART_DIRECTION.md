@@ -1,6 +1,6 @@
 # ART_DIRECTION — the look bible
 
-How the game looks and which script makes it look that way. Rewritten on 2026-12-23, when the renderer, the light and every model were made anew.
+How the game looks and which script makes it look that way. Rewritten on 2026-12-23, when the renderer, the light and every model were made anew, and brought up to date for 1.0.0-rc.2 (2026-12-31).
 Change the look here first, then in the code. With pictures: `workshop/picture/`, `workshop/models/`.
 
 Everything on the screen is made by our own code when the page starts: no picture, model or font file of anybody else is loaded. The look began with a handful of concept
@@ -21,7 +21,7 @@ Capture: `python tools/screens.py --gpu --to DIR/NN_ --look` (the look bench on 
 6. **Only these glow**: suns, lava, fire, shots, engines, crystals, lamps. White cores are small. Darkworld and Plastic may have strips of light.
 7. **Everything wraps**: world frequencies are multiples of 1/2048; what is chosen per building or plant comes from whole numbers, never `sin` (C31, C37).
 8. **The look reads the simulation and never writes it** (C23, C29).
-9. **HIGH first.** Everybody starts there. What is cheap enough goes into HIGH and LOW too; ULTRA may cost what it wants (C32).
+9. **LOW is the first impression**: everybody starts there (C109), so it must be a good-looking game, not a last resort. What is cheap enough goes into LOW and HIGH too; ULTRA may cost what it wants (C32).
 
 ## Light and sky (`sf_sky.js`, `sf_light.js`)
 
@@ -41,7 +41,7 @@ Capture: `python tools/screens.py --gpu --to DIR/NN_ --look` (the look bench on 
   Clear, clouds, haze, sun and rain (with a rainbow), rain, storm; on Ice snow. Wet ground mirrors, rings on the water, lightning.
 - **Clouds** (`sf_air.js`, a row per sky in `SF.AIR_LOOK`) are volumes on all levels: three sizes with flat bases at Y 150 to 185, tops to 320, far banks to the horizon;
   one flies through them; their shade lies on land and sea. The maps' own cloud objects are part of them.
-- **Shadows:** two maps, on ULTRA three, soft with the distance; the land's own shadow comes from planes (`sf_fields.js`).
+- **Shadows:** one map on LOW, two on HIGH, three on ULTRA, soft with the distance; the land's own shadow comes from planes (`sf_fields.js`).
 - **Small lights** (`SF.gfx.lights`): engines, shots, fires, lava, lamps. LOW the 4 strongest, HIGH 12, ULTRA 250 in a grid. The head of `sf_light.js` is the manual.
 - **ULTRA besides** (`sf_taa.js`): the picture over time instead of plain edges, bounce light, contact shadows, mirrors of the scene, halos of small lights, shafts behind towers.
 - **Exposure** adapts (deep canyons brighter, beside lava darker); in dark places the eye opens a little by the region of the picture.
@@ -58,16 +58,16 @@ Capture: `python tools/screens.py --gpu --to DIR/NN_ --look` (the look bench on 
 - **The menu** (`sf_menu_stage.js`): the own ship low over the world of the page, at the right; dark at the left where the text stands, taken from the picture's light (`uShade`), so the sun, lamps and fire still glow. Text over open picture has a panel or a shadow.
 - **Digging** (`SF.burn`): crust with hot cracks that cools; heat colours per world (`hot0..2`, `lava` in `SF.PLANET_GROUND`): lava red, blue-white in ice, acid green, molten green, white-hot metal. Only what was hit melts; the walls that slide after it show fresh rock, and the light of the melt comes from below and fades with the height (`uDynTex.a`).
 - **Plants** (`sf_plants.js`, `sf_flora.js`, `sf_grass.js`): trees of branches and leaves, bushes, herbs, stones in three levels, `FLORA` says what grows where; blades of grass near the ship;
-  wind, gusts and blasts bend them. They stand for the map's own trees inside their collision boxes.
+  wind, gusts and blasts bend them. The map's own trees are stands of slim trees inside their collision boxes. Woods close their crowns and throw shade, on every level; frosted stalks on Ice, chimneys of sinter on Chemical, arms on Plastic.
 
 ## Water (`sf_water.js`, HIGH and ULTRA; LOW keeps a plane)
 
-Two tiles of waves with crests that build and break, foam at shores, hulls and pillars, depth and refraction, a pond round the camera that remembers wakes, splashes and rings, wet sand.
+HIGH: two tiles of waves; ULTRA: a whole spectrum in three tiles, a row for every sky (`SEAS2`), and foam that lives on a map of the world. Crests that build and break, foam at shores, hulls and pillars, depth and refraction, a pond round the camera that remembers wakes, splashes and rings, wet sand.
 The shore is the smooth line of the cells, never the grid. Every world has its liquid: sea, dark cold water with ice, brine. Pieces of the mesh lie in steps of the next ring's grid.
 
 ## Effects (`sf_fire.js`, `sf_fx.js`, `sf_blasts.js`, `sf_marks.js`, `sf_rush.js`, `sf_shots.js`, `sf_beams.js`)
 
-- **Fire and smoke** are puffs marched and lit from six sides when the page starts; they shade themselves under every sun. A blast has a flash, fire that rolls and cools, smoke, splinters
+- **Fire and smoke** are puffs marched and lit from six sides when the page starts; they shade themselves under every sun. On ULTRA blasts, fires, dust and thrown-up water are bodies of gas from a solver that works on the card after the start (`SF.Gas`); puffs until those are ready, far away and for small things. A blast has a flash, fire that rolls and cools, smoke, splinters
   of torn plate and stone, one low front of dust, marks on the ground. Where there is no air: no ring, straight sparks, gas that thins out.
 - **Sizes tell the story:** a fighter bursts in two beats; a cruiser fails in stages and breaks; a station draws in its light and goes up in a shell of gas; the mega bomb lifts a mushroom and digs a glowing crater.
 - **Lasers** have a thin hot core and a glow, one colour and character for each level. The enemy's shots keep their colour by day.
@@ -115,17 +115,18 @@ Enemies are dark against bright gas and carry red light, friends are light and t
 
 ## Presets (key `O`, the menu's options, `?quality=`; `PRESETS` in `sf_gfx.js`)
 
-| | LOW | HIGH (default) | ULTRA |
+| | LOW (the start) | HIGH | ULTRA |
 |---|---|---|---|
-| Pixel ratio / edges | 1 / none | up to 2 / MSAA 4 | up to 2 / MSAA 4 and over time |
-| Shadow maps | one, 2048 | 2048, 4096 | three, 4096 |
-| Water | plane, sky in it | waves, scene mirrored at half size | full size |
-| Clouds, steps at what size | 34 at 1/7 | 60 at 1/5 | 190 at 1/2 |
-| Ground | paint of HIGH, no relief near | relief near the ship, plants, grass | rock worked out in space |
+| Pixel ratio / edges | 1, on phones more / smoothed in the last pass | up to 2 / MSAA 4 | up to 2 / MSAA 4 and over time |
+| Shadow maps | one, 2048 | 2048, 4096 | three, 4096; lamps throw shade too |
+| Water | plane, sky in it | waves, scene mirrored at half size | a whole spectrum, rays for what it mirrors |
+| Clouds, steps at what size | up to 72 at 1/2.5 | up to 96 at 1/2 | up to 220 at 2/3 |
+| Ground | HIGH's, baked once and looked up, grain near the ship | every pixel reckoned near the ship, looked up from 64 units on | rock worked out in space, ravines that grow with the distance |
 | Small lights | 4 | 12 | 250 |
-| Models | one of each kind, coarse | levels 1 to 4 | level 0 close by |
+| Models | one of each kind, coarse; the own ship as on HIGH, its joints painted | levels 1 to 4 | level 0 close by |
+| When the card is too slow | seven steps (`sf_ladder.js`) | eight steps | nothing gives way |
 
-RTX 4090 at 2560 × 1440: LOW 2 to 2.5 ms, HIGH 2.5 to 4.3, ULTRA 5 to 11 (4K: up to 19); the table: `workshop/picture/`. ULTRA keeps its full resolution as long as 30 pictures a second hold. A card that refuses a shader, runs out of memory or loses its context puts
+GeForce GTX 1070 at 1920 × 1080: LOW 3 to 4 ms, HIGH 6 to 7, ULTRA 66 to 107. Intel UHD 770 with the page four times slower: LOW 19 to 26, HIGH 45 to 56. The table: `workshop/picture/` (the RTX 4090 of 1.0.0-rc.1 was not measured again). ULTRA always keeps its full resolution, whatever it costs. A card that refuses a shader, runs out of memory or loses its context puts
 the game one level down with a sentence (`sf_guard.js`). **After every change of a shader:** `node tools/quality_try.js`.
 
 ## Traps (each cost somebody an hour)
@@ -139,4 +140,4 @@ the game one level down with a sentence (`sf_guard.js`). **After every change of
 
 ## Not done
 
-Path tracing; a wider colour range (display-p3); shadows of small lamps; bounced light at full size; far plants on ULTRA's raised hills. What is weakest today: `docs/dev/TASKS.md`.
+Path tracing; a wider colour range (display-p3); shade of lamps from what is not in the picture; bounced light at full size. What is weakest today: `docs/dev/TASKS.md`.

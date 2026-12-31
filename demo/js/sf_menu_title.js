@@ -52,7 +52,7 @@
         t('free', 'FREE ROAM', 'any world, any hour') + t('observer', 'OBSERVER', 'a camera of your own') + '</div>' +
         '<div class="sf-gh">YOU</div><div class="sf-tiles">' + t('ship', 'SHIP', this.shipShort()) + (this.titlePilot ? this.titlePilot('sf-tile') : '') + '</div>' +
         '<div class="sf-mini">' + this.btn('options', 'OPTIONS', '', 'sf-small') + this.btn('help', 'HELP', '', 'sf-small') + this.btn('save', 'SAVE / LOAD', '', 'sf-small') + this.btn('setup', 'QUICK SETUP', '', 'sf-small') + '</div>',
-      'sf-title', '<b>&uarr;&darr;&larr;&rarr;</b> choose &nbsp; <b>ENTER</b> select &nbsp;&middot;&nbsp; mouse and gamepad work too', (this.newsCard && this.newsCard()) || '<div class="sf-side sf-tcard" id="sf-info"></div>');
+      'sf-title', '<b>&uarr;&darr;&larr;&rarr;</b> choose &nbsp; <b>ENTER</b> select &nbsp;&middot;&nbsp; mouse and gamepad work too', (this.newsCard && this.newsCard()) || (this.fitCard && this.fitCard()) || '<div class="sf-side sf-tcard" id="sf-info"></div>');
     },
     shipShort() { const s = this.h.ship().ship; return (s.cheat ? 'CHEAT &middot; ' : '') + 'laser ' + s.laser + ' &middot; shields ' + s.shields; },
     i_title(a) {

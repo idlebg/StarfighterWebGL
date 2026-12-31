@@ -6,8 +6,12 @@
 //   ... --size 2560x1440 --out DIR                    larger, for posters and banners
 //   ... --scout                                       a job writes a row of pictures to choose from (NAME_nnnn), instead of its one moment
 //   node tools/release_shots.js --art [key,planet]    the pictures behind the banners and the head of the README, each in its own shape (see ART below) -> docs/screens/release/clean/
+//   node tools/release_shots.js --pairs [low-ice,...]  the same moment in the version before and in this one, for the entry of the changelog (see PAIRS below) -> docs/screens/release/rc2/
+//   node tools/release_shots.js --stills [world-earth] single scenes of the look bench without the display (see STILLS below) -> docs/screens/release/clean/
+//   node tools/release_shots.js --moments [mega,dock]  single moments of real play, 2560 x 1440 (see MOMENTS below; megaship.jpg and docking.jpg for two cards) -> docs/screens/release/clean/
 'use strict';
-const fs = require('fs'), os = require('os'), path = require('path'), { page, oldHand, jpegs } = require('./guide_shots.js');
+const fs = require('fs'), os = require('os'), path = require('path'), { page, oldHand, jpegs, look } = require('./guide_shots.js'), { open, copyOf } = require('./page_driver.js');
+look('ultra');
 const a = process.argv.slice(2), arg = (n, d) => { const i = a.indexOf('--' + n); return i < 0 ? d : a[i + 1]; }, has = (n) => a.includes('--' + n), scout = has('scout');
 const OUT = path.resolve(arg('out', path.join(__dirname, '../docs/screens/release/shots'))), SIZE = arg('size', '1600x900').split('x').map(Number), TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sf_release_')), taken = [];
 const full = (o) => Object.assign({ gameplay: 'modern' }, o), hand = (o) => oldHand(Object.assign({ level: 4 }, o)), shot = async (t, name) => { taken.push(await t.shot(name, TMP)); };
@@ -81,7 +85,74 @@ const art = async (names) => {
   if (taken.length) console.log(jpegs(taken.sort(), out, { size: null, quality: 90, most: 1100 })); fs.rmSync(TMP, { recursive: true, force: true });
   if (bad.length) { console.log('NOT GOOD: ' + bad.join('\n')); process.exitCode = 1; }
 };
+// ---- a scripted scene of the look bench (python tools/screens.py --list) as a clean picture: no display, no hint, no footer. root: another copy of the game.
+// --wait MS: how long after the scene's end the picture is taken (sooner, when the scene goes on to something that shall not be in it)
+const tidy = "(()=>{for(const id of ['footer','sf-fps','sf-hint','ui-prompt'])if(document.getElementById(id))document.getElementById(id).style.display='none';return 1;})()";
+const still = async (scene, q, size, root, file) => {
+  const p = await open((/^\?/.test(scene) ? scene : '?scene=' + scene) + '&quality=' + q + '&hud=0', Object.assign({ size, file: true }, root ? { root } : null));
+  try { await p.ready(); await p.until('/SCENE DONE/.test(document.title)', 300000); await p.eval(tidy); await p.wait(+arg('wait', q === 'ultra' ? 5000 : 2500)); const lvl = await p.eval('SF.gfx.quality.id'); if (lvl !== q) throw new Error('the page fell to ' + lvl + ' (asked for ' + q + '): the card has no room for it at this size'); await p.shot(file); if (p.errors.length) console.log(scene, q, 'the page reported:', p.errors[0].slice(0, 200)); } finally { await p.close(); }
+  return file;
+};
+// ---- moments of real play for a pair: the flight has its own random numbers and the same pilot, so both copies stand at the same moment. (t: the page of tools/guide_shots.js; an
+// ULTRA page of this version has its bodies of gas before the flight goes on, page_driver.js gas())
+const MOMENTS = {
+  // the mega bomb over the academy, as picture 04-bomb of the guide; a little later, when the cloud stands
+  bomb: async (t) => { await t.roam('ACADEMY1_M_09M_09', {}); await t.ev(bare); await t.ev('G.quiet()'); await t.ev('SF.app.ship.perf.weapons[3]=5,FLY.each=()=>{SF.app.ctrl.weapon=3;},G.pin(106,140,9,0,-8,0,1500)'); await t.fly(50); await t.ev("G.free(),FLY.held.add('Space'),1"); await t.fly(52); await t.ev("FLY.held.delete('Space')"); await t.fly(+arg('tick', 100)); },
+  // the first mission in space before the fight: the ringed planet, seen from beside the ship
+  space: async (t) => { await t.mission('T/8', { skill: 2, seed: 1 }); await t.ev(bare); await t.ev('G.quiet()'); await t.fly(+arg('tick', 120)); await t.lens(-0.6, 0.35, 0.15, 2.0, -0.3, 0.1, 46); },
+  // through the mountain: the trench glows, the ship before it
+  dig: async (t) => { await t.roam('EARTH1_E_11E_11', { hour: 17.2 }); await t.ev(bare); await t.ev('G.quiet()'); await t.ev(DIG); await t.fly(+arg('tick', 56)); await t.lens(-0.42, -0.30, 0.17, 2.0, 0.55, -0.02, 46); },
+  // the coast of Warrior a little before sunset, seen from beside the ship: the sea before a brick tower (the art picture `coast`)
+  coast: async (t) => { await t.roam('WARRIOR1_BLNKBLNK', { hour: 17.6 }); await t.ev(bare); await t.ev('G.quiet()'); await t.ev('G.put(69,61,G.land(69,61)+2.2,20,-3,-12,2400)'); await t.fly(+arg('tick', 28)); await t.lens(-0.7, -0.5, 0.2, 2.5, 1.0, 0.0, 50); },
+  // the megaship low over the sea (T/3, as picture 04-megaship of the guide), seen from behind and beside; and the way home: frames of light before the mothership's gate (T/1, as 05-docking)
+  mega: async (t) => { await t.mission('T/3', { skill: 2, seed: 1 }); await t.ev(bare); await t.ev('G.quiet()'); await t.fly(60); await t.ev('SF.app.bonus.megaStart(40),1'); await t.fly(+arg('tick', 130)); await t.lens(...arg('lens', '-0.9,0.7,0.3,0.6,0,0,40').split(',').map(Number)); },
+  dock: async (t) => { await t.mission('T/1', { skill: 1, gems: 0 }); await t.ev(bare); await t.ev('G.quiet()'); await t.fly(80); await t.when("SF.app.dock.state==='way'&&SF.app.dock.left<11.5"); await t.lens(...arg('lens', '-0.7,-0.6,0.3,5,0.6,0.3,50').split(',').map(Number)); },
+  // rain in the evening sun over the coast of Warrior: sea, tower, clouds
+  shower: async (t) => { await t.roam('WARRIOR1_BLNKBLNK', { hour: 16.6, weather: 'shower' }); await t.ev(bare); await t.ev('G.quiet()'); await t.ev('G.put(69,61,G.land(69,61)+2.2,20,-3,-12,2400)'); await t.fly(+arg('tick', 28)); },
+};
+const moment = async (name, q, size, root, file) => {
+  const t = await page('?hud=0', Object.assign({ size, storage: hand({ level: name === 'space' || name === 'coast' || name === 'mega' ? 6 : name === 'dig' ? 7 : name === 'dock' ? 3 : 4, options: full({ fighters: false }), quality: q }) }, root ? { root } : null));
+  try { await MOMENTS[name](t); await t.wait(q === 'ultra' ? 2500 : 800); const lvl = await t.ev('SF.gfx.quality.id'); if (lvl !== q) throw new Error('the page fell to ' + lvl + ' (asked for ' + q + ')'); return await t.shot(path.basename(file, '.png'), path.dirname(file)); } finally { await t.close(); }
+};
+// ---- the pairs of the changelog's entry: name: [scene or moment, level]. "then" comes from a copy of the version before (git worktree add --detach .claude/worktrees/rc1 v1.0.0-rc.1; --before DIR),
+// "now" from this one. LOW as a screen of 1920 x 1080 shows it; ULTRA is taken at 2560 x 1440 (--big 1920x1080: smaller, when the card has no room), because smoke shows a pattern of dots in
+// its own pixels. Both are saved 1600 x 900
+const PAIRS = {
+  'ultra-coast': ['@coast', 'ultra'], 'low-coast': ['@coast', 'low'], 'ultra-bomb': ['@bomb', 'ultra'], 'ultra-space': ['@space', 'ultra'], 'ultra-dig': ['@dig', 'ultra'], 'ultra-shower': ['@shower', 'ultra'], 'low-dig': ['@dig', 'low'], 'low-shower': ['@shower', 'low'],
+  'low-canyon': ['look-canyon', 'low'], 'low-deck': ['look-death-deck', 'low'], 'low-ice': ['look-snow', 'low'], 'low-chem': ['look-chem-low', 'low'], 'low-plastic': ['look-plastic-low', 'low'], 'low-islands': ['look-islands', 'low'],
+  'ultra-sea': ['look-planet-warrior', 'ultra'], 'ultra-base': ['look-base', 'ultra'], 'ultra-ice': ['look-snow', 'ultra'], 'ultra-storm': ['look-planet-storm', 'ultra'], 'ultra-night': ['look-planet-warrior-night', 'ultra'],
+  'ultra-water': ['look-water-sun', 'ultra'], 'ultra-sunset': ['look-sunset', 'ultra'], 'ultra-fighters': ['look-fighters', 'ultra'], 'ultra-lava': ['look-lava', 'ultra'],
+  'ultra-rig': ['look-planet-earth2', 'ultra'], 'ultra-away': ['look-water-away', 'ultra'], 'ultra-wake': ['look-wake', 'ultra'],      // (rig: the oil rig and the islands of workshop/picture's pairs)
+  'ultra-canyon': ['look-canyon', 'ultra'], 'ultra-deck': ['look-death-deck', 'ultra'], 'ultra-islands': ['look-islands', 'ultra'], 'ultra-tower': ['look-towers', 'ultra'],
+};
+const pairs = async (names) => {
+  const out = path.resolve(arg('out', path.join(__dirname, '../docs/screens/release/rc2'))), before = copyOf(arg('before', '.claude/worktrees/rc1')), bad = [], todo = [];
+  for (const n of names) { if (!PAIRS[n]) { bad.push('no pair called ' + n + ': ' + Object.keys(PAIRS).join(' ')); continue; } for (const side of has('now') ? ['now'] : ['then', 'now']) todo.push([n, side]); }
+  const big = arg('big', '2560x1440').split('x').map(Number);
+  const go = async () => { while (todo.length) { const [n, side] = todo.shift(), [scene, q] = PAIRS[n], size = q === 'ultra' ? big : [1920, 1080], root = side === 'then' ? before : null, file = path.join(TMP, n + '-' + side + '.png'); try { taken.push(scene[0] === '@' ? await moment(scene.slice(1), q, size, root, file) : await still(scene, q, size, root, file)); console.log('  ' + n + '-' + side); } catch (e) { bad.push(n + ' ' + side + ': ' + String(e.message).slice(0, 300)); } } };
+  await Promise.all(Array.from({ length: +arg('lanes', 1) }, go));
+  if (taken.length) console.log(jpegs(taken.sort(), out, { size: [1600, 900], quality: 88, most: 420 })); fs.rmSync(TMP, { recursive: true, force: true });
+  if (bad.length) { console.log('NOT GOOD: ' + bad.join('\n')); process.exitCode = 1; }
+};
+// ---- single scenes for the drawn parts of the pages (the five worlds of a card): name: [scene, level, size]
+const STILLS = { base: ['look-base', 'ultra', [2560, 1440]], 'world-earth': ['look-sunset', 'ultra', [2560, 1440]], 'world-deck': ['look-death-deck', 'ultra', [2560, 1440]], 'world-ice': ['look-snow', 'ultra', [2560, 1440]], 'world-warrior': ['look-planet-warrior', 'ultra', [2560, 1440]] };
+const stills = async (names) => {
+  const out = path.resolve(arg('out', path.join(__dirname, '../docs/screens/release/clean'))), bad = [];
+  for (const n of names) { if (!STILLS[n]) { bad.push('no still called ' + n + ': ' + Object.keys(STILLS).join(' ')); continue; } try { taken.push(await still(STILLS[n][0], STILLS[n][1], STILLS[n][2], null, path.join(TMP, n + '.png'))); console.log('  ' + n); } catch (e) { bad.push(n + ': ' + String(e.message).slice(0, 300)); } }
+  if (taken.length) console.log(jpegs(taken.sort(), out, { size: null, quality: 90, most: 1100 })); fs.rmSync(TMP, { recursive: true, force: true });
+  if (bad.length) { console.log('NOT GOOD: ' + bad.join('\n')); process.exitCode = 1; }
+};
+const moments = async (names) => {
+  const out = path.resolve(arg('out', path.join(__dirname, '../docs/screens/release/clean'))), FILE = { mega: 'megaship', dock: 'docking' }, bad = [];
+  for (const n of names) { if (!MOMENTS[n]) { bad.push('no moment called ' + n + ': ' + Object.keys(MOMENTS).join(' ')); continue; } try { taken.push(await moment(n, 'ultra', has('size') ? SIZE : [2560, 1440], null, path.join(TMP, (FILE[n] || n) + '.png'))); } catch (e) { bad.push(n + ': ' + String(e.message).slice(0, 300)); } }
+  if (taken.length) console.log(jpegs(taken.sort(), out, { size: null, quality: 90, most: 1100 })); fs.rmSync(TMP, { recursive: true, force: true });
+  if (bad.length) { console.log('NOT GOOD: ' + bad.join('\n')); process.exitCode = 1; }
+};
 (async () => {
+  const list = (k, all) => { const v = arg(k, ''); return v && !v.startsWith('--') ? v.split(',') : Object.keys(all); };
+  if (has('moments')) return moments(list('moments', { mega: 1, dock: 1 }));
+  if (has('pairs')) return pairs(list('pairs', PAIRS));
+  if (has('stills')) return stills(list('stills', STILLS));
   if (has('art')) { const v = arg('art', ''); return art(v && !v.startsWith('--') ? v.split(',') : Object.keys(ART)); }
   const names = arg('only', Object.keys(JOBS).join()).split(','), bad = [];
   await Promise.all(names.map((n) => JOBS[n]().catch((e) => bad.push(n + ': ' + String(e.message).slice(0, 300)))));

@@ -131,15 +131,18 @@
   // Standard-mapping gamepad, polled every tick: left stick fly (pull back = climb), RT thrust, LT brake, A / RB fire,
   // X laser, B ECM, Y next weapon, right stick look, LB camera, View (back) map, Menu (start) game menu: SF.PAD_BUTTONS.
   // state.camera / map / pause are true on the tick of the press; state.mute = true (the page sets it when a menu closes)
-  // makes every button that is still held count only after it was let go
-  const pads = () => { const nav = root.navigator, list = nav && nav.getGamepads ? nav.getGamepads() : null; if (list) for (const q of list) if (q && q.connected && q.mapping === 'standard') return q; return null; };
-  const axis = (g, i) => { const pro = !!(SF.controlOptions && SF.controlOptions.proStickPad), dz = pro ? 0.07 : 0.12, v = g.axes[i] || 0; return Math.abs(v) < dz ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - dz) / (1 - dz), pro ? 1.35 : 1.6); };
+  // makes every button that is still held count only after it was let go.
+  // Fingers on the glass are a pad too (sf_touch.js): the same axes and buttons, and while they are used it is the one that flies. take: a tick reads it
+  const pads = (take) => { const t = SF.touch ? SF.touch.pad(take) : null; if (t) return t; const nav = root.navigator, list = nav && nav.getGamepads ? nav.getGamepads() : null; if (list) for (const q of list) if (q && q.connected && q.mapping === 'standard') return q; return null; };
+  SF.stickCurve = () => (SF.controlOptions && SF.controlOptions.proStickPad ? [0.07, 1.35] : [0.12, 1.6]);      // the dead zone of a gamepad's stick and how its way is bent
+  const axis = (g, i) => { const [dz, c] = SF.stickCurve(), v = g.axes[i] || 0; return Math.abs(v) < dz ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - dz) / (1 - dz), c); };
   // where the sticks are at this moment, for the smooth steering between two ticks (sf_steer.js). It touches nothing else
   SF.peekSticks = function (state) { const g = pads(); if (!g) return false; state.sx = axis(g, 0); state.sy = axis(g, 1); state.lookX = axis(g, 2) * 2.4; state.lookY = -axis(g, 3) * 0.9; return true; };
   SF.pollGamepad = function (ctrl, state) {
     state.stick = state.camera = state.map = state.pause = false; if (state.hits) state.hits.length = 0; state.held = {};
-    const g = pads(); if (!g) { state.x = state.y = state.was = null; state.sx = state.sy = 0; return false; }
+    const g = pads(true); if (!g) { state.x = state.y = state.was = null; state.sx = state.sy = 0; return false; }
     const P = SF.PAD_BUTTONS, val = (i) => (g.buttons[i] ? g.buttons[i].value : 0);
+    if (g.glass) state.mute = null;                              // (every finger was dropped when the page changed; the lever is meant to stay)
     if (state.mute === true) state.mute = g.buttons.map((q, i) => val(i) > 0.3);
     if (state.mute) { state.mute = state.mute.map((m, i) => m && val(i) > 0.3); if (!state.mute.some((m) => m)) state.mute = null; }
     const pro = !!(SF.controlOptions && SF.controlOptions.proStickPad);
@@ -169,7 +172,7 @@
     for (const id of ['map', 'pause']) { const on = b(id) > 0.5; state[id] = on && !was[id]; state.was[id] = on; }
     state.hits = state.hits || []; state.hits.length = 0; state.held = state.held || {};      // the buttons of the parts of the page: pressed this tick, and held
     // the camera button: a tap changes the camera when it is let go, held for a quarter of a second it looks behind
-    { const on = b('camera') > 0.5, n = state.camT || 0; state.camera = !on && n > 0 && n < 7; state.camT = on ? n + 1 : 0; state.held.rearView = state.camT >= 7; }
+    { const on = b('camera') > 0.5, n = state.camT || 0; state.camera = !on && n > 0 && n < 7; state.camT = on ? n + 1 : 0; state.held.rearView = state.camT >= 7 || !!g.behind; }
     for (const id of ['cycleTarget', 'eyes', 'orderMine', 'orderRegroup', 'orderMe', 'orderAttack']) { const on = b(id) > 0.5; if (on && !was[id]) state.hits.push(id); state.was[id] = state.held[id] = on; }
     state.lookX = ax(2) * 2.4; state.lookY = -ax(3) * 0.9; return true;
   };

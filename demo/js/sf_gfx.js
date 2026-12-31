@@ -71,7 +71,7 @@
     ultra: { id: 'ultra', dpr: 2, msaa: 4, shadow: [4096, 4096, 4096], reflect: 1, ao: 2, haze: 64, scatter: 1.7, detail: 2, patch: 0.5, blur: 14, cloudW: 4096,
       light: 2, air: 2, ground: 2, water: 2, fire: 2, models: 2, taa: 1 },
   };
-  const gfx = SF.gfx = { presets: PRESETS, quality: PRESETS.high };
+  const gfx = SF.gfx = { presets: PRESETS, quality: PRESETS.high, ease: { scale: 1, clouds: 1, shadow: 1, plants: 1, haze: 1, ao: 1, blur: 1, mirror: 1, msaa: 1 } };      // ease: what the ladder has taken away for now (sf_ladder.js)
   const V3 = (a) => new THREE.Vector3().fromArray(a);
 
   // ---- shared uniforms: one object per uniform, referenced by every material, updated once per frame ----
@@ -103,8 +103,9 @@
   const names = (m) => (m._tiered === undefined ? (m._tiered = m.isShaderMaterial && (m.fragmentShader.indexOf('SF_TIER') >= 0 || m.vertexShader.indexOf('SF_TIER') >= 0)) : m._tiered);
   gfx.setTier = function (m) { const t = gfx.quality.light; if (m && names(m) && m.defines.SF_TIER !== t) { m.defines.SF_TIER = t; m.needsUpdate = true; } return m; };
 
-  // ---- sky: fullscreen triangle at the far plane; clouds are baked into a panorama (u = azimuth, v = sqrt(dir.y)) ----
-  const SKY_VS = /* glsl */`varying vec2 vNdc; void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 0.99999, 1.0); }`;
+  // ---- sky: fullscreen triangle at the far plane; clouds are baked into a panorama (u = azimuth, v = sqrt(dir.y)). It is drawn after everything solid and tested against its depth, on every level:
+  // half of a picture is land, and nobody has to pay for the sky behind it
+  const SKY_VS = /* glsl */`varying vec2 vNdc; void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`;
   const FS_VS = /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
   // what changes over the world from frame to frame (uDynTex, sf_light.js): light of fresh lava, shade of the clouds: two scales
@@ -138,13 +139,13 @@
     }
     // look along the world's own sun (gfx.setLook: every world has another height)
     aim() { this.old = false; const sun = U.uSun1Dir.value, cam = this.cam; cam.position.set(sun.x * 800, sun.y * 800, sun.z * 800); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); this.view.copy(cam.matrixWorldInverse); U.uSunX.value.setFromMatrixColumn(cam.matrixWorld, 0); U.uSunY.value.setFromMatrixColumn(cam.matrixWorld, 1); }
-    // sizes of the cascades in texels, near to far (0: there is none)
+    // sizes of the cascades in texels, near to far (0: there is none). LOW: sixteen bits, half the traffic; and an iPhone before the 15 Pro smooths no finer ones
     setSizes(sizes) {
       this.old = false;
       if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); } if (this.blk) { this.blk.dispose(); this.blk = null; }
       const w = sizes.reduce((a, b) => a + b, 0), h = Math.max(...sizes), deep = this.deep = sizes.length > 2; let x = 0;
       const rt = this.rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, format: THREE.RedFormat }), dt = rt.depthTexture = new THREE.DepthTexture(w, h);
-      dt.format = THREE.DepthFormat; dt.type = THREE.UnsignedIntType; dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter; U.uShadowMap.value = dt;
+      dt.format = THREE.DepthFormat; dt.type = gfx.quality.light ? THREE.UnsignedIntType : THREE.UnsignedShortType; dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter; U.uShadowMap.value = dt;
       this.at = sizes.map((s) => { const q = [x, 0, s, s]; x += s; return q; }); this.at.forEach((q, i) => this.R[i].value.set(q[0] / w, 0, q[2] / w, q[3] / h)); this.sizes = sizes;
       if (deep) { this.blk = new THREE.WebGLRenderTarget(w / 4, h / 4, { depthBuffer: false, format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); U.uShadowBlk.value = this.blk.texture; }
       // clear it now: a depth texture that was never a target is not a shadow texture yet, and drawing with it fails
@@ -253,16 +254,17 @@
   gfx.init = function (renderer, scene) {
     gfx.renderer = renderer; gfx.scene = scene; gfx.fxScene = new THREE.Scene(); gfx.leanLists(renderer); if (SF.guard) SF.guard.check(renderer);      // (stops here, with a sentence on the page, where nothing can be drawn)
     renderer.info.autoReset = false;                               // F3 counts every pass of a frame
+    if (SF.moveLimit) SF.moveLimit(renderer.getContext());
     THREE.ShaderMaterial.prototype.onBeforeRender = function () { gfx.setTier(this); };
     const compile = renderer.compile; renderer.compile = function (s, cam, target) { s.traverse((o) => { if (Array.isArray(o.material)) o.material.forEach(gfx.setTier); else gfx.setTier(o.material); }); return compile.call(renderer, s, cam, target); };
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     gfx.skyMat = new THREE.ShaderMaterial({
       uniforms: gfx.sharedUniforms({ uInvViewProj: { value: new THREE.Matrix4() }, uClouds: { value: null }, uCloudPan: { value: null }, uMirror: { value: 0 }, uSunDisc: { value: 1 }, uSkyPx: { value: 0.001 } }),
-      vertexShader: SKY_VS, fragmentShader: '#define SF_FARLAND\n' + gfx.GLSL_SKY + 'uniform sampler2D uShoreTex, uLightTex;\n' + SF.GLSL_FARLAND + SF.DOME_FS, depthTest: false, depthWrite: false,
+      vertexShader: SKY_VS, fragmentShader: '#define SF_FARLAND\n' + gfx.GLSL_SKY + 'uniform sampler2D uShoreTex, uLightTex;\n' + SF.GLSL_FARLAND + SF.DOME_FS, depthTest: true, depthWrite: false,
     });
     gfx.sky = new THREE.Mesh(sg, gfx.skyMat);
-    gfx.sky.frustumCulled = false; gfx.sky.renderOrder = -1000;
+    gfx.sky.frustumCulled = false; gfx.sky.renderOrder = 1000;
     gfx._ivp = new THREE.Matrix4();
     gfx.sky.onBeforeRender = (r, s, cam) => {
       const u = gfx.skyMat.uniforms;
@@ -286,37 +288,49 @@
   };
   // ---- the start. The browser translates shaders on many threads at once, as long as nobody asks for one: whoever draws with it waits, and the rest waits behind
   // him. So everything the first pictures need is handed over first (handOver), and the loading screen looks how far it is (translated). tools/start_line.js
+  // What the picture of now does not show goes to the browser while the game runs (SF.shaders in sf_switch.js); in a scripted scene everything goes at once
   // roots: objects to look through for materials no scene shows (the passes); the two scenes come by themselves. What is handed over already costs nothing
+  // soon(object): true for things that are not in the picture yet but will be in the first one
+  // (nothing is translated yet when this returns: SF.shaders.step hands them over, as many at a time as the browser can work on)
   // gfx.early(material, { inst, fx }): a material whose meshes are only made when somebody sees the first one (inst: instanced, fx: in the scene of glass and
   // fire); a stand-in goes to the browser in its place
   const early = []; gfx.early = (m, o) => { early.push(Object.assign({ m }, o)); return m; };
-  const passGeo = new THREE.BufferGeometry(); passGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); passGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
-  gfx.handOver = function (roots, camera) {
-    const r = gfx.renderer, own = new Set(), seen = new Set([gfx, r, gfx.scene, gfx.fxScene]), list = [], t0 = performance.now();
-    if (gfx.air) gfx.air.quality(r);      // (it writes the steps of this quality into its shaders: done in the first picture they would all be translated a second time, and waited for)
+  gfx.handOver = function (roots, soon) {
+    const r = gfx.renderer, S = SF.shaders, Q = gfx.quality, P = gfx.post || {}, A = gfx.air || {}, own = new Set(), seen = new Set([gfx, r, gfx.scene, gfx.fxScene]), list = [], first = [], later = [], t0 = performance.now();
+    const sky = !gfx.air || !S.on || gfx.air.level === (Q.air | 0) || S.here(gfx.air.mNoise); if (!sky) seen.add(gfx.air); else if (gfx.air) gfx.air.quality(r);      // (it draws with the noise of the clouds: before that shader is there the sky waits for the next call. It writes the steps of this quality into its shaders: done in the first picture they would all be translated a second time, and waited for)
     for (const s of [gfx.scene, gfx.fxScene]) s.traverse((o) => { for (const m of [].concat(o.material || [])) own.add(m); });
+    // passes this quality never draws with
+    if (S.on) for (const [used, ...L] of [[Q.ao || Q.haze, P.mAO], [Q.haze, P.mHaze, P.mBlur], [Q.blur, P.mBlurM], [Q.taa, P.taa, A.mOver], [P.lean, P.mQuart, P.mLean, P.mOver], [!P.lean, P.mMerge, P.mComp], [Q.shadow.length > 2, gfx.shadows && gfx.shadows.mBlk]]) if (!used) for (const o of L) if (o) seen.add(o);
     const walk = (o, d) => {
       if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); if (o.isMaterial) { if (o.isShaderMaterial && !own.has(o)) list.push(o); return; }
       if (d > 3 || ArrayBuffer.isView(o) || o.isTexture || o.isBufferGeometry || o.isObject3D || o.isWebGLRenderTarget || o.isCamera || (Array.isArray(o) && o.length > 64) || (root.Node && o instanceof root.Node)) return;
       if (o instanceof Map) { if (o.size <= 64) for (const x of o.values()) walk(x, d + 1); return; } for (const k of Object.keys(o)) if (k !== 'world' && k !== 'game' && k !== 'app') walk(o[k], d + 1);
     };
     for (const k of ['cloudMat', 'skyTexMat', 'dynMat', 'post', 'air', 'fields', 'shadows', 'lights', 'weather', 'space']) walk(gfx[k], 0); for (const o of roots || []) walk(o, 0);
-    const passes = new THREE.Scene(), solid = new THREE.Scene(), glass = new THREE.Scene(), put = (s, m, inst) => { const q = inst ? new THREE.InstancedMesh(passGeo, m, 1) : new THREE.Mesh(passGeo, m); q.frustumCulled = false; s.add(q); };
-    for (const m of list) put(passes, m); for (const e of early) put(e.fx ? glass : solid, e.m, e.inst);
-    try { r.compile(passes, camera); r.compile(gfx.scene, camera); r.compile(gfx.fxScene, camera); r.compile(solid, camera, gfx.scene); r.compile(glass, camera, gfx.fxScene); } catch (e) { console.error(e); }
-    gfx.handMs = performance.now() - t0; return list.length;
+    for (const m of list) first.push([S.like(m), S.dark]);
+    for (const s of [gfx.scene, gfx.fxScene]) s.traverse((o) => { if (o.material) (S.shown(o) || (soon && soon(o)) ? first : later).push([o, s]); });
+    // (the shadow maps are drawn without any lamp of three.js: translated with them, both were translated again in the first picture)
+    for (const e of early) { const o = S.like(e.m, e.inst), map = e.m === gfx.shadows.depthMat; (map || (soon && soon(o)) ? first : later).push([o, map ? S.dark : e.fx ? gfx.fxScene : gfx.scene]); }
+    S.plan(first, later); gfx.handMs = performance.now() - t0; return list.length;
   };
-  // how many of them are ready, 0..1; 1 where the browser cannot tell (then the first picture waits, as it always did)
-  // budget (ms): meet the finished ones too. The first use of a program asks the card for its messages and its names and waits for every answer; all of them in the
-  // first picture held the page for 1.6 s. With a budget a few are asked at a time, and a program counts when it has been asked
+  // how far the shaders of the first pictures are, 0..1; 1: all are translated and met. Works on them for so many ms: hands the next ones over and meets the finished ones (the first use of a program
+  // asks the card for its names and waits for the answer; all of them in the first picture held the page for 1.6 s). Without ms it only looks
   gfx.translated = function (budget) {
-    const r = gfx.renderer, gl = r.getContext(), x = gfx._par === undefined ? (gfx._par = gl.getExtension('KHR_parallel_shader_compile')) : gfx._par, P = r.info.programs; if (!x || !P || !P.length) return 1;
-    let n = 0; for (const p of P) if (p._ready) n++; else if (gl.getProgramParameter(p.program, x.COMPLETION_STATUS_KHR)) { p._ready = performance.now(); n++; }
-    if (!budget) return n / P.length; const t0 = performance.now(); let m = 0; for (const p of P) { if (p._ready && !p._met && performance.now() - t0 < budget) { p.getUniforms(); p.getAttributes(); p._met = true; } if (p._met) m++; } return (n + m) / (2 * P.length);
+    const S = SF.shaders; if (S.on) { if (budget) S.step(budget, true); return S.first.length || S.open.size ? Math.min(0.999, S.share) : 1; }
+    const P = gfx.renderer.info.programs; if (!P || !P.length) return 1; let n = 0, m = 0; for (const p of P) if (S.ready(p)) n++;
+    if (!budget) return n / P.length; const t0 = performance.now(); for (const p of P) { if (p._ready && !p._met && performance.now() - t0 < budget) S.meet(p); if (p._met) m++; } return (n + m) / (2 * P.length);
   };
+  const eased = () => gfx.quality.shadow.map((s) => Math.round(s * gfx.ease.shadow));
+  // another step of the ladder: only what differs is made anew
+  gfx.setEase = function (e) {
+    const was = gfx.ease; gfx.ease = Object.assign({}, was, e); const E = gfx.ease; if (!gfx.shadows || !gfx.shadows.rt) return; if (E.shadow !== was.shadow) gfx.shadows.setSizes(eased());
+    if (gfx.post.w && (E.msaa !== was.msaa || E.mirror !== was.mirror) && E.scale === was.scale) gfx.resize(gfx.post.w, gfx.post.h, true); if (gfx.onEase) gfx.onEase(E, was);
+  };
+  // did the card refuse this shader? Below LOW there is no other level (sf_guard.js): the passes then take the long way of HIGH, the ground its plain colours, and nobody ends in black (C90)
+  gfx.refused = (m) => { const P = m && gfx.renderer.properties.get(m).currentProgram; return !!(P && P.diagnostics && P.diagnostics.runnable === false); };
   gfx.applyQuality = function (id) {
     const Q = gfx.quality = PRESETS[id] || PRESETS.high;
-    gfx.shadows.setSizes(Q.shadow);
+    gfx.shadows.setSizes(eased());
     if (gfx.clouds) gfx.clouds.dispose();
     gfx.clouds = new THREE.WebGLRenderTarget(Q.cloudW, Q.cloudW / 8, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
     gfx.skyMat.uniforms.uClouds.value = gfx.skyTexMat.uniforms.uClouds.value = gfx.clouds.texture; gfx._cloudAge = 1e9;
@@ -358,15 +372,19 @@
     gfx.shadows.update(fx, fy, fz, gfx.quality.light === 1 && !gfx.jump && (n & 1)); gfx.lights.update(camera.position, dt, gfx.quality.light, time); gfx.weather.update(camera, dt, time);
   };
   // GPU time of the whole frame (EXT_disjoint_timer_query_webgl2, where the browser has it), every 8th frame, smoothed
-  const timer = gfx.timer = { ext: null, q: null, wait: false, ms: 0, n: 0 };
+  // load: pictures drawn in the place of one (sf_fit.js gives a strong card more work than the menu has, for a second); last, seen: the newest answer for one picture, and how many there were; js: the page's own ms
+  const timer = gfx.timer = { ext: null, q: null, wait: false, ms: 0, n: 0, load: 1, of: 1, last: 0, seen: 0, js: 0 };
   function timerBegin(r) {
     const gl = r.getContext(); if (timer.ext === null) timer.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') || false; if (!timer.ext) return false;
-    if (timer.wait) { if (gl.getQueryParameter(timer.q, gl.QUERY_RESULT_AVAILABLE)) { const ms = gl.getQueryParameter(timer.q, gl.QUERY_RESULT) / 1e6; if (!gl.getParameter(timer.ext.GPU_DISJOINT_EXT)) timer.ms = timer.ms ? timer.ms + (ms - timer.ms) * 0.12 : ms; timer.wait = false; } return false; }
-    if (timer.n++ % 8) return false; timer.q = timer.q || gl.createQuery(); gl.beginQuery(timer.ext.TIME_ELAPSED_EXT, timer.q); return true;
+    if (timer.wait) { if (gl.getQueryParameter(timer.q, gl.QUERY_RESULT_AVAILABLE)) { const ms = gl.getQueryParameter(timer.q, gl.QUERY_RESULT) / 1e6 / timer.of; if (!gl.getParameter(timer.ext.GPU_DISJOINT_EXT)) { timer.ms = timer.ms ? timer.ms + (ms - timer.ms) * 0.12 : ms; timer.last = ms; timer.seen++; } timer.wait = false; } return false; }
+    if (timer.n++ % (timer.load > 1 ? 2 : 8)) return false; timer.q = timer.q || gl.createQuery(); gl.beginQuery(timer.ext.TIME_ELAPSED_EXT, timer.q); return true;
   }
+  // without the card's clock (Safari, Firefox, every phone): gfx.probe = { n, done(ms) } draws n pictures at once and waits until the card has finished them, once. Only while the menu stands (sf_fit.js): waiting holds the page
+  const px1 = new Uint8Array(4), drained = (r) => { const gl = r.getContext(); r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); return performance.now(); }; gfx.probe = null;
   gfx.render = function (renderer, scene, camera) {
-    const timed = timerBegin(renderer); drawFrame(renderer, scene, camera);
-    if (timed) { renderer.getContext().endQuery(timer.ext.TIME_ELAPSED_EXT); timer.wait = true; }
+    if (gfx.probe) { const p = gfx.probe, a = drained(renderer); gfx.probe = null; for (let i = 0; i < p.n; i++) drawFrame(renderer, scene, camera); p.done(drained(renderer) - a); return; }
+    const timed = timerBegin(renderer), n = timer.load, a = performance.now(); for (let i = 0; i < n; i++) drawFrame(renderer, scene, camera); timer.js += ((performance.now() - a) / n - timer.js) * 0.1;
+    if (timed) { timer.of = n; renderer.getContext().endQuery(timer.ext.TIME_ELAPSED_EXT); timer.wait = true; }
   };
   // the far sky (cirrus, far banks) and the picture of it that surfaces mirror. Its clouds drift slowly: HIGH and ULTRA paint it anew all the time, a strip in every
   // third frame (all at once was a jolt of a millisecond every 25 frames), LOW only when the look has changed; then it is made at once
@@ -389,6 +407,7 @@
     } };
   function drawFrame(renderer, scene, camera) {
     sight.look(renderer, camera, gfx.water); SF.textures.finish(); SF.matgen.finish(); renderer.info.reset();      // (the pictures of the materials, drawn when the first one is needed)
+    gfx.sky.renderOrder = gfx.sky.material.depthTest ? 1000 : -1000;      // (a dome of space that paints over everything has to come first: sf_space_sky.js)
     const A = SF.app; gfx.fields.update(U.uSun1Dir.value, SF.burn); gfx.air.update(renderer, U.uTime.value, gfx.cut || (A && (A.sceneRunning || A.freeze))); if (!rest(4, 3) || gfx._cloudAge > 1e8) gfx.post.pass(renderer, gfx.dynMat, gfx.dyn);
     farSky(renderer, camera);
     gfx.shadows.render(renderer, scene);
@@ -398,7 +417,7 @@
     if (!R.on) R.old = false; else if (gfx.quality.light !== 1 || gfx.jump || !R.old || R.skim || (gfx.turn & 1)) {
       const hide = gfx.noReflect || [], vis = hide.map((o) => o.visible); const pr = gfx.patchR, pr0 = pr ? pr.value : 0; if (pr) pr.value = 0;      // the mirror shows the coarse ground
       w.visible = false; for (const o of hide) o.visible = false;
-      R.render(renderer, scene, gfx.fxScene, camera, gfx.quality.light === 1 ? 1.07 : 0); R.old = true;
+      R.render(renderer, scene, gfx.fxScene, camera, gfx.quality.light === 1 ? 1.07 : 1.16); R.old = true;
       w.visible = true; hide.forEach((o, i) => { o.visible = vis[i]; }); if (pr) pr.value = pr0;
     } else R.again(camera);
     if (w) { w.material.uniforms.uReflOn.value = R.on ? 1 : 0; w.material.uniforms.uRefl.value = R.on ? R.rt.texture : null; w.material.uniforms.uReflMat.value.copy(R.matrix); }
@@ -406,6 +425,6 @@
   }
   gfx.resize = function (w, h, force) {
     gfx.post.resize(w, h, force);
-    const k = gfx.quality.reflect || 0.25; gfx.reflection.resize(Math.round(w * k), Math.round(h * k));
+    const k = (gfx.quality.reflect || 0.02) * gfx.ease.mirror; gfx.reflection.resize(Math.round(w * k), Math.round(h * k));
   };
 })(window);

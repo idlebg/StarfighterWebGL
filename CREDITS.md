@@ -32,7 +32,7 @@ What this project took from it:
 
 Made by **[idlebg.com](https://idlebg.com)**: idea, direction, decisions, testing.
 
-It was written with AI coding tools, directed and tested by a person: **Claude Code** (Anthropic) with Claude Opus 5.6, at the beginning also
+It was written with AI coding tools, directed and tested by a person: **Claude Code** (Anthropic) with Claude Opus 5.6, for parts of it also
 Claude Fable 5.2 and Claude Opus 5.5, for the research, the ports, the reference programs, the tests, the picture, the models and the sounds; and
 **Google Antigravity** for a first art build. What is still in the game from that first build: `demo/assets/CREDITS.md`.
 
