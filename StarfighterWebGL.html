@@ -2,7 +2,7 @@
 <!--
   Starfighter WebGL - the whole game in one file. Save it anywhere and open it in a desktop browser; it needs no
   other file and no internet connection.
-  Version 1.0.0-rc.2, build 20261231-6026c37.
+  Version 1.0.0-rc.2, build 20261231-0a8d865.
   Rights and credits: NOTICE.md and CREDITS.md in the repository, https://github.com/idlebg/StarfighterWebGL
   The new code: MIT licence, (c) 2026 idlebg.com. Maps and game data are converted from the source release of the
   original Star Fighter (3DO, 1995) and are not covered by it.
@@ -20,7 +20,7 @@
 <meta property="og:title" content="Starfighter WebGL">
 <meta property="og:description" content="All 60 missions of the 1995 3DO game Star Fighter, rebuilt for your browser: six planets and space, battles, wingmen, a ship that grows. Free, nothing to install. A fan project.">
 <meta property="og:url" content="https://idlebg.com/StarfighterWebGL/">
-<meta property="og:image" content="https://idlebg.com/StarfighterWebGL/preview.jpg?v=20261231-6026c37">
+<meta property="og:image" content="https://idlebg.com/StarfighterWebGL/preview.jpg?v=20261231-0a8d865">
 <meta name="twitter:card" content="summary_large_image">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1420; color: #dfe9f3;
@@ -1322,6 +1322,10 @@ body.sf-photo #sf-touch { display: none; } .sft-fly { transition: opacity 0.2s; 
 .sft-w .sft-b, .sft-w .sft-lever, .sft-w .sft-stick b { display: none; }
 .sft-watch { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: min(92vw, 760px); transition: opacity 0.4s; } .sft-watch.sft-no { opacity: 0; pointer-events: none; }
 .sft-watch button { min-height: 40px; padding: 0 13px; font: 500 12px idleStar, 'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif; letter-spacing: 0.06em; color: #d8edf8; background: rgba(4, 14, 28, 0.55); border: 1px solid rgba(127, 233, 255, 0.35); border-radius: 4px; touch-action: manipulation; } .sft-watch button:active { color: #ffc46b; border-color: #ffc46b; }
+/* the way back to the whole screen, while the page does not have it: a ring like the others, but a real button (the browser wants a tap of its own for it) */
+.sft-whole { position: absolute; box-sizing: border-box; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1.5px solid rgba(205, 238, 255, 0.62); background: rgba(4, 14, 28, 0.26);
+  box-shadow: 0 0 0 1px rgba(2, 10, 22, 0.28), inset 0 0 0 1px rgba(2, 10, 22, 0.18); color: inherit; opacity: 0.88; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.sft-whole svg { width: 48%; height: 48%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .sft-whole:active { border-color: #ffc46b; color: #ffc46b; background: rgba(255, 196, 107, 0.20); }
 
 /* a phone held upright */
 #sf-turn { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; color: #e6f3ff; background: rgba(4, 10, 18, 0.88); font-family: 'Bahnschrift', 'Segoe UI', 'DIN Alternate', 'Trebuchet MS', sans-serif; }
@@ -2176,7 +2180,7 @@ window.SF_MAPS["WARRIOR2_E_32BLNK"] = {"name": "WARRIOR2_E_32BLNK", "planet": "W
 (function (root) {
   'use strict';
   const SF = root.SF = root.SF || {};
-  SF.VERSION = { number: '1.0.0-rc.2', date: '2026-12-31', stage: 'release candidate', build: '20261231-6026c37' };
+  SF.VERSION = { number: '1.0.0-rc.2', date: '2026-12-31', stage: 'release candidate', build: '20261231-0a8d865' };
   const M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], [y, m, d] = SF.VERSION.date.split('-').map(Number);
   SF.VERSION.day = d + ' ' + M[m - 1] + ' ' + y;
   // for the debug panel and a report of a fault: 1.0.0-rc.1 (20261224-abc1234)
@@ -14081,7 +14085,10 @@ grass: { rough: 0.15, strength: 5.5, body: /* glsl */`
     dress(water, tier) {
       if (water.userData.tier === tier) return; if (!water.userData.flat) water.userData.flat = { g: water.geometry, m: water.material, y: water.position.clone() }; const F = water.userData.flat; water.userData.tier = tier;
       if (!tier) { water.geometry = F.g; water.material = F.m; water.position.copy(F.y); water.updateMatrixWorld(); return; } const T = SF.gfx.tex, L = SF.gfx.look, v = (a) => ({ value: new THREE.Vector3().fromArray(a) }), g = this.grids = this.grids || {}; water.geometry = g[tier] || (g[tier] = this.grid(tier)); const N = water.geometry.userData, old = F.m.uniforms;
-      const mats = this.mats = this.mats || {}; let m = mats[tier]; if (!m) {
+      // (the surfaces of the other qualities wait here for a way back. gfx.handOver must not find them: it would hand them to the browser with the define of THIS quality, and ULTRA's surface
+      // asks the light for things HIGH does not have. Then "the card refused a shader of HIGH" and the game went down to LOW: after every change from a fully built ULTRA to HIGH, found on
+      // 2026-12-31. So the list is not one of the things a walk through this object sees)
+      if (!this.mats) Object.defineProperty(this, 'mats', { value: {}, enumerable: false }); const mats = this.mats; let m = mats[tier]; if (!m) {
         const own = { uCoast: this.uCoast, uSeaK: this.K, uSeaE: this.eye, uSeaN: { value: new THREE.Vector2(N.half, N.top) }, uPond: this.uPond, uPondK: this.pondK, uMats: { value: T.mats }, uWindD: this.windD, uRefl: { value: null }, uReflOn: { value: 0 }, uReflMat: { value: new THREE.Matrix4() }, uDeep: v(L.water), uShallow: v(L.shallow), uWake: old.uWake, uWakeN: old.uWakeN, uDrops: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) } };      // (a bare Vector4 has w = 1: a splash in every picture at map cell 0, 0, a white disc on the sea for ever)
         const G = 'uniform float uTime;\n' + SF.GLSL_K + SF.GLSL_SURF, C = SF.gfx.GLSL_COMMON + SF.GLSL_K + SF.GLSL_SURF, over = { depthWrite: false, side: THREE.DoubleSide, transparent: true };
         if (tier > 1) m = new THREE.ShaderMaterial(Object.assign(over, { blending: THREE.NoBlending, vertexShader: 'precision highp int;\n' + G + LIB2 + MESH2_VS, fragmentShader: 'precision highp int;\n' + C + LIB2 + SURF2_FS, uniforms: SF.gfx.sharedUniforms(Object.assign(own, { uSea: this.uSea, uRip: this.uRip, uFoam: this.uFoam, uWay: this.uWay, uBreak: this.uBreak, uBack: this.uBack, uBackOn: this.uBackOn, uBackK: this.uBackK })) }));
@@ -39398,6 +39405,7 @@ void main() {
     { id: 'hints', key: 'idleStarF.hints', clean: (v) => (object(v) ? SF.cleanHints(v) : null) },
     // (now and put: a part of the page that keeps something of its own; the hooks of sf_main.js do not know it)
     { id: 'news', key: 'idleStarF.news', clean: (v) => (typeof v === 'string' && /^[\w.-]{1,24}$/.test(v) ? v : null) },
+    { id: 'heavy', key: 'idleStarF.heavy', clean: one(['low', 'high', 'ultra']) },      // (sf_fit.js: the level he wants on THIS device although it is heavy here. It goes into no code: another device asks for itself)
     { id: 'free', key: 'idleStarF.free', clean: (v) => (object(v) ? SF.cleanFree(v) : null), now: () => Object.assign({}, SF.free.pick), put: (v) => SF.free.set(v) },
     { id: 'aid', key: 'idleStarF.aid', clean: (v) => (object(v) ? SF.cleanAid(v) : null), now: () => SF.cleanAid(SF.aid.book.all || SF.aid.book.load()), put: (v) => SF.aid.book.put(v) },
   ];
@@ -39579,7 +39587,10 @@ void main() {
 // sf_fit.js — which quality this device can run (invented; the author's wish of 2026-12-30: always start on LOW, and recommend the level it can run on). Whoever has not chosen a
 // quality yet starts on LOW. While the menu stands over its world the page measures, and says which level should run smoothly here: on the first screen, on the title until the
 // player has answered, and in the options. It never changes the quality by itself.
+// Who comes back with a level that is too much for this device (he chose ULTRA when it was light: since 1.0.0-rc.2 it costs ten to fourteen times HIGH) is told so once on the title,
+// and offered the level that should run smoothly (the author's wish of 2026-12-31). A level he chooses in this version, or keeps when asked, is his: nobody asks again.
 //   SF.fit.level                          '' (not known yet), 'low', 'high' or 'ultra'
+//   SF.fit.due, SF.fit.heavy              the device can do more than it is asked for and he has not chosen; it is asked for more than it can do smoothly and he has not said that he wants that
 //   SF.fit.guess(ms, from, dpr, top, js)  pure: a picture of the level `from` took the card ms and the page js; dpr: pixels to a point of this screen, top: how many each level draws at most
 //                                         -> { high, ultra, level }: what the card would need for the others, and the highest that runs smoothly
 //   SF.cardFit()                          the level, for the menu
@@ -39608,6 +39619,10 @@ void main() {
     get chosen() { try { return this.said || Object.keys(RANK).indexOf(root.localStorage.getItem('idleStarF.quality')) >= 0; } catch (e) { return this.said; } }, said: false,
     keep(q) { this.said = true; try { root.localStorage.setItem('idleStarF.quality', q); } catch (e) { /* file:// may refuse: then it holds for this visit */ } },
     get due() { const q = SF.gfx && SF.gfx.quality && SF.gfx.quality.id; return !!this.level && RANK[this.level] > RANK[q] && !this.chosen; },
+    // the level he flies on is more than this device runs smoothly, and he has not said that he wants it all the same
+    get heavy() { const q = SF.gfx && SF.gfx.quality && SF.gfx.quality.id; return !!this.level && RANK[this.level] < RANK[q] && !this.bears(q); }, bore: '',
+    bears(q) { try { return this.bore === q || root.localStorage.getItem('idleStarF.heavy') === q; } catch (e) { return this.bore === q; } },
+    bear(q) { this.bore = q; try { root.localStorage.setItem('idleStarF.heavy', q); } catch (e) { /* then it holds for this visit */ } },
   };
   SF.cardFit = () => fit.level;
 
@@ -39633,15 +39648,20 @@ void main() {
   const F = SF.FrontEnd; if (!F) return;
   Object.assign(F.prototype, {
     // beside the three levels of the first screen
-    fitLine() { return 'The game starts on LOW, the fastest. ' + (fit.level === 'low' ? '<b class="sf-fits">That is right for this device.</b>' : fit.level ? '<b class="sf-fits">' + NAME[fit.level] + ' should run smoothly here.</b>' : 'What this device can do is being measured.'); },
+    fitLine() { const q = this.h && this.h.options ? this.h.options().quality : 'low'; return (fit.chosen && NAME[q] && q !== 'low' ? 'You fly on ' + NAME[q] + '. ' : 'The game starts on LOW, the fastest. ') + (fit.level === 'low' ? '<b class="sf-fits">That is right for this device.</b>' : fit.level ? '<b class="sf-fits">' + NAME[fit.level] + ' should run smoothly here.</b>' : 'What this device can do is being measured.'); },
     // on the title, until he has answered
     fitCard() {
+      if (fit.heavy) {      // (the other way round: less is offered, once)
+        const q = this.h.options().quality, n = NAME[fit.level];
+        return '<div class="sf-news sf-fitcard"><b class="sf-news-h">' + NAME[q] + ' IS HEAVY FOR THIS DEVICE</b><p>' + (q === 'ultra' ? 'ULTRA has no limit and wants a very strong graphics card. ' : '') + n + ' should run smoothly here' + (fit.level === 'low' ? ', and it is the fastest' : '') + '.</p>' +
+          '<div class="sf-btn sf-small" role="button" data-act="fit:' + fit.level + '"><span>SWITCH TO ' + n + '</span></div> <div class="sf-btn sf-small" role="button" data-act="fit:stay"><span>STAY ON ' + NAME[q] + '</span></div></div>';
+      }
       if (!fit.due) return ''; const n = NAME[fit.level];
       return '<div class="sf-news sf-fitcard"><b class="sf-news-h">THE PICTURE CAN BE BETTER HERE</b><p>The game starts on LOW, the fastest. This device can do more: ' + n + (fit.level === 'ultra' ? ' shows the most' : ' shows much more') + ' and should run smoothly.</p>' +
         '<div class="sf-btn sf-small" role="button" data-act="fit:' + fit.level + '"><span>SWITCH TO ' + n + '</span></div> <div class="sf-btn sf-small" role="button" data-act="fit:stay"><span>STAY ON ' + NAME[this.h.options().quality] + '</span></div></div>';
     },
-    moreFit(a) { if (a.indexOf('fit:') !== 0) return false; const q = a.slice(4), was = this.h.options().quality; if (NAME[q] && q !== was) this.h.setOption('quality', q); fit.keep(NAME[q] ? q : was); this.show('title'); return true; },      // (staying is a choice too: nobody asks again)
-    fitKnown() { if (this.ask || !this.isOpen) return; if (this.screen === 'first' || (this.screen === 'title' && fit.due)) this.redraw(); },
+    moreFit(a) { if (a.indexOf('fit:') !== 0) return false; const q = a.slice(4), was = this.h.options().quality; if (NAME[q] && q !== was) this.h.setOption('quality', q); fit.keep(NAME[q] ? q : was); fit.bear(NAME[q] ? q : was); this.show('title'); return true; },      // (staying is a choice too: nobody asks again)
+    fitKnown() { if (this.ask || !this.isOpen) return; if (this.screen === 'first' || (this.screen === 'title' && (fit.due || fit.heavy))) this.redraw(); },
   });
 })(window);
 
@@ -42055,8 +42075,8 @@ void main() {
   const SF = root.SF, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   // px at u = 1: so far beside a button a finger still means it; so far the thumb pushes the stick (REST of it does nothing, BEND makes the first half gentle: a thumb on glass
   // has no spring to push against). ms: a longer press is a hold, a shorter touch a tap. START: where the lever stands when a flight begins. DRAG: how much faster the aim goes
-  // under a finger than under a mouse
-  const GRIP = 11, REACH = 66, REST = 0.05, BEND = 1.8, HOLD = 250, TAP = 230, START = 0.8, DRAG = 2.3;
+  // under a finger than under a mouse. (START was 0.8 until 2026-12-31. The author's wish after flying it: a flight begins slowly, at the lever's lower end, and the pilot pushes it up himself)
+  const GRIP = 11, REACH = 66, REST = 0.05, BEND = 1.8, HOLD = 250, TAP = 230, START = 0, DRAG = 2.3;
 
   // ---- where everything stands. Thumbs do not grow with the screen: a phone and a tablet get the same sizes, a tablet has them further up, where the hands
   // hold it, and more of them. o: what the display keeps for itself (corners): low = what stands along the lower edge as [left, right, upper edge], top and roof = width and
@@ -42068,9 +42088,12 @@ void main() {
     const X = w - 86 * u, Y = Math.min(h - 96 * u - up, over(X, 44 * u, h) - 44 * u, over(X - 92 * u, 28 * u, h) - 72 * u, tablet ? over(X - 162 * u, 25 * u, h) - 75 * u : h), T = w - (o.top || 0) - 34 * u, R = o.top ? (o.line || 0) + 26 * u : 32 * u;      // (WEAPON and BEHIND hang lower than FIRE, with their names under them)
     put('fire', X, Y, 44); put('weapon', X - 92 * u, Y + 30 * u, 28); put('target', X - 77 * u, Y - 42 * u, 25); put('ecm', X - 24 * u, Y - 84 * u, 25);
     put('pause', T, R, 20); put('camera', T - 52 * u, R, 20); if (tablet) { put('map', T - 104 * u, R, 20); put('behind', X - 162 * u, Y + 36 * u, 25); }
+    // the way back to the whole screen, only while the page does not have it (no button of the hand: a real one, see build): beside the others at the top; on a tablet that stands
+    // upright the row would reach the compass, so there it hangs under the pause button
+    const under = tablet && h > w; if (o.whole) L.whole = under ? { x: T, y: R + 52 * u, r: 20 * u } : { x: T - (tablet ? 156 : 104) * u, y: R, r: 20 * u };
     L.lever = { x: w - 34 * u, y0: Math.max(Y - (tablet ? 230 : 190) * u, o.top ? (o.roof || 0) + 26 * u : 82 * u), y1: Y - 80 * u, w: 17 * u };
     const sx = (tablet ? 150 : 128) * u; L.stick = { x: sx, y: Math.min(h - 130 * u - up, over(sx, 62 * u, h) - 64 * u), r: 62 * u }; L.reach = REACH * u; L.zone = { x: w * 0.46, y: 40 * u };
-    L.fps = w - T + (tablet ? 136 : 84) * u; L.fpsY = o.top ? R - 6 : null;       // the frame counter goes to the left of the buttons
+    L.fps = w - T + (tablet ? 136 : 84) * u + (o.whole && !under ? 52 * u : 0); L.fpsY = o.top ? R - 6 : null;       // the frame counter goes to the left of the buttons
     if (o.round) L.taps.push({ id: 'map', x: o.round.x, y: o.round.y, r: Math.max(26 * u, o.round.r + 4) });
     if (o.rack) L.taps.push({ id: 'recipes', x: o.rack.x + o.rack.w / 2, y: o.rack.y + o.rack.h / 2, w: o.rack.w / 2 + 4, h: Math.max(20 * u, o.rack.h / 2) });
     return L;
@@ -42158,7 +42181,7 @@ void main() {
   const ICON = {
     fire: S('M12 2v5M12 17v5M2 12h5M17 12h5', '<circle cx="12" cy="12" r="6"/>'), target: S('M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5', '<circle class="sft-f" cx="12" cy="12" r="1.6"/>'),
     ecm: S('M12 11v10M8 4.500a5 5 0 0 0 0 7M16 4.500a5 5 0 0 1 0 7M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12', '<circle class="sft-f" cx="12" cy="8" r="1.7"/>'), camera: S('M2 12q10 -10.500 20 0q-10 10.500 -20 0z', '<circle cx="12" cy="12" r="3"/>'),
-    pause: S('', '<path class="sft-f" d="M7 5h3.200v14H7zM13.800 5H17v14h-3.200z"/>'), map: S('M3 6l6 -2.500 6 2.500 6 -2.500v14.500l-6 2.500 -6 -2.500 -6 2.500zM9 3.500v14.500M15 6v14.500'), behind: S('M19 5v6q0 4 -4 4H5M9.500 10.500L5 15l4.500 4.500'),
+    pause: S('', '<path class="sft-f" d="M7 5h3.200v14H7zM13.800 5H17v14h-3.200z"/>'), whole: S('M4 9.500V4h5.500M4 4l6 6M20 9.500V4h-5.500M20 4l-6 6M4 14.500V20h5.500M4 20l6 -6M20 14.500V20h-5.500M20 20l-6 -6'), map: S('M3 6l6 -2.500 6 2.500 6 -2.500v14.500l-6 2.500 -6 -2.500 -6 2.500zM9 3.500v14.500M15 6v14.500'), behind: S('M19 5v6q0 4 -4 4H5M9.500 10.500L5 15l4.500 4.500'),
   };
   const LASER = '<path class="sft-f" d="M7.200 3h2.800v11H7.200zM14 10h2.800v11H14z"/>', NAMES = ['LASER', 'ATG', 'ATA', 'BOMB', 'BEAM', 'MULTI', 'MINE', 'ECM'], SAYS = { fire: 'FIRE', target: 'TARGET', ecm: 'ECM', behind: 'BEHIND' };
   // the glass as a drawing for HELP and CONTROLS, by the same function that places the real thing. data-touch: the actions of sf_keys.js that a part stands for
@@ -42194,6 +42217,10 @@ void main() {
     E.stick = at('sft-stick', '<i></i><b>STEER</b>', E.fly); E.knob = E.stick.firstChild; E.lever = at('sft-lever', '<b>SPEED</b><u></u><i></i><s>BRAKE</s>', E.fly); E.bar = E.lever.querySelector('u'); E.grip = E.lever.querySelector('i');
     for (const id of ['fire', 'weapon', 'target', 'ecm', 'camera', 'pause', 'map', 'behind']) { E.b[id] = at('sft-b sft-' + id, (ICON[id] || S('', LASER)) + (SAYS[id] ? '<b>' + SAYS[id] + '</b>' : id === 'weapon' ? '<b></b><u></u>' : ''), E.fly); }
     E.watch = at('sft-watch', WATCH.map((q) => '<button type="button" tabindex="-1" data-do="' + q[0] + '">' + q[1] + '</button>').join(''), E.all);
+    // the way back to the whole screen (the author's wish of 2026-12-31: who had left it found no way back). A real button, over the flight and over a battle one watches: the browser gives
+    // the whole screen only to a tap of its own, and the hand above swallows every touch that is not on a button
+    E.whole = doc.createElement('button'); E.whole.type = 'button'; E.whole.className = 'sft-whole'; E.whole.tabIndex = -1; E.whole.setAttribute('aria-label', 'Full screen'); E.whole.innerHTML = ICON.whole; E.whole.hidden = true; E.all.appendChild(E.whole);
+    E.whole.addEventListener('click', () => whole(true));
     E.turn = at('sft-turn', '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="21" y="8" width="22" height="40" rx="4"/><path d="M50 34a22 22 0 0 1 -20 24M35 53l-6 5 6 5"/></svg><b>TURN YOUR PHONE</b><span>The flight waits. It needs the long side.</span>', doc.body); E.turn.id = 'sf-turn'; E.turn.hidden = true;
     const z = E.all, on = (n, f) => z.addEventListener(n, f, { passive: false }), stop = (e) => { if (e.cancelable) e.preventDefault(); };
     // (the browser's own gestures, its picture of a mouse and the magnifying glass of an iPhone all begin with these)
@@ -42226,11 +42253,12 @@ void main() {
   // the flight stands still while the phone is held upright
   function hold(on) { turned = on; if (app) app.still = on; if (E) E.turn.hidden = !on; }
   function place() {
-    const V = SF.Visor && SF.Visor.live, D = V && V.look && V.L ? V.L : null, w = root.innerWidth, h = root.innerHeight, s = [w, h, D && D.look, D && D.k, D && D.radar.y, T.live, !!(app && app._inside)].join(); if (s === sig) return; sig = s;
+    const V = SF.Visor && SF.Visor.live, D = V && V.look && V.L ? V.L : null, w = root.innerWidth, h = root.innerHeight, more = wants(), s = [w, h, D && D.look, D && D.k, D && D.radar.y, T.live, !!(app && app._inside), more].join(); if (s === sig) return; sig = s;
     let o = D ? corners(D) : {}; if (!D && doc.getElementById('ui-minimap')) { const r = doc.getElementById('ui-minimap').getBoundingClientRect(); if (r.width) o = { low: r.top > h * 0.5 ? [[r.left, r.right, r.top]] : [], round: { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 } }; }
-    const L = T.L = T.hand.L = layout(w, h, o), box = (e, x, y, r) => { e.style.left = (x - r).toFixed(1) + 'px'; e.style.top = (y - r).toFixed(1) + 'px'; e.style.width = e.style.height = (2 * r).toFixed(1) + 'px'; };
+    o.whole = more; const L = T.L = T.hand.L = layout(w, h, o), box = (e, x, y, r) => { e.style.left = (x - r).toFixed(1) + 'px'; e.style.top = (y - r).toFixed(1) + 'px'; e.style.width = e.style.height = (2 * r).toFixed(1) + 'px'; };
     E.all.style.setProperty('--u', L.u.toFixed(3)); const Z = doc.documentElement.style; Z.setProperty('--sft-fps', L.fps.toFixed(0) + 'px'); if (L.fpsY == null) Z.removeProperty('--sft-fpy'); else Z.setProperty('--sft-fpy', L.fpsY.toFixed(0) + 'px'); E.all.classList.toggle('sft-tablet', L.tablet);
     for (const id in E.b) { const b = L.B[id]; E.b[id].hidden = !b; if (b) box(E.b[id], b.x, b.y, b.r); } T.hand.off = { lever: T.live === 'watch' }; for (const id in E.b) if (!L.B[id] || T.live === 'watch') T.hand.off[id] = true;
+    E.whole.hidden = !L.whole; if (L.whole) box(E.whole, L.whole.x, L.whole.y, L.whole.r);
     const V2 = L.lever; E.lever.style.left = (V2.x - V2.w).toFixed(1) + 'px'; E.lever.style.top = V2.y0.toFixed(1) + 'px'; E.lever.style.width = (2 * V2.w).toFixed(1) + 'px'; E.lever.style.height = (V2.y1 - V2.y0).toFixed(1) + 'px'; E.now = {};
   }
   const put = (k, v, f) => { if (E.now[k] !== v) { E.now[k] = v; f(v); } }, lit = (id, on) => put('lit' + id, on, (v) => E.b[id].classList.toggle('sft-on', v));
@@ -42258,9 +42286,11 @@ void main() {
   }
   function keep() { if (kept) return; try { root.history.pushState({ sf: 'flight' }, ''); kept = true; } catch (e) { /* a page from the disk may be refused */ } }
 
-  // the whole screen, lying down: a phone, when a flight begins (the browser wants a tap for it). Where it says no, nothing happens; who leaves it is not asked again
-  function whole() {
-    const e = doc.documentElement; if (!T.on || !small() || left || doc.fullscreenElement || !e.requestFullscreen) return; ours = true;
+  // the whole screen, lying down: a phone, when a flight begins (the browser wants a tap for it). Where it says no, nothing happens; who leaves it is not asked again,
+  // and finds a button for the way back (force: that button, on a phone and on a tablet)
+  const wants = () => !!(doc.documentElement.requestFullscreen && coarse() && !doc.fullscreenElement);
+  function whole(force) {
+    const e = doc.documentElement; if (doc.fullscreenElement || !e.requestFullscreen || (!force && (!T.on || !small() || left))) return; ours = true; if (force) left = false;
     try { Promise.resolve(e.requestFullscreen({ navigationUI: 'hide' })).then(() => { const o = root.screen && root.screen.orientation; return o && o.lock ? o.lock('landscape') : null; }).catch(() => {}); } catch (x) { /* no full screen here */ }
   }
 
@@ -43626,7 +43656,7 @@ void main() {
   // one setting: from the menu, or from a key while flying (then a short message says so)
   function setOption(name, value) {
     const row = SF.optionRow(name); if (!row) return;
-    if (name === 'quality') setQuality(value);
+    if (name === 'quality') { setQuality(value); if (SF.fit && SF.fit.bear) SF.fit.bear(value); }      // (his own choice, made now: nobody tells him afterwards that it is heavy for this device, sf_fit.js)
     else if (name === 'fullscreen') { fullscreen(); return; }
     else if (name === 'soundSet') { SF.sound.setMode(value); return; }
     else {

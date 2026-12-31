@@ -25,6 +25,7 @@
     { id: 'hints', key: 'idleStarF.hints', clean: (v) => (object(v) ? SF.cleanHints(v) : null) },
     // (now and put: a part of the page that keeps something of its own; the hooks of sf_main.js do not know it)
     { id: 'news', key: 'idleStarF.news', clean: (v) => (typeof v === 'string' && /^[\w.-]{1,24}$/.test(v) ? v : null) },
+    { id: 'heavy', key: 'idleStarF.heavy', clean: one(['low', 'high', 'ultra']) },      // (sf_fit.js: the level he wants on THIS device although it is heavy here. It goes into no code: another device asks for itself)
     { id: 'free', key: 'idleStarF.free', clean: (v) => (object(v) ? SF.cleanFree(v) : null), now: () => Object.assign({}, SF.free.pick), put: (v) => SF.free.set(v) },
     { id: 'aid', key: 'idleStarF.aid', clean: (v) => (object(v) ? SF.cleanAid(v) : null), now: () => SF.cleanAid(SF.aid.book.all || SF.aid.book.load()), put: (v) => SF.aid.book.put(v) },
   ];

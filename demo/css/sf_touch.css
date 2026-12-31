@@ -34,6 +34,10 @@ body.sf-photo #sf-touch { display: none; } .sft-fly { transition: opacity 0.2s; 
 .sft-w .sft-b, .sft-w .sft-lever, .sft-w .sft-stick b { display: none; }
 .sft-watch { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: min(92vw, 760px); transition: opacity 0.4s; } .sft-watch.sft-no { opacity: 0; pointer-events: none; }
 .sft-watch button { min-height: 40px; padding: 0 13px; font: 500 12px idleStar, 'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif; letter-spacing: 0.06em; color: #d8edf8; background: rgba(4, 14, 28, 0.55); border: 1px solid rgba(127, 233, 255, 0.35); border-radius: 4px; touch-action: manipulation; } .sft-watch button:active { color: #ffc46b; border-color: #ffc46b; }
+/* the way back to the whole screen, while the page does not have it: a ring like the others, but a real button (the browser wants a tap of its own for it) */
+.sft-whole { position: absolute; box-sizing: border-box; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1.5px solid rgba(205, 238, 255, 0.62); background: rgba(4, 14, 28, 0.26);
+  box-shadow: 0 0 0 1px rgba(2, 10, 22, 0.28), inset 0 0 0 1px rgba(2, 10, 22, 0.18); color: inherit; opacity: 0.88; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.sft-whole svg { width: 48%; height: 48%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .sft-whole:active { border-color: #ffc46b; color: #ffc46b; background: rgba(255, 196, 107, 0.20); }
 
 /* a phone held upright */
 #sf-turn { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; color: #e6f3ff; background: rgba(4, 10, 18, 0.88); font-family: 'Bahnschrift', 'Segoe UI', 'DIN Alternate', 'Trebuchet MS', sans-serif; }

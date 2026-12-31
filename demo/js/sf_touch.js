@@ -17,8 +17,8 @@
   const SF = root.SF, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   // px at u = 1: so far beside a button a finger still means it; so far the thumb pushes the stick (REST of it does nothing, BEND makes the first half gentle: a thumb on glass
   // has no spring to push against). ms: a longer press is a hold, a shorter touch a tap. START: where the lever stands when a flight begins. DRAG: how much faster the aim goes
-  // under a finger than under a mouse
-  const GRIP = 11, REACH = 66, REST = 0.05, BEND = 1.8, HOLD = 250, TAP = 230, START = 0.8, DRAG = 2.3;
+  // under a finger than under a mouse. (START was 0.8 until 2026-12-31. The author's wish after flying it: a flight begins slowly, at the lever's lower end, and the pilot pushes it up himself)
+  const GRIP = 11, REACH = 66, REST = 0.05, BEND = 1.8, HOLD = 250, TAP = 230, START = 0, DRAG = 2.3;
 
   // ---- where everything stands. Thumbs do not grow with the screen: a phone and a tablet get the same sizes, a tablet has them further up, where the hands
   // hold it, and more of them. o: what the display keeps for itself (corners): low = what stands along the lower edge as [left, right, upper edge], top and roof = width and
@@ -30,9 +30,12 @@
     const X = w - 86 * u, Y = Math.min(h - 96 * u - up, over(X, 44 * u, h) - 44 * u, over(X - 92 * u, 28 * u, h) - 72 * u, tablet ? over(X - 162 * u, 25 * u, h) - 75 * u : h), T = w - (o.top || 0) - 34 * u, R = o.top ? (o.line || 0) + 26 * u : 32 * u;      // (WEAPON and BEHIND hang lower than FIRE, with their names under them)
     put('fire', X, Y, 44); put('weapon', X - 92 * u, Y + 30 * u, 28); put('target', X - 77 * u, Y - 42 * u, 25); put('ecm', X - 24 * u, Y - 84 * u, 25);
     put('pause', T, R, 20); put('camera', T - 52 * u, R, 20); if (tablet) { put('map', T - 104 * u, R, 20); put('behind', X - 162 * u, Y + 36 * u, 25); }
+    // the way back to the whole screen, only while the page does not have it (no button of the hand: a real one, see build): beside the others at the top; on a tablet that stands
+    // upright the row would reach the compass, so there it hangs under the pause button
+    const under = tablet && h > w; if (o.whole) L.whole = under ? { x: T, y: R + 52 * u, r: 20 * u } : { x: T - (tablet ? 156 : 104) * u, y: R, r: 20 * u };
     L.lever = { x: w - 34 * u, y0: Math.max(Y - (tablet ? 230 : 190) * u, o.top ? (o.roof || 0) + 26 * u : 82 * u), y1: Y - 80 * u, w: 17 * u };
     const sx = (tablet ? 150 : 128) * u; L.stick = { x: sx, y: Math.min(h - 130 * u - up, over(sx, 62 * u, h) - 64 * u), r: 62 * u }; L.reach = REACH * u; L.zone = { x: w * 0.46, y: 40 * u };
-    L.fps = w - T + (tablet ? 136 : 84) * u; L.fpsY = o.top ? R - 6 : null;       // the frame counter goes to the left of the buttons
+    L.fps = w - T + (tablet ? 136 : 84) * u + (o.whole && !under ? 52 * u : 0); L.fpsY = o.top ? R - 6 : null;       // the frame counter goes to the left of the buttons
     if (o.round) L.taps.push({ id: 'map', x: o.round.x, y: o.round.y, r: Math.max(26 * u, o.round.r + 4) });
     if (o.rack) L.taps.push({ id: 'recipes', x: o.rack.x + o.rack.w / 2, y: o.rack.y + o.rack.h / 2, w: o.rack.w / 2 + 4, h: Math.max(20 * u, o.rack.h / 2) });
     return L;
@@ -120,7 +123,7 @@
   const ICON = {
     fire: S('M12 2v5M12 17v5M2 12h5M17 12h5', '<circle cx="12" cy="12" r="6"/>'), target: S('M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5', '<circle class="sft-f" cx="12" cy="12" r="1.6"/>'),
     ecm: S('M12 11v10M8 4.500a5 5 0 0 0 0 7M16 4.500a5 5 0 0 1 0 7M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12', '<circle class="sft-f" cx="12" cy="8" r="1.7"/>'), camera: S('M2 12q10 -10.500 20 0q-10 10.500 -20 0z', '<circle cx="12" cy="12" r="3"/>'),
-    pause: S('', '<path class="sft-f" d="M7 5h3.200v14H7zM13.800 5H17v14h-3.200z"/>'), map: S('M3 6l6 -2.500 6 2.500 6 -2.500v14.500l-6 2.500 -6 -2.500 -6 2.500zM9 3.500v14.500M15 6v14.500'), behind: S('M19 5v6q0 4 -4 4H5M9.500 10.500L5 15l4.500 4.500'),
+    pause: S('', '<path class="sft-f" d="M7 5h3.200v14H7zM13.800 5H17v14h-3.200z"/>'), whole: S('M4 9.500V4h5.500M4 4l6 6M20 9.500V4h-5.500M20 4l-6 6M4 14.500V20h5.500M4 20l6 -6M20 14.500V20h-5.500M20 20l-6 -6'), map: S('M3 6l6 -2.500 6 2.500 6 -2.500v14.500l-6 2.500 -6 -2.500 -6 2.500zM9 3.500v14.500M15 6v14.500'), behind: S('M19 5v6q0 4 -4 4H5M9.500 10.500L5 15l4.500 4.500'),
   };
   const LASER = '<path class="sft-f" d="M7.200 3h2.800v11H7.200zM14 10h2.800v11H14z"/>', NAMES = ['LASER', 'ATG', 'ATA', 'BOMB', 'BEAM', 'MULTI', 'MINE', 'ECM'], SAYS = { fire: 'FIRE', target: 'TARGET', ecm: 'ECM', behind: 'BEHIND' };
   // the glass as a drawing for HELP and CONTROLS, by the same function that places the real thing. data-touch: the actions of sf_keys.js that a part stands for
@@ -156,6 +159,10 @@
     E.stick = at('sft-stick', '<i></i><b>STEER</b>', E.fly); E.knob = E.stick.firstChild; E.lever = at('sft-lever', '<b>SPEED</b><u></u><i></i><s>BRAKE</s>', E.fly); E.bar = E.lever.querySelector('u'); E.grip = E.lever.querySelector('i');
     for (const id of ['fire', 'weapon', 'target', 'ecm', 'camera', 'pause', 'map', 'behind']) { E.b[id] = at('sft-b sft-' + id, (ICON[id] || S('', LASER)) + (SAYS[id] ? '<b>' + SAYS[id] + '</b>' : id === 'weapon' ? '<b></b><u></u>' : ''), E.fly); }
     E.watch = at('sft-watch', WATCH.map((q) => '<button type="button" tabindex="-1" data-do="' + q[0] + '">' + q[1] + '</button>').join(''), E.all);
+    // the way back to the whole screen (the author's wish of 2026-12-31: who had left it found no way back). A real button, over the flight and over a battle one watches: the browser gives
+    // the whole screen only to a tap of its own, and the hand above swallows every touch that is not on a button
+    E.whole = doc.createElement('button'); E.whole.type = 'button'; E.whole.className = 'sft-whole'; E.whole.tabIndex = -1; E.whole.setAttribute('aria-label', 'Full screen'); E.whole.innerHTML = ICON.whole; E.whole.hidden = true; E.all.appendChild(E.whole);
+    E.whole.addEventListener('click', () => whole(true));
     E.turn = at('sft-turn', '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="21" y="8" width="22" height="40" rx="4"/><path d="M50 34a22 22 0 0 1 -20 24M35 53l-6 5 6 5"/></svg><b>TURN YOUR PHONE</b><span>The flight waits. It needs the long side.</span>', doc.body); E.turn.id = 'sf-turn'; E.turn.hidden = true;
     const z = E.all, on = (n, f) => z.addEventListener(n, f, { passive: false }), stop = (e) => { if (e.cancelable) e.preventDefault(); };
     // (the browser's own gestures, its picture of a mouse and the magnifying glass of an iPhone all begin with these)
@@ -188,11 +195,12 @@
   // the flight stands still while the phone is held upright
   function hold(on) { turned = on; if (app) app.still = on; if (E) E.turn.hidden = !on; }
   function place() {
-    const V = SF.Visor && SF.Visor.live, D = V && V.look && V.L ? V.L : null, w = root.innerWidth, h = root.innerHeight, s = [w, h, D && D.look, D && D.k, D && D.radar.y, T.live, !!(app && app._inside)].join(); if (s === sig) return; sig = s;
+    const V = SF.Visor && SF.Visor.live, D = V && V.look && V.L ? V.L : null, w = root.innerWidth, h = root.innerHeight, more = wants(), s = [w, h, D && D.look, D && D.k, D && D.radar.y, T.live, !!(app && app._inside), more].join(); if (s === sig) return; sig = s;
     let o = D ? corners(D) : {}; if (!D && doc.getElementById('ui-minimap')) { const r = doc.getElementById('ui-minimap').getBoundingClientRect(); if (r.width) o = { low: r.top > h * 0.5 ? [[r.left, r.right, r.top]] : [], round: { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 } }; }
-    const L = T.L = T.hand.L = layout(w, h, o), box = (e, x, y, r) => { e.style.left = (x - r).toFixed(1) + 'px'; e.style.top = (y - r).toFixed(1) + 'px'; e.style.width = e.style.height = (2 * r).toFixed(1) + 'px'; };
+    o.whole = more; const L = T.L = T.hand.L = layout(w, h, o), box = (e, x, y, r) => { e.style.left = (x - r).toFixed(1) + 'px'; e.style.top = (y - r).toFixed(1) + 'px'; e.style.width = e.style.height = (2 * r).toFixed(1) + 'px'; };
     E.all.style.setProperty('--u', L.u.toFixed(3)); const Z = doc.documentElement.style; Z.setProperty('--sft-fps', L.fps.toFixed(0) + 'px'); if (L.fpsY == null) Z.removeProperty('--sft-fpy'); else Z.setProperty('--sft-fpy', L.fpsY.toFixed(0) + 'px'); E.all.classList.toggle('sft-tablet', L.tablet);
     for (const id in E.b) { const b = L.B[id]; E.b[id].hidden = !b; if (b) box(E.b[id], b.x, b.y, b.r); } T.hand.off = { lever: T.live === 'watch' }; for (const id in E.b) if (!L.B[id] || T.live === 'watch') T.hand.off[id] = true;
+    E.whole.hidden = !L.whole; if (L.whole) box(E.whole, L.whole.x, L.whole.y, L.whole.r);
     const V2 = L.lever; E.lever.style.left = (V2.x - V2.w).toFixed(1) + 'px'; E.lever.style.top = V2.y0.toFixed(1) + 'px'; E.lever.style.width = (2 * V2.w).toFixed(1) + 'px'; E.lever.style.height = (V2.y1 - V2.y0).toFixed(1) + 'px'; E.now = {};
   }
   const put = (k, v, f) => { if (E.now[k] !== v) { E.now[k] = v; f(v); } }, lit = (id, on) => put('lit' + id, on, (v) => E.b[id].classList.toggle('sft-on', v));
@@ -220,9 +228,11 @@
   }
   function keep() { if (kept) return; try { root.history.pushState({ sf: 'flight' }, ''); kept = true; } catch (e) { /* a page from the disk may be refused */ } }
 
-  // the whole screen, lying down: a phone, when a flight begins (the browser wants a tap for it). Where it says no, nothing happens; who leaves it is not asked again
-  function whole() {
-    const e = doc.documentElement; if (!T.on || !small() || left || doc.fullscreenElement || !e.requestFullscreen) return; ours = true;
+  // the whole screen, lying down: a phone, when a flight begins (the browser wants a tap for it). Where it says no, nothing happens; who leaves it is not asked again,
+  // and finds a button for the way back (force: that button, on a phone and on a tablet)
+  const wants = () => !!(doc.documentElement.requestFullscreen && coarse() && !doc.fullscreenElement);
+  function whole(force) {
+    const e = doc.documentElement; if (doc.fullscreenElement || !e.requestFullscreen || (!force && (!T.on || !small() || left))) return; ours = true; if (force) left = false;
     try { Promise.resolve(e.requestFullscreen({ navigationUI: 'hide' })).then(() => { const o = root.screen && root.screen.orientation; return o && o.lock ? o.lock('landscape') : null; }).catch(() => {}); } catch (x) { /* no full screen here */ }
   }
 

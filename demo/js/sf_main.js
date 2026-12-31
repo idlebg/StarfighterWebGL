@@ -1332,7 +1332,7 @@
   // one setting: from the menu, or from a key while flying (then a short message says so)
   function setOption(name, value) {
     const row = SF.optionRow(name); if (!row) return;
-    if (name === 'quality') setQuality(value);
+    if (name === 'quality') { setQuality(value); if (SF.fit && SF.fit.bear) SF.fit.bear(value); }      // (his own choice, made now: nobody tells him afterwards that it is heavy for this device, sf_fit.js)
     else if (name === 'fullscreen') { fullscreen(); return; }
     else if (name === 'soundSet') { SF.sound.setMode(value); return; }
     else {

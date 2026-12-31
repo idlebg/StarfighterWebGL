@@ -63,6 +63,19 @@ function page(store, o) {
   p = page({ 'idleStarF.quality': 'low' }); p.fit.level = 'ultra'; ok(!p.fit.due, 'who has chosen LOW himself is left alone'); p = page(null, { q: 'high' }); p.fit.level = 'high'; ok(!p.fit.due, 'nothing to ask when it runs on that level'); p.fit.level = 'low'; ok(!p.fit.due && /right for this device/.test(front(p).fitLine()), 'and nobody is sent down');
   p = page(null, { refuse: true }); f = front(p); p.fit.level = 'high'; ok(p.fit.due, 'a browser that keeps nothing'); f.moreFit('fit:stay'); ok(!p.fit.due, 'is asked once a visit');
   p = page(); f = front(p); f.ask = {}; p.fit.level = 'high'; f.fitKnown(); f.ask = null; f.screen = 'brief'; f.fitKnown(); ok(!f.did.length, 'it breaks into no question and no other page');
+  // the other way round: who comes back with a level that is too much for this device (he chose ULTRA when it was light) is told once, and offered the level that fits
+  p = page({ 'idleStarF.quality': 'ultra' }, { q: 'ultra' }); f = front(p); ok(!p.fit.heavy && f.fitCard() === '', 'a saved ULTRA: nothing is said before it is known'); p.fit.level = 'high'; ok(p.fit.heavy && !p.fit.due, 'on a card for HIGH it is heavy');
+  let w = f.fitCard(); ok(/ULTRA IS HEAVY FOR THIS DEVICE/.test(w) && /very strong graphics card/.test(w) && /data-act="fit:high"><span>SWITCH TO HIGH/.test(w) && /data-act="fit:stay"><span>STAY ON ULTRA/.test(w) && !/undefined|NaN/.test(w), 'the title says so and offers HIGH');
+  ok(/^You fly on ULTRA\. /.test(f.fitLine()) && !/starts on LOW/.test(f.fitLine()) && /HIGH should run smoothly here/.test(f.fitLine()), 'the first screen does not tell him that the game starts on LOW'); f.fitKnown(); ok(f.did.join() === 'redraw', 'the title shows it as soon as it is known'); f.did.length = 0;
+  f.moreFit('fit:stay'); ok(f.did.join() === 'title' && p.store['idleStarF.quality'] === 'ultra' && p.store['idleStarF.heavy'] === 'ultra' && !p.fit.heavy && f.fitCard() === '', 'STAY ON ULTRA: it stays, and nobody asks again');
+  p = page({ 'idleStarF.quality': 'ultra', 'idleStarF.heavy': 'ultra' }, { q: 'ultra' }); p.fit.level = 'high'; ok(!p.fit.heavy && front(p).fitCard() === '', 'nor on his next visit');
+  p = page({ 'idleStarF.quality': 'ultra' }, { q: 'ultra' }); f = front(p); p.fit.level = 'high'; f.moreFit('fit:high'); ok(f.did.join() === 'quality=high,title' && p.store['idleStarF.quality'] === 'high' && !p.fit.heavy && !p.fit.due && f.fitCard() === '', 'SWITCH TO HIGH does it');
+  p = page({ 'idleStarF.quality': 'ultra' }, { q: 'ultra' }); p.fit.level = 'ultra'; ok(!p.fit.heavy && !p.fit.due, 'a card that runs ULTRA smoothly is left alone');
+  p = page({ 'idleStarF.quality': 'high' }, { q: 'high' }); f = front(p); p.fit.level = 'low'; w = f.fitCard(); ok(p.fit.heavy && /HIGH IS HEAVY FOR THIS DEVICE/.test(w) && /SWITCH TO LOW/.test(w) && /STAY ON HIGH/.test(w) && /it is the fastest/.test(w) && !/very strong/.test(w), 'a saved HIGH on a weak device: LOW is offered');
+  p = page({ 'idleStarF.quality': 'ultra' }, { q: 'ultra' }); p.fit.level = 'high'; p.fit.bear('ultra'); ok(!p.fit.heavy, 'a level he chooses himself in this version is his');
+  ok(/if \(name === 'quality'\) \{ setQuality\(value\); if \(SF\.fit && SF\.fit\.bear\) SF\.fit\.bear\(value\); \}/.test(read('demo/js/sf_main.js')), 'the options, the first screen and the key say so (setOption in sf_main.js)');
+  p = page(null, { q: 'ultra', refuse: true }); f = front(p); p.fit.level = 'high'; ok(p.fit.heavy, 'a browser that keeps nothing'); f.moreFit('fit:stay'); ok(!p.fit.heavy, 'is told once a visit');
+  p = page(); p.fit.level = 'high'; ok(!p.fit.heavy && p.fit.due, 'a new visitor on LOW is offered more, never less'); p = page(); p.fit.level = 'low'; ok(!p.fit.heavy && !p.fit.due && front(p).fitCard() === '', 'and on a weak device nothing at all');
 }
 
 // ---- the start itself

@@ -1,7 +1,10 @@
 // sf_fit.js — which quality this device can run (invented; the author's wish of 2026-12-30: always start on LOW, and recommend the level it can run on). Whoever has not chosen a
 // quality yet starts on LOW. While the menu stands over its world the page measures, and says which level should run smoothly here: on the first screen, on the title until the
 // player has answered, and in the options. It never changes the quality by itself.
+// Who comes back with a level that is too much for this device (he chose ULTRA when it was light: since 1.0.0-rc.2 it costs ten to fourteen times HIGH) is told so once on the title,
+// and offered the level that should run smoothly (the author's wish of 2026-12-31). A level he chooses in this version, or keeps when asked, is his: nobody asks again.
 //   SF.fit.level                          '' (not known yet), 'low', 'high' or 'ultra'
+//   SF.fit.due, SF.fit.heavy              the device can do more than it is asked for and he has not chosen; it is asked for more than it can do smoothly and he has not said that he wants that
 //   SF.fit.guess(ms, from, dpr, top, js)  pure: a picture of the level `from` took the card ms and the page js; dpr: pixels to a point of this screen, top: how many each level draws at most
 //                                         -> { high, ultra, level }: what the card would need for the others, and the highest that runs smoothly
 //   SF.cardFit()                          the level, for the menu
@@ -30,6 +33,10 @@
     get chosen() { try { return this.said || Object.keys(RANK).indexOf(root.localStorage.getItem('idleStarF.quality')) >= 0; } catch (e) { return this.said; } }, said: false,
     keep(q) { this.said = true; try { root.localStorage.setItem('idleStarF.quality', q); } catch (e) { /* file:// may refuse: then it holds for this visit */ } },
     get due() { const q = SF.gfx && SF.gfx.quality && SF.gfx.quality.id; return !!this.level && RANK[this.level] > RANK[q] && !this.chosen; },
+    // the level he flies on is more than this device runs smoothly, and he has not said that he wants it all the same
+    get heavy() { const q = SF.gfx && SF.gfx.quality && SF.gfx.quality.id; return !!this.level && RANK[this.level] < RANK[q] && !this.bears(q); }, bore: '',
+    bears(q) { try { return this.bore === q || root.localStorage.getItem('idleStarF.heavy') === q; } catch (e) { return this.bore === q; } },
+    bear(q) { this.bore = q; try { root.localStorage.setItem('idleStarF.heavy', q); } catch (e) { /* then it holds for this visit */ } },
   };
   SF.cardFit = () => fit.level;
 
@@ -55,14 +62,19 @@
   const F = SF.FrontEnd; if (!F) return;
   Object.assign(F.prototype, {
     // beside the three levels of the first screen
-    fitLine() { return 'The game starts on LOW, the fastest. ' + (fit.level === 'low' ? '<b class="sf-fits">That is right for this device.</b>' : fit.level ? '<b class="sf-fits">' + NAME[fit.level] + ' should run smoothly here.</b>' : 'What this device can do is being measured.'); },
+    fitLine() { const q = this.h && this.h.options ? this.h.options().quality : 'low'; return (fit.chosen && NAME[q] && q !== 'low' ? 'You fly on ' + NAME[q] + '. ' : 'The game starts on LOW, the fastest. ') + (fit.level === 'low' ? '<b class="sf-fits">That is right for this device.</b>' : fit.level ? '<b class="sf-fits">' + NAME[fit.level] + ' should run smoothly here.</b>' : 'What this device can do is being measured.'); },
     // on the title, until he has answered
     fitCard() {
+      if (fit.heavy) {      // (the other way round: less is offered, once)
+        const q = this.h.options().quality, n = NAME[fit.level];
+        return '<div class="sf-news sf-fitcard"><b class="sf-news-h">' + NAME[q] + ' IS HEAVY FOR THIS DEVICE</b><p>' + (q === 'ultra' ? 'ULTRA has no limit and wants a very strong graphics card. ' : '') + n + ' should run smoothly here' + (fit.level === 'low' ? ', and it is the fastest' : '') + '.</p>' +
+          '<div class="sf-btn sf-small" role="button" data-act="fit:' + fit.level + '"><span>SWITCH TO ' + n + '</span></div> <div class="sf-btn sf-small" role="button" data-act="fit:stay"><span>STAY ON ' + NAME[q] + '</span></div></div>';
+      }
       if (!fit.due) return ''; const n = NAME[fit.level];
       return '<div class="sf-news sf-fitcard"><b class="sf-news-h">THE PICTURE CAN BE BETTER HERE</b><p>The game starts on LOW, the fastest. This device can do more: ' + n + (fit.level === 'ultra' ? ' shows the most' : ' shows much more') + ' and should run smoothly.</p>' +
         '<div class="sf-btn sf-small" role="button" data-act="fit:' + fit.level + '"><span>SWITCH TO ' + n + '</span></div> <div class="sf-btn sf-small" role="button" data-act="fit:stay"><span>STAY ON ' + NAME[this.h.options().quality] + '</span></div></div>';
     },
-    moreFit(a) { if (a.indexOf('fit:') !== 0) return false; const q = a.slice(4), was = this.h.options().quality; if (NAME[q] && q !== was) this.h.setOption('quality', q); fit.keep(NAME[q] ? q : was); this.show('title'); return true; },      // (staying is a choice too: nobody asks again)
-    fitKnown() { if (this.ask || !this.isOpen) return; if (this.screen === 'first' || (this.screen === 'title' && fit.due)) this.redraw(); },
+    moreFit(a) { if (a.indexOf('fit:') !== 0) return false; const q = a.slice(4), was = this.h.options().quality; if (NAME[q] && q !== was) this.h.setOption('quality', q); fit.keep(NAME[q] ? q : was); fit.bear(NAME[q] ? q : was); this.show('title'); return true; },      // (staying is a choice too: nobody asks again)
+    fitKnown() { if (this.ask || !this.isOpen) return; if (this.screen === 'first' || (this.screen === 'title' && (fit.due || fit.heavy))) this.redraw(); },
   });
 })(window);
